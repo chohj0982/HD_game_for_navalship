@@ -1,57 +1,97 @@
-export const missions = [
-  {
-    id: 'design',
-    role: '설계',
-    task: '정비 동선',
-    title: '작업대를 어디에 둘까요?',
-    scenario: '정비 담당자가 입구에서 장비에 닿을 수 있어야 해요. 자재 구역도 비워 두고 작업대 위치를 시험해 보세요.',
-    boardTitle: '정비 구역 배치도',
-    submit: '동선 시험',
-    route: [5, 6, 7, 8, 9],
-    materialCell: 11,
-    placements: [
-      { cell: 7, mark: 'A', label: '통로 가운데' },
-      { cell: 11, mark: 'B', label: '자재 구역' },
-      { cell: 13, mark: 'C', label: '여유 공간' },
-    ],
-    explanation: '두 조건을 모두 충족했어요. 설계팀은 도면을 확정하기 전에 정비 동선과 공간 사용을 현장과 확인합니다.',
-    takeaway: '정비 동선과 공간 사용을 현장과 확인해 도면에 반영합니다.',
-  },
-  {
-    id: 'production',
-    role: '생산',
-    task: '공정 조율',
-    title: '세 작업을 어떤 순서로 진행할까요?',
-    scenario: '세 작업이 같은 구역을 사용해요. 각 작업의 시작 조건을 읽고 공정표의 앞자리부터 배치하세요.',
-    boardTitle: '공정표',
-    submit: '공정 검토',
-    jobs: [
-      { id: 'install', label: '장비 설치', condition: '작업 구역을 정리한 뒤', after: 'clear' },
-      { id: 'handoff', label: '현장 인계', condition: '장비 설치를 마친 뒤', after: 'install' },
-      { id: 'clear', label: '작업 구역 정리', condition: '바로 시작 가능', after: null },
-    ],
-    explanation: '각 작업의 시작 조건을 맞췄어요. 생산팀은 같은 구역을 쓰는 팀들이 안전하게 작업을 이어 가도록 순서와 인계를 조율합니다.',
-    takeaway: '공간을 함께 쓰는 팀의 선행 조건과 작업 인계를 조율합니다.',
-  },
-  {
-    id: 'quality',
-    role: '품질',
-    task: '인도 전 검사',
-    title: '이 상태로 인계해도 될까요?',
-    scenario: '현장 인계 뒤 검사 기록이 올라왔어요. 기준과 다른 항목을 표시하고 인계 여부를 판단하세요.',
-    boardTitle: '인도 전 검사표',
-    submit: '검사 제출',
-    records: [
-      { item: '정비 통로', standard: '확보', recorded: '확보' },
-      { item: '조치 기록', standard: '등록', recorded: '누락' },
-      { item: '장비 표기', standard: '일치', recorded: '일치' },
-      { item: '인계 서명', standard: '완료', recorded: '대기' },
-    ],
-    decisions: [
-      { id: 'release', label: '인계 승인' },
-      { id: 'rework', label: '보완 요청' },
-    ],
-    explanation: '기준과 다른 항목은 기록하고 보완 뒤 다시 확인해요. 품질팀은 그 이력을 바탕으로 인계 기준 충족 여부를 판단합니다.',
-    takeaway: '검사 기록을 기준과 대조하고 차이가 있으면 보완과 재확인을 요청합니다.',
-  },
+export const stages = [
+  { id: 'requirements', label: '기본설계', task: '요구 협의' },
+  { id: 'design', label: '상세설계', task: '배치와 시험' },
+  { id: 'assembly', label: '생산설계', task: '작업도와 조립' },
+  { id: 'trial', label: '시운전', task: '관찰과 보고' },
 ]
+
+export const decisions = [
+  { id: 'accept', label: '수락' },
+  { id: 'adjust', label: '조정' },
+  { id: 'hold', label: '보류' },
+]
+
+export const equipment = {
+  lamp: {
+    name: '선실 조명',
+    terminal: 'left',
+    command: '왼쪽 스위치 누름',
+    expected: '왼쪽 조명 점등',
+    anomaly: '오른쪽 조명 점등',
+    commandOptions: ['왼쪽 스위치 누름', '오른쪽 스위치 누름'],
+    rooms: ['스위치 앞', '선실 조명'],
+    operate: '왼쪽 스위치 누르기',
+    inspect: '어느 조명이 켜졌는지 확인',
+  },
+  indicator: {
+    name: '문 열림 표시등',
+    terminal: 'right',
+    command: '출입문 열림',
+    expected: '표시등에 열림',
+    anomaly: '표시등에 닫힘',
+    commandOptions: ['출입문 열림', '출입문 닫힘'],
+    rooms: ['출입문', '문 열림 표시등'],
+    operate: '출입문 열기',
+    inspect: '표시등 상태 확인',
+  },
+}
+
+export const themes = {
+  pipe: {
+    role: '배관',
+    name: '물길 만들기',
+    help: '세면실에 물을 보내고 밸브까지 손이 닿게 설계해요.',
+    accent: 'water',
+    mark: '관',
+    requirements: [
+      { title: '세면실 급수', request: '첫 시운전부터 세면실 수도를 쓰고 싶어요.', fact: '급수는 출항 전 합의한 필수 기능이에요.', answer: 'accept', agreed: '세면실에 물 공급' },
+      { title: '밸브 점검', request: '점검구는 위쪽에 고정해 주세요.', fact: '위·아래 두 물길이 가능해요. 점검구는 밸브와 같은 쪽이어야 해요.', answer: 'adjust', agreed: '밸브와 같은 쪽에 점검구 배치' },
+      { title: '추가 표찰', request: '세면실 표찰의 문구도 지금 정할까요?', fact: '운영팀이 문구를 정하기로 했으며 답변이 아직 없어요.', answer: 'hold', agreed: '운영팀 답변 후 표찰 확정' },
+    ],
+    designTitle: '두 조건을 만족하는 물길을 만드세요',
+    detail: '꺾인 관 네 개와 밸브 하나로 물길을 잇고, 밸브 쪽에 점검구를 두세요.',
+    trialTitle: '세면실 급수와 밸브를 점검하세요',
+  },
+  noise: {
+    role: '소음·진동',
+    name: '조용한 선실 만들기',
+    help: '팬 자리와 부품을 바꿔 침상 옆을 편안하게 만들어요.',
+    accent: 'amber',
+    mark: '팬',
+    requirements: [
+      { title: '공통 환기 조건', request: '두 후보 자리에서 같은 환기량을 확보해 주세요.', fact: '모형에서 두 자리의 환기 조건은 같게 설정했어요.', answer: 'accept', agreed: '같은 환기량에서 비교' },
+      { title: '침상 주변 쾌적성', request: '귀로 들리는 소음만 줄이면 되겠죠?', fact: '침상에서는 소음과 진동을 함께 확인해야 해요.', answer: 'adjust', agreed: '침상 옆 소음·진동 각각 2칸 이하' },
+      { title: '외관 마감', request: '팬 덮개의 색도 확정해 주세요.', fact: '마감 견본이 아직 도착하지 않았어요.', answer: 'hold', agreed: '견본 도착 후 외관 마감 협의' },
+    ],
+    designTitle: '침상 옆 소음과 진동을 낮추세요',
+    detail: '팬 자리와 부품 하나를 고른 뒤 가동하세요. 두 지표를 모두 2칸 이하로 맞춥니다.',
+    trialTitle: '팬을 가동하고 침상 옆을 확인하세요',
+  },
+  electric: {
+    role: '전장',
+    name: '전기 장비 연결하기',
+    help: '트레이에 케이블을 놓고 선택한 장비를 작동시켜요.',
+    accent: 'violet',
+    mark: '전',
+    requirements: [
+      { title: '장비 동작', request: '선택한 장비가 첫 시운전 때 바로 동작했으면 해요.', fact: '작동 시험은 출항 전 합의한 필수 항목이에요.', answer: 'accept', agreed: '선택 장비의 입력과 출력 확인' },
+      { title: '케이블 배치', request: '가장 짧은 길로 케이블을 보내 주세요.', fact: '모형 중앙에 통과할 수 없는 구역이 있어 트레이를 따라 돌아가야 해요.', answer: 'adjust', agreed: '트레이를 통과해 지정 단자에 결선' },
+      { title: '표시 문구', request: '표시판에 쓸 최종 문구도 정할까요?', fact: '운영팀이 문구를 확인 중이에요.', answer: 'hold', agreed: '운영팀 답변 후 표시 문구 확정' },
+    ],
+    designTitle: '트레이를 지나 장비까지 결선하세요',
+    detail: '케이블 조각을 회전·배치해 트레이를 잇고, 지정 단자를 연결해 장비를 시험하세요.',
+    trialTitle: '입력을 준 뒤 장비 반응을 확인하세요',
+  },
+}
+
+export const conduitLevels = {
+  pipe: { width: 5, height: 3, start: 5, goal: 9, obstacles: [7], stock: { corner: 4, valve: 1 } },
+  lamp: { width: 5, height: 3, start: 5, goal: 4, obstacles: [7, 8, 12], stock: { corner: 2, straight: 2 } },
+  indicator: { width: 5, height: 3, start: 5, goal: 14, obstacles: [7, 8, 2], stock: { corner: 2, straight: 2 } },
+}
+
+export const fanParts = { plain: '기본', cover: '덮개', mount: '탄성 받침' }
+export const fanReadings = {
+  A: { plain: [4, 2], cover: [2, 2], mount: [4, 1] },
+  B: { plain: [2, 4], cover: [1, 4], mount: [2, 2] },
+}

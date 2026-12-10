@@ -1,37 +1,73 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { missions } from './missions.js'
-import { reviewInspection, reviewLayout, reviewSchedule } from './review.js'
+import { conduitLevels, equipment, themes } from './missions.js'
+import { assemblyFor, reportMatches, reviewAssembly, reviewFan, reviewLanding, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
 
-const [design, production, quality] = missions
+function boardFor(cells) {
+  const board = Array(15).fill(null)
+  for (const [index, kind, turn] of cells) board[index] = { kind, turn }
+  return board
+}
 
-test('세 직무 미션에 목표, 검토 동작, 직무 해설이 있다', () => {
-  assert.deepEqual(missions.map(({ id }) => id), ['design', 'production', 'quality'])
-  for (const { role, title, scenario, boardTitle, submit, explanation, takeaway } of missions) {
-    assert.ok([role, title, scenario, boardTitle, submit, explanation, takeaway].every((text) => text.trim()))
-  }
+test('배관의 위·아래 경로로 급수할 수 있고 점검구 방향을 각각 확인한다', () => {
+  const upper = boardFor([[6, 'corner', 3], [1, 'corner', 1], [2, 'valve', 0], [3, 'corner', 2], [8, 'corner', 0]])
+  const lower = boardFor([[6, 'corner', 2], [11, 'corner', 0], [12, 'valve', 0], [13, 'corner', 3], [8, 'corner', 1]])
+  assert.deepEqual(reviewPipes(conduitLevels.pipe, upper, 'upper').wet, [5, 6, 1, 2, 3, 8, 9])
+  assert.deepEqual(reviewPipes(conduitLevels.pipe, lower, 'lower').wet, [5, 6, 11, 12, 13, 8, 9])
+  assert.equal(reviewPipes(conduitLevels.pipe, upper, 'upper').accessible, true)
+  assert.equal(reviewPipes(conduitLevels.pipe, lower, 'lower').accessible, true)
+  assert.equal(reviewPipes(conduitLevels.pipe, upper, 'lower').reached, true)
+  assert.equal(reviewPipes(conduitLevels.pipe, upper, 'lower').accessible, false)
 })
 
-test('배치 시험은 통로와 자재 구역을 따로 확인한다', () => {
-  const [onRoute, onMaterial, inFreeSpace] = design.placements
-  assert.deepEqual(reviewLayout(design, onRoute.cell), { routeClear: false, materialClear: true, passed: false })
-  assert.deepEqual(reviewLayout(design, onMaterial.cell), { routeClear: true, materialClear: false, passed: false })
-  assert.deepEqual(reviewLayout(design, inFreeSpace.cell), { routeClear: true, materialClear: true, passed: true })
+test('흐름을 실제 도달한 위치까지만 그린다', () => {
+  assert.deepEqual(traceConduit(conduitLevels.pipe, boardFor([])), { reached: false, wet: [5], fault: 6, cause: 'empty' })
+  assert.equal(traceConduit(conduitLevels.pipe, boardFor([[6, 'corner', 0]])).cause, 'facing')
+  assert.equal(traceConduit(conduitLevels.pipe, boardFor([[6, 'valve', 0]])).cause, 'blocked')
 })
 
-test('공정 검토는 작업 세 개와 각 선행 조건을 요구한다', () => {
-  const { jobs } = production
-  assert.equal(reviewSchedule(jobs, ['clear', 'install', 'handoff']).passed, true)
-  assert.deepEqual(reviewSchedule(jobs, ['install', 'handoff', 'clear']).violations.map(({ id }) => id), ['install'])
-  assert.equal(reviewSchedule(jobs, ['clear', 'install']).passed, false)
-  assert.equal(reviewSchedule(jobs, ['clear', 'install', 'install']).passed, false)
+test('팬의 두 설계안이 통과하고 B 자리 덮개는 진동만 초과한다', () => {
+  assert.deepEqual(reviewFan('A', 'cover'), { noise: 2, vibration: 2, passed: true })
+  assert.deepEqual(reviewFan('B', 'mount'), { noise: 2, vibration: 2, passed: true })
+  assert.deepEqual(reviewFan('B', 'cover'), { noise: 1, vibration: 4, passed: false })
 })
 
-test('검사 검토는 누락, 잘못된 표시, 인계 판단을 따로 평가한다', () => {
-  const { records } = quality
-  const incorrect = reviewInspection(records, [0, 1], 'release')
-  assert.deepEqual(incorrect, { missed: [3], extra: [0], decisionMatches: false, passed: false })
-  assert.equal(reviewInspection(records, [1, 3], 'release').passed, false)
-  assert.equal(reviewInspection(records, [1, 3], 'rework').passed, true)
-  assert.equal(reviewInspection(records.filter(({ standard, recorded }) => standard === recorded), [], 'release').passed, true)
+test('조명과 문 열림 표시등은 각자의 트레이와 단자를 가진다', () => {
+  const lamp = boardFor([[6, 'corner', 3], [1, 'corner', 1], [2, 'straight', 0], [3, 'straight', 0]])
+  const indicator = boardFor([[6, 'corner', 2], [11, 'corner', 0], [12, 'straight', 0], [13, 'straight', 0]])
+  assert.equal(traceConduit(conduitLevels.lamp, lamp).reached, true)
+  assert.equal(traceConduit(conduitLevels.indicator, indicator).reached, true)
+  assert.notEqual(equipment.lamp.terminal, equipment.indicator.terminal)
+})
+
+test('조립은 처음 막힌 곳 앞까지 유지하고 마지막 블록 방향과 자리를 따로 확인한다', () => {
+  const plan = assemblyFor({ theme: 'pipe', design: { side: 'lower' } })
+  const base = { part: 'base', layer: 0 }
+  const module = { part: 'module', layer: 1 }
+  const cap = { part: 'cap', layer: 2 }
+  assert.deepEqual(reviewAssembly([base, cap, module], plan).prefix, [base])
+  assert.deepEqual(reviewAssembly([base, module, cap], plan), { ready: true, prefix: [base, module], issue: '' })
+  assert.equal(reviewLanding(plan, 'left', 'lower').passed, false)
+  assert.equal(reviewLanding(plan, 'center', 'upper').passed, false)
+  assert.equal(reviewLanding(plan, 'center', 'lower').passed, true)
+  assert.match(assemblyFor({ theme: 'noise', design: { part: 'mount', slot: 'B' } }).base, /받침/)
+})
+
+test('정상·이상은 설계 기록과 별도로 생성되며 보고에 두 실제 관찰과 판정이 필요하다', () => {
+  const design = { slot: 'B', part: 'mount', noise: 2, vibration: 2 }
+  const run = { theme: 'noise', design, voyage: 1 }
+  const abnormal = trialFor(run)
+  const normal = trialFor({ ...run, voyage: 2 })
+  assert.equal(abnormal.anomaly, true)
+  assert.deepEqual(abnormal.readings, [2, 4])
+  assert.deepEqual(normal.readings, [2, 2])
+  assert.equal(design.vibration, 2)
+  assert.equal(reportMatches(normal, { judgment: 'normal', clues: normal.facts }), true)
+  assert.equal(reportMatches(abnormal, { judgment: 'normal', clues: abnormal.facts }), false)
+  assert.equal(reportMatches(abnormal, { judgment: 'abnormal', clues: [abnormal.facts[0]] }), false)
+  assert.equal(reportMatches(abnormal, { judgment: 'abnormal', clues: abnormal.facts }), true)
+  assert.equal(stageScore(0), 25)
+  assert.equal(stageScore(1), 23)
+  assert.equal(stageScore(9), 15)
+  assert.equal(Object.keys(themes).length, 3)
 })
