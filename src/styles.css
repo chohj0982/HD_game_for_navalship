@@ -416,6 +416,26 @@ button.deck-cell:hover:not(:disabled) { background: #244e65; border-color: #80ae
 .deck-cross { color: #8aacc3; font-size: 1.1rem; font-weight: 500; }
 .wet-cell { border-color: #62b8ab; background: #154c54; color: #d5ffee; }
 .deck-cell.fault-cell { border-color: #fac38b; outline: 2px dashed #edb97a; outline-offset: -3px; z-index: 1; }
+.deck-cell[data-pulse]::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 2px solid #cbffee;
+  border-radius: inherit;
+  background: #79ebd138;
+  box-shadow: inset 0 0 1rem #8dfbda66;
+  animation: route-pulse .34s var(--pulse-delay) ease-out both;
+  pointer-events: none;
+}
+[data-medium="signal"] .deck-cell[data-pulse]::after { border-color: #eedeff; background: #c2a3ff44; box-shadow: inset 0 0 1rem #dcc7ff70; }
+.deck-cell[data-pulse] .conduit-shape { animation: route-energize .18s var(--pulse-delay) linear both; }
+@keyframes route-energize { from { opacity: .34; filter: saturate(.25); } to { opacity: 1; } }
+@keyframes route-pulse {
+  0% { opacity: 0; transform: scale(.78); }
+  23% { opacity: 1; transform: scale(1); }
+  100% { opacity: .28; transform: scale(1); }
+}
+.conduit-bench [data-action="review"][aria-disabled="true"] { background: #31546a; cursor: progress; }
 .hatch-mark { position: absolute; inset: .12rem auto auto .12rem; padding: .08rem .18rem; border-radius: .16rem; background: #583f2e; color: #ffdcac; font-size: .62rem; font-weight: 850; }
 .hatch-mark[data-access="true"] { background: #124d44; color: #d2ffed; }
 .conduit-shape { display: block; position: relative; width: 100%; height: 100%; color: #86a8c0; }
@@ -467,7 +487,7 @@ button.deck-cell:hover:not(:disabled) { background: #244e65; border-color: #80ae
 .fan-scene { border-radius: .62rem; overflow: hidden; background: #102b41; color: #eef8fa; }
 .fan-floor {
   display: grid;
-  grid-template-columns: 1fr .65fr;
+  grid-template-columns: minmax(0, 1fr) clamp(1.35rem, 7.5vw, 4.3rem) minmax(0, .54fr);
   align-items: center;
   gap: .75rem;
   min-height: 9rem;
@@ -503,6 +523,17 @@ button.deck-cell:hover:not(:disabled) { background: #244e65; border-color: #80ae
 .empty-fan { font-size: 1.3rem; color: #a5bcce; }
 .bunk { display: grid; place-items: center; min-height: 4.6rem; padding: .5rem; border-radius: .48rem; border: 1px solid #7297ad; background: #2a4c65; color: #e1eff5; font-size: .81rem; }
 .bunk i { width: 75%; height: .66rem; background: #a9c7d7; border-radius: .28rem; box-shadow: 0 .85rem 0 #6e9aac; }
+.fan-airflow { display: grid; gap: .3rem; opacity: 0; transition: opacity .16s; }
+.fan-airflow i { height: 2px; border-radius: .2rem; background: repeating-linear-gradient(90deg, #90ebd5 0 .45rem, #90ebd52a .45rem .87rem) 0 0 / 1.45rem 100%; }
+.fan-airflow i:nth-child(2) { margin-left: .28rem; }
+.fan-airflow i:nth-child(3) { margin-right: .28rem; }
+[data-running="true"] .fan-airflow { opacity: 1; }
+[data-running="true"] .fan-airflow i { animation: fan-air .72s linear infinite; }
+[data-slot="A"] .fan-airflow i { opacity: .72; }
+@keyframes fan-air { to { background-position: 1.45rem 0; } }
+[data-rattle="true"] .bunk { border-color: #ffc78b; box-shadow: 0 0 .65rem #f7b9773b; }
+[data-rattle="true"] .bunk i { animation: bunk-rattle .24s ease-in-out alternate infinite; }
+@keyframes bunk-rattle { from { transform: translateX(-1px); } to { transform: translateX(1px); } }
 .fan-meters { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; padding: .65rem; }
 .meter { padding: .45rem; border: 1px solid #44667d; border-radius: .42rem; background: #17374e; }
 .meter-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .1rem .25rem; font-size: .78rem; }
@@ -745,4 +776,7 @@ kbd { padding: .06rem .25rem; border: 1px solid var(--line); border-radius: .18r
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  .deck-cell[data-pulse]::after { animation: none; opacity: .52; }
+  .deck-cell[data-pulse] .conduit-shape { animation: none; }
+  .fan-airflow i, .bunk i { animation: none !important; }
 }

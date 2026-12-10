@@ -57,11 +57,14 @@ function mountConduit({ root, run, finish }) {
   let routeChoice = null
   let passed = false
   let checking = false
+  let testing = false
+  let testTimer
+  const pulseInterval = matchMedia('(prefers-reduced-motion: reduce)').matches ? 26 : 86
 
   root.innerHTML = `
     <section class="bench conduit-bench" data-medium="${isPipe ? 'water' : 'signal'}">
       <div class="bench-heading"><h3>${isPipe ? '세면실 급수 도면' : `${item.name} 결선 도면`}</h3>
-        <span class="context-label">${isPipe ? '위·아래 물길' : `${terminalLabel[item.terminal]} 단자 지정`}</span></div>
+        <span class="context-label" data-test-label></span></div>
       <div class="conduit-view"></div>
       <div class="conduit-controls"></div>
       <div class="feedback" data-feedback role="status"></div>
@@ -72,6 +75,7 @@ function mountConduit({ root, run, finish }) {
   const controls = root.querySelector('.conduit-controls')
   const feedback = root.querySelector('[data-feedback]')
   const actions = root.querySelector('.bench-actions')
+  const testLabel = root.querySelector('[data-test-label]')
 
   function inventory(kind) {
     return level.stock[kind] - board.filter((piece) => piece?.kind === kind).length
@@ -85,18 +89,24 @@ function mountConduit({ root, run, finish }) {
 
   function paint() {
     const result = getCheck()
+    const locked = passed || testing ? 'disabled' : ''
+    testLabel.textContent = testing ? (isPipe ? '시험수 주입 중' : '시험 신호 투입 중')
+      : passed ? '시험 완료' : isPipe ? '위·아래 물길' : `${terminalLabel[item.terminal]} 단자 지정`
     const layerName = isPipe ? '물길' : '케이블'
     const endLabel = isPipe ? '수도' : '출력'
     const accessName = isPipe ? '점검구 접근' : '장비 작동'
     const doneWord = isPipe ? '접근 가능' : item.expected
     const waitingWord = routeChoice ? '확인 필요' : '미선택'
-    const fault = checking ? result.fault : null
+    const fault = checking && !testing ? result.fault : null
+    const state = testing ? 'testing' : passed ? 'pass' : checking ? 'fault' : 'idle'
     refresh(view, `
-      <div class="blueprint">
+      <div class="blueprint" data-test-state="${state}">
         <div class="deck-ruler" aria-hidden="true"><span></span>${['A', 'B', 'C', 'D', 'E'].map((x) => `<span>${x}</span>`).join('')}</div>
         <div class="deck-grid" role="group" aria-label="가로 5칸 세로 3칸 도면">
           ${board.map((piece, index) => {
-            const wet = result.wet.includes(index)
+            const routePosition = result.wet.indexOf(index)
+            const wet = routePosition >= 0
+            const pulseMarker = testing && wet ? `data-pulse style="--pulse-delay:${routePosition * pulseInterval}ms"` : ''
             const hot = fault === index
             const hatchHere = isPipe && ((index === 2 && routeChoice === 'upper') || (index === 12 && routeChoice === 'lower'))
             const coordinate = coordinates(index)
@@ -104,8 +114,8 @@ function mountConduit({ root, run, finish }) {
             const cellState = `${wet ? 'wet-cell' : ''} ${hot ? 'fault-cell' : ''}`
             if (index === level.start || index === level.goal || level.obstacles.includes(index)) {
               const role = index === level.start ? 'entry-cell' : index === level.goal ? 'goal-cell' : 'obstacle-cell'
-              const label = role === 'entry-cell' ? '입구 →' : role === 'goal-cell' ? `${endLabel}${result.reached ? ' ✓' : ''}` : '차단'
-              return `${row}<span class="deck-cell ${role} ${cellState}" aria-label="${coordinate} ${label}">${label}</span>`
+              const label = role === 'entry-cell' ? '입구 →' : role === 'goal-cell' ? `${endLabel}${result.reached && !testing ? ' ✓' : ''}` : '차단'
+              return `${row}<span class="deck-cell ${role} ${cellState}" ${pulseMarker} aria-label="${coordinate} ${label}">${label}</span>`
             }
             const action = piece ? (tool === 'clear' ? '회수' : '회전') : '부품 놓기'
             const content = piece ? shape(piece.kind, piece.turn, wet) : '<span class="deck-cross" aria-hidden="true">+</span>'
@@ -113,36 +123,36 @@ function mountConduit({ root, run, finish }) {
             const label = `${coordinate} ${piece ? `${labels[piece.kind]} ${piece.turn * 90}도` : '빈칸'} ${action}${hatchHere ? ' · 점검구 위치' : ''}${hot ? ' · 막힌 지점' : ''}`
             return `${row}<button type="button" class="deck-cell ${cellState}" data-action="cell" data-index="${index}" data-key="cell-${index}"
               ${piece ? `data-drag-cell="${index}"` : `data-drop-cell="${index}"`}
-              aria-label="${label}" ${passed ? 'disabled' : ''}>${content}${hatchMark}</button>`
+              aria-label="${label}" ${pulseMarker} ${locked}>${content}${hatchMark}</button>`
           }).join('')}
         </div>
         <div class="blueprint-key"><span><i class="legend-flow"></i> ${layerName} 연결</span><span><i class="legend-obstacle"></i> 차단 구역</span></div>
       </div>
       <div class="outcomes" aria-label="도면 확인 상태">
-        <div data-ok="${result.reached}"><span>${isPipe ? '급수' : '트레이 연결'}</span><strong>${result.reached ? '✓ 도달' : '연결 중'}</strong></div>
-        <div data-ok="${result.accessible}"><span>${accessName}</span><strong>${result.accessible ? `✓ ${doneWord}` : checking && result.reached && routeChoice ? '위치가 맞지 않음' : waitingWord}</strong></div>
+        <div data-ok="${!testing && result.reached}"><span>${isPipe ? '급수' : '트레이 연결'}</span><strong>${testing ? '시험 중' : result.reached ? '✓ 도달' : '연결 중'}</strong></div>
+        <div data-ok="${!testing && result.accessible}"><span>${accessName}</span><strong>${testing ? '시험 중' : result.accessible ? `✓ ${doneWord}` : checking && result.reached && routeChoice ? '위치가 맞지 않음' : waitingWord}</strong></div>
       </div>
-      ${isPipe ? '' : `<div class="device-outlet" data-device="${run.device}" data-on="${result.accessible}">
+      ${isPipe ? '' : `<div class="device-outlet" data-device="${run.device}" data-on="${!testing && result.accessible}">
         <i aria-hidden="true"></i><div><strong>트레이 밖 · ${item.name}</strong>
-        <p>${result.accessible ? item.expected : '결선 신호 대기'} <small>· ${terminalLabel[item.terminal]} 단자</small></p></div>
+        <p>${!testing && result.accessible ? item.expected : '결선 신호 대기'} <small>· ${terminalLabel[item.terminal]} 단자</small></p></div>
       </div>`}`)
     const options = isPipe ? [['upper', '위쪽 점검구'], ['lower', '아래쪽 점검구']] : Object.entries(terminalLabel).map(([id, label]) => [id, `${label} 단자`])
     refresh(controls, `
       <div class="tool-row" role="group" aria-label="부품함">
         ${materials.map(([kind]) => `
           <button type="button" class="tool-button" data-action="tool" data-value="${kind}" data-key="tool-${kind}" data-drag-kind="${kind}"
-            aria-pressed="${tool === kind}" ${passed ? 'disabled' : ''}>
+            aria-pressed="${tool === kind}" ${locked}>
             <span class="tool-shape">${shape(kind, 0)}</span><span>${labels[kind]}</span><b>${inventory(kind)}</b>
           </button>`).join('')}
         <button type="button" class="tool-button recovery-tool" data-action="tool" data-value="clear" data-key="tool-clear"
-          aria-pressed="${tool === 'clear'}" ${passed ? 'disabled' : ''}><span aria-hidden="true">↶</span> 부품 회수</button>
+          aria-pressed="${tool === 'clear'}" ${locked}><span aria-hidden="true">↶</span> 부품 회수</button>
       </div>
       <div class="route-options" role="group" aria-label="${isPipe ? '점검구 방향' : '결선 단자'}">
         ${options.map(([id, label]) => `<button type="button" class="choice-button" data-action="side" data-value="${id}" data-key="side-${id}"
-          aria-pressed="${routeChoice === id}" ${passed ? 'disabled' : ''}>${label}</button>`).join('')}
+          aria-pressed="${routeChoice === id}" ${locked}>${label}</button>`).join('')}
       </div>`)
     refresh(actions, passed ? '' : `
-      <button type="button" class="button primary" data-action="review" data-key="review">${isPipe ? '급수·접근 시험' : '결선 시험'}</button>`)
+      <button type="button" class="button primary" data-action="review" data-key="review" aria-disabled="${testing}">${testing ? '시험 중' : isPipe ? '급수·접근 시험' : '결선 시험'}</button>`)
   }
 
   function reviseCell(index) {
@@ -159,6 +169,14 @@ function mountConduit({ root, run, finish }) {
 
   function review() {
     const check = getCheck()
+    testing = true
+    feedback.replaceChildren()
+    paint()
+    testTimer = setTimeout(() => finishTest(check), check.wet.length * pulseInterval + 180)
+  }
+
+  function finishTest(check) {
+    testing = false
     checking = true
     if (check.reached && check.accessible) {
       passed = true
@@ -182,8 +200,8 @@ function mountConduit({ root, run, finish }) {
     paint()
   }
 
-  onAction(root, ({ action, index, value }) => {
-    if (passed) return
+  const stopActions = onAction(root, ({ action, index, value }) => {
+    if (passed || testing) return
     if (action === 'review') {
       review()
       return
@@ -202,7 +220,7 @@ function mountConduit({ root, run, finish }) {
     targets: '[data-drop-cell]',
     place(source, target) {
       const destination = Number(target.dropCell)
-      if (passed || board[destination]) return
+      if (passed || testing || board[destination]) return
       if (source.dragKind) {
         if (!inventory(source.dragKind)) {
           pulse(feedback, '부품 수량 0')
@@ -221,7 +239,11 @@ function mountConduit({ root, run, finish }) {
     },
   })
   paint()
-  return dispose
+  return () => {
+    clearTimeout(testTimer)
+    stopActions()
+    dispose()
+  }
 }
 
 function meter(label, value, prior) {
@@ -260,12 +282,13 @@ function mountFan({ root, finish }) {
   function paint() {
     refresh(view, `
       <div class="fan-scene">
-        <div class="fan-floor" data-running="${running}">
+        <div class="fan-floor" data-running="${running}" data-slot="${slot}" data-rattle="${running && sample?.vibration > 2}">
           <div role="group" aria-label="팬 자리" class="fan-positions">
             ${['A', 'B'].map((id) => `<button type="button" data-action="slot" data-value="${id}" data-key="fan-${id}"
               data-fan-slot="${id}" ${slot === id ? 'data-drag-fan' : ''} aria-pressed="${slot === id}" aria-label="${id} 자리" ${passed ? 'disabled' : ''}>
               ${slot === id ? `<span class="fan-unit" data-part="${part}" aria-hidden="true"><span class="fan-icon"><i></i><i></i><i></i></span></span>` : '<span class="empty-fan" aria-hidden="true">+</span>'}${id} 자리</button>`).join('')}
           </div>
+          <span class="fan-airflow" aria-hidden="true"><i></i><i></i><i></i></span>
           <div class="bunk" aria-hidden="true"><i></i><span>침상</span></div>
         </div>
         <div class="fan-meters">
