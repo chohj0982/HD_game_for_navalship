@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { conduitLevels, equipment, themes } from './missions.js'
-import { assemblyFor, reportMatches, reviewFan, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
+import { assemblyFor, reportIssues, reportMatches, reviewFan, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
 import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
 
 function boardFor(cells) {
@@ -83,6 +83,7 @@ test('정상·이상은 설계 기록과 별도로 생성되며 보고에 두 �
   assert.equal(design.vibration, 2)
   assert.equal(reportMatches(normal, { judgment: 'normal', clues: normal.facts }), true)
   assert.equal(reportMatches(abnormal, { judgment: 'normal', clues: abnormal.facts }), false)
+  assert.deepEqual(reportIssues(abnormal, { judgment: 'abnormal', clues: [abnormal.facts[0], normal.facts[1]] }), ['clue-1'])
   assert.equal(reportMatches(abnormal, { judgment: 'abnormal', clues: [abnormal.facts[0]] }), false)
   assert.equal(reportMatches(abnormal, { judgment: 'abnormal', clues: abnormal.facts }), true)
   assert.equal(stageScore(0), 25)

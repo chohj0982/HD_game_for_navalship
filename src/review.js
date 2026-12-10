@@ -114,8 +114,13 @@ export function trialFor(run) {
 }
 
 export function reportMatches(scenario, report) {
-  return report.judgment === (scenario.anomaly ? 'abnormal' : 'normal')
-    && scenario.facts.every((fact, index) => report.clues[index] === fact)
+  return reportIssues(scenario, report).length === 0
+}
+
+export function reportIssues(scenario, report) {
+  const issues = scenario.facts.flatMap((fact, index) => report.clues[index] === fact ? [] : [`clue-${index}`])
+  if (report.judgment !== (scenario.anomaly ? 'abnormal' : 'normal')) issues.unshift('judgment')
+  return issues
 }
 
 export function stageScore(revisions) {
