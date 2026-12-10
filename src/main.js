@@ -5,6 +5,7 @@ import { mountRequirements } from './workbenches.js'
 import { mountDesign } from './design.js'
 import { mountAssembly } from './production.js'
 import { mountTrial } from './trial.js'
+import { mountCompletedHull } from './crane-art.js'
 import { onAction, refresh } from './ui.js'
 
 const app = document.querySelector('#app')
@@ -112,6 +113,16 @@ function themeName() {
   return run.device ? `전장 · ${equipment[run.device].name}` : themes[run.theme].role
 }
 
+function updateWorkCard(card) {
+  const entries = [
+    run.requirements && ['선주 요구', run.requirements.agreed.slice(0, 2).join(' · ')],
+    run.design && ['확정 도면', designSummary(run)],
+    run.assembly && ['조립 기록', `${run.assembly.orientation} · 정밀 안착 ${run.assembly.precise}/3`],
+  ].filter(Boolean)
+  card.hidden = entries.length === 0
+  card.querySelector('dl').innerHTML = entries.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')
+}
+
 function showStage() {
   dispose()
   app.dataset.screen = 'mission'
@@ -122,16 +133,22 @@ function showStage() {
     <div class="progress-wrap">${progressMarkup()}</div>
     <div class="mission-heading">
       <h1 id="stage-title" tabindex="-1">${goals[stage]}</h1>
-      <span class="role-tag">${themeName()}</span>
+      <div class="mission-context">
+        <span class="role-tag">${themeName()}</span>
+        <details class="work-card" hidden><summary>작업 카드</summary><dl></dl></details>
+      </div>
     </div>
     <div id="work-area"></div><div id="completion" hidden></div>
   `
   const root = app.querySelector('#work-area')
   const completion = app.querySelector('#completion')
+  const workCard = app.querySelector('.work-card')
+  updateWorkCard(workCard)
   const finish = (record, revisions, { title }) => {
     if (run[current.id]) return
     run[current.id] = record
     run.scores[current.id] = stageScore(revisions)
+    updateWorkCard(workCard)
     app.querySelector('.progress-wrap').innerHTML = progressMarkup()
     completion.hidden = false
     const nextLabel = ['상세설계로', '생산설계로', '시운전으로', '인도 기록 보기'][stage]
@@ -170,9 +187,12 @@ function showResult() {
   app.innerHTML = `
     <div class="progress-wrap">${progressMarkup()}</div>
     <section class="debrief-head">
-      <div><p class="overline">복귀 · 보고 접수</p><h1 tabindex="-1">인도 기록을 완성했어요</h1>
-        <p>${themeName()} · ${Math.floor(seconds / 60)}분 ${seconds % 60}초</p></div>
-      <div class="score-tile"><span>설계품질</span><strong>${total}<small>%</small></strong></div>
+      <div class="debrief-summary">
+        <div><p class="overline">복귀 · 보고 접수</p><h1 tabindex="-1">인도 기록을 완성했어요</h1>
+          <p>${themeName()} · ${Math.floor(seconds / 60)}분 ${seconds % 60}초</p></div>
+        <div class="score-tile"><span>설계품질</span><strong>${total}<small>%</small></strong></div>
+      </div>
+      <canvas class="completed-hull" role="img" aria-label="직접 조립한 세 층의 완성 모형. ${run.assembly.orientation}."></canvas>
     </section>
     <section class="bench debrief-record" aria-labelledby="record-title">
       <div class="bench-heading"><h2 id="record-title">나의 작업 일지</h2><span class="context-label">단계별 25점</span></div>
@@ -194,6 +214,7 @@ function showResult() {
       moveToTop()
     }
   })
+  dispose = mountCompletedHull(app.querySelector('.completed-hull'), run)
   moveToTop()
 }
 

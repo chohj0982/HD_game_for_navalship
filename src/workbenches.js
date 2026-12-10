@@ -8,6 +8,7 @@ export function mountRequirements({ root, run, finish }) {
   let selected = null
   let issues = new Set()
   let passed = false
+  let received = null
 
   root.innerHTML = `
     <section class="bench sorting-bench" aria-label="선주 요청 분류">
@@ -36,7 +37,7 @@ export function mountRequirements({ root, run, finish }) {
       <div class="request-bins">
         ${decisions.map(({ id, label }) => {
           const cards = requests.map((_, index) => selections[index] === id ? card(index) : '').join('')
-          return `<div class="request-bin" data-drop-request="${id}">
+          return `<div class="request-bin" data-drop-request="${id}" data-occupied="${Boolean(cards)}" ${received !== null && selections[received] === id ? 'data-received' : ''}>
             <button type="button" class="request-bin-label" data-action="assign" data-value="${id}" data-key="bin-${id}"
               ${passed ? 'disabled' : ''}>${label}</button>
             <div class="request-placed">${cards || '<span class="empty-dock" aria-hidden="true">＋</span>'}</div>
@@ -49,11 +50,13 @@ export function mountRequirements({ root, run, finish }) {
       <span class="subtle">${count} / ${requests.length}</span>
       <button class="button primary" type="button" data-key="review" data-action="review" ${count === requests.length ? '' : 'disabled'}>요구 확정</button>
     `)
+    received = null
   }
 
   function assign(index, value) {
     if (passed || !decisions.some(({ id }) => id === value)) return
     selections[index] = value
+    received = index
     selected = null
     issues.delete(index)
     feedback.replaceChildren()

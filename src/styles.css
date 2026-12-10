@@ -12,6 +12,7 @@
   --amber: #f0bd73;
   --violet: #aaadef;
   --paper: #f5f9fb;
+  --drydock: url("./assets/drydock.webp");
 }
 
 * { box-sizing: border-box; }
@@ -242,8 +243,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, h1:focus-visible {
 .stage-track strong { font-size: .86rem; }
 .stage-track small { color: var(--muted); font-size: .71rem; margin-top: .15rem; }
 
-#app[data-screen="mission"] { max-width: 65rem; }
+#app:is([data-screen="mission"], [data-screen="result"]) { max-width: 65rem; }
 .mission-heading {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -252,6 +254,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, h1:focus-visible {
   margin-block-end: .65rem;
 }
 .role-tag { padding: .23rem .46rem; border-radius: .32rem; background: #d8eee8; color: #145a51; font-size: .73rem; font-weight: 800; }
+.mission-context { display: flex; flex-wrap: wrap; align-items: center; gap: .38rem; }
+.work-card summary { padding: .28rem .45rem; border: 1px solid #87afb2; border-radius: .34rem; background: #f1f9fa; color: #225467; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.work-card[open] summary { background: #deecee; }
+.work-card dl { position: absolute; z-index: 5; top: calc(100% + .36rem); right: 0; width: min(100%, 24rem); padding: .65rem; border: 1px solid #afc8d2; border-radius: .58rem; background: #f9fcfe; box-shadow: 0 .4rem 1rem #203e4c31; }
+.work-card dl div + div { margin-top: .42rem; padding-top: .42rem; border-top: 1px solid var(--line); }
+.work-card dt { color: #23576d; font-size: .72rem; font-weight: 850; }
+.work-card dd { margin-top: .12rem; color: #15374c; font-size: .82rem; line-height: 1.45; }
 .mission-heading h1 {
   font-size: clamp(1.2rem, 3vw, 1.85rem);
   line-height: 1.24;
@@ -304,6 +313,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, h1:focus-visible {
 }
 .request-bin-label { min-height: 2.75rem; width: 100%; background: #d7e8ee; border: 0; border-radius: .35rem; color: #173e50; font-size: .86rem; font-weight: 800; }
 .request-bin-label:hover { background: #c8e2e3; }
+.request-bin[data-occupied="true"] { border-style: solid; border-color: #8cb7b0; background: #e7f3f0; }
+.request-bin[data-received] { animation: card-received .38s ease-out; }
+@keyframes card-received { from { box-shadow: inset 0 0 0 3px #5eab93; } }
 .request-placed { display: grid; align-content: start; gap: .3rem; }
 .empty-dock { display: grid; place-items: center; min-height: 2.9rem; color: #688da0; }
 [data-drag-kind], [data-drag-cell], [data-drag-request], [data-drag-fan], [data-drag-fan-part], [data-drag-clue] {
@@ -572,7 +584,7 @@ button.deck-cell:hover:not(:disabled) { background: #244e65; border-color: #80ae
   display: block;
   width: 100%;
   height: clamp(17rem, 41vw, 25rem);
-  background: #142e43 url("./assets/drydock.webp") center / cover no-repeat;
+  background: #142e43 var(--drydock) center / cover no-repeat;
   touch-action: none;
   cursor: grab;
 }
@@ -765,7 +777,9 @@ button.deck-cell:hover:not(:disabled) { background: #244e65; border-color: #80ae
 .mentor-reply strong { align-self: center; font-size: .88rem; }
 .clue-chip { min-height: 2.75rem; padding: .26rem .4rem; color: #155c50; background: #f2faf5; border: 1px solid #b4d9cc; border-radius: .35rem; font-weight: 800; text-align: left; }
 
-.debrief-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; justify-content: space-between; align-items: center; padding: clamp(1rem, 3vw, 2rem); margin-bottom: .75rem; }
+.debrief-head { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: .8rem; align-items: center; padding: clamp(.65rem, 2.8vw, 1.65rem); margin-bottom: .75rem; }
+.debrief-summary { display: grid; justify-items: start; gap: .6rem; }
+.completed-hull { display: block; width: 100%; height: clamp(8rem, 24vw, 14rem); border: 1px solid #7aadb588; border-radius: .54rem; background: #18394e var(--drydock) center / cover; }
 .debrief-head h1 { font-size: clamp(1.8rem, 4vw, 3.1rem); }
 .score-tile { display: grid; justify-items: center; min-width: 6rem; padding: .55rem; border: 1px solid #5b9f96; border-radius: .58rem; background: #123b44f0; color: #b3f8e6; font-size: .78rem; font-weight: 850; }
 .score-tile strong { font-size: 1.95rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -800,6 +814,11 @@ kbd { padding: .06rem .25rem; border: 1px solid var(--line); border-radius: .18r
   .launch-hero { min-height: 13rem; padding: .85rem; border-radius: .68rem; background-position: center, 65% 57%; }
   .launch-hero h1 { font-size: clamp(2.25rem, 9vw, 3.2rem); }
   .launch-hero p:not(.overline) { font-size: .82rem; }
+  .debrief-head { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .debrief-summary { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .debrief-head h1 { font-size: clamp(1.42rem, 5.7vw, 2.25rem); }
+  .debrief-head p:not(.overline) { font-size: .8rem; }
+  .score-tile { min-width: 4.15rem; padding: .32rem; }
   .hero-route { gap: .25rem; }
   .hero-route li { padding: .2rem .34rem; font-size: .68rem; gap: .2rem; }
   .theme-list { grid-template-columns: 1fr; gap: .4rem; }

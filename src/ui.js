@@ -6,9 +6,10 @@ export function refresh(root, markup) {
   }
 }
 
+const actionTaps = new WeakMap()
+
 export function onAction(root, handler) {
   let pendingTap = null
-  let consumedTap = null
 
   function control(event) {
     const button = event.target.closest('button[data-action]')
@@ -17,6 +18,7 @@ export function onAction(root, handler) {
 
   function click(event) {
     const button = control(event)
+    const consumedTap = actionTaps.get(root)
     const duplicate = event.detail > 0 && consumedTap
       && event.timeStamp - consumedTap.time < 250
       && Math.hypot(event.clientX - consumedTap.x, event.clientY - consumedTap.y) < 9
@@ -26,7 +28,7 @@ export function onAction(root, handler) {
 
   function down(event) {
     if (!event.isPrimary) return
-    consumedTap = null
+    actionTaps.delete(root)
     pendingTap = null
     if (event.pointerType !== 'touch') return
     const button = control(event)
@@ -40,7 +42,8 @@ export function onAction(root, handler) {
     pendingTap = null
     if (control(event) !== button || Math.hypot(event.clientX - x, event.clientY - y) > 9) return
     event.preventDefault()
-    consumedTap = { x: event.clientX, y: event.clientY, time: event.timeStamp }
+    // A touch can replace this root's handler before the browser sends its click.
+    actionTaps.set(root, { x: event.clientX, y: event.clientY, time: event.timeStamp })
     handler(button.dataset)
   }
 

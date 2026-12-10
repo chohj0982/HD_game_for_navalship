@@ -373,3 +373,40 @@ export function drawCrane(surface, scene) {
   const pulleyY = parked ? restY + (releasedY - restY) * (recentRelease ? (1 - scene.landing.progress) ** 2 : 0) : y
   drawHoist(context, trolley, rail, parked ? trolley : x, pulleyY, holding, scene.canLift || scene.judgement?.issue === null)
 }
+
+export function mountCompletedHull(canvas, run) {
+  function paint() {
+    const { context, width, height } = setupCraneCanvas(canvas)
+    const water = height * .8
+    const center = width / 2
+    const scale = Math.min(width * 1.8, height * 4.5)
+    const tierHeight = height * .2
+    const backdrop = context.createLinearGradient(0, 0, 0, height)
+    backdrop.addColorStop(0, '#14324828')
+    backdrop.addColorStop(1, '#0c2638e6')
+    context.fillStyle = backdrop
+    context.fillRect(0, 0, width, height)
+    context.fillStyle = '#61a3bd50'
+    context.fillRect(0, water - 1, width, 2)
+    context.strokeStyle = '#75bbcd60'
+    context.beginPath()
+    for (let ripple = 1; ripple <= 3; ripple += 1) {
+      const spread = scale * (.19 + ripple * .038)
+      line(context, center - spread, water + ripple * 5, center + spread, water + ripple * 5)
+    }
+    context.stroke()
+    run.assembly.layers.forEach(({ orientation, precise }, index) => {
+      const span = craneLoads[index].width * scale
+      const top = water - (index + 1) * tierHeight
+      drawBlock(context, center - span / 2, top, span, tierHeight - 2, index, orientation, run)
+      if (precise) {
+        context.fillStyle = '#b9f9dd'
+        context.fillRect(center - span * .25, top + tierHeight - 2, span * .5, 1.5)
+      }
+    })
+  }
+  const observer = new ResizeObserver(paint)
+  observer.observe(canvas)
+  paint()
+  return () => observer.disconnect()
+}

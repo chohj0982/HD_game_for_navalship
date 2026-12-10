@@ -147,6 +147,7 @@ export function mountAssembly({ root, run, finish }) {
     } else {
       finish({
         cards: placed.map(({ part }) => plan[part]),
+        layers: placed.map((layer) => ({ ...layer })),
         orientation: plan.sides[orientation],
         precise: placed.filter((layer) => layer.precise).length,
       }, revisions, { title: '선체 3층 안착' })
