@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { conduitLevels, equipment, themes } from './missions.js'
-import { assemblyFor, reportMatches, reviewAssembly, reviewFan, reviewLanding, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
+import { assemblyFor, reportMatches, reviewFan, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
+import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
 
 function boardFor(cells) {
   const board = Array(15).fill(null)
@@ -40,17 +41,35 @@ test('조명과 문 열림 표시등은 각자의 트레이와 단자를 가진�
   assert.notEqual(equipment.lamp.terminal, equipment.indicator.terminal)
 })
 
-test('조립은 처음 막힌 곳 앞까지 유지하고 마지막 블록 방향과 자리를 따로 확인한다', () => {
+test('크레인은 적재대 위에서 집고 이동할 때 집게와 블록이 다르게 움직인다', () => {
+  const crane = createCrane()
+  assert.equal(canLift(crane), true)
+  steerCrane(crane, 1.5)
+  assert.equal(crane.target, .92)
+  const projected = advanceCrane(crane, .04, craneLoads[2], false)
+  assert.ok(projected < crane.trolley)
+  assert.equal(canLift(crane), false)
+})
+
+test('층이 올라갈수록 안착 범위가 좁아지고 상부 홈은 방향을 확인한다', () => {
   const plan = assemblyFor({ theme: 'pipe', design: { side: 'lower' } })
-  const base = { part: 'base', layer: 0 }
-  const module = { part: 'module', layer: 1 }
-  const cap = { part: 'cap', layer: 2 }
-  assert.deepEqual(reviewAssembly([base, cap, module], plan).prefix, [base])
-  assert.deepEqual(reviewAssembly([base, module, cap], plan), { ready: true, prefix: [base, module], issue: '' })
-  assert.equal(reviewLanding(plan, 'left', 'lower').passed, false)
-  assert.equal(reviewLanding(plan, 'center', 'upper').passed, false)
-  assert.equal(reviewLanding(plan, 'center', 'lower').passed, true)
+  const target = craneDock.target
+  assert.equal(reviewCraneDrop(craneLoads[0], target + .05, 'upper', plan.side).issue, null)
+  assert.equal(reviewCraneDrop(craneLoads[1], target - .05, 'upper', plan.side).issue, 'left')
+  assert.equal(reviewCraneDrop(craneLoads[2], target + .05, 'lower', plan.side).issue, 'right')
+  assert.equal(reviewCraneDrop(craneLoads[2], target, 'upper', plan.side).issue, 'notch')
+  assert.equal(reviewCraneDrop(craneLoads[2], target, 'lower', plan.side).issue, null)
   assert.match(assemblyFor({ theme: 'noise', design: { part: 'mount', slot: 'B' } }).base, /받침/)
+})
+
+test('흔들림 안정화 시 상부 블록 정지 위치에서 안착 범위를 확보할 수 있다', () => {
+  const crane = createCrane()
+  steerCrane(crane, craneDock.target)
+  let settled
+  for (let frame = 0; frame < 300; frame += 1) {
+    settled = advanceCrane(crane, 1 / 60, craneLoads[2], true)
+  }
+  assert.equal(reviewCraneDrop(craneLoads[2], settled, 'lower', 'lower').issue, null)
 })
 
 test('정상·이상은 설계 기록과 별도로 생성되며 보고에 두 실제 관찰과 판정이 필요하다', () => {

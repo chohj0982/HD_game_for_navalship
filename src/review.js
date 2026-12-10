@@ -60,51 +60,24 @@ export function assemblyFor(run) {
   if (run.theme === 'pipe') return {
     side: run.design.side,
     sides: { upper: '위쪽', lower: '아래쪽' },
-    blueprint: '밸브와 점검구를 같은 쪽으로 맞추세요.',
     base: '하부 받침',
     module: '밸브 설비 블록',
     cap: '점검구 상부 블록',
-    obstruction: '덮개가 먼저 닫혀 밸브 설비를 넣을 공간이 없어요.',
   }
   if (run.theme === 'noise') return {
     side: run.design.slot === 'A' ? 'upper' : 'lower',
     sides: { upper: 'A 쪽', lower: 'B 쪽' },
-    blueprint: run.design.slot === 'B' ? '하부에 받침을 준비한 뒤 B 자리에 팬을 얹으세요.' : 'A 자리의 팬에 덮개를 붙인 뒤 상부를 닫으세요.',
     base: run.design.part === 'mount' ? '하부와 탄성 받침' : '하부 받침',
     module: run.design.part === 'cover' ? 'A 팬과 덮개' : 'B 팬 블록',
     cap: '환기실 상부 블록',
-    obstruction: run.design.slot === 'B' ? '팬을 놓기 전에 하부에 탄성 받침을 준비해야 해요.' : '덮개가 달린 팬을 넣으려면 하부 받침을 먼저 준비해야 해요.',
   }
   return {
     side: equipment[run.device].terminal === 'left' ? 'upper' : 'lower',
     sides: { upper: '가 단자 쪽', lower: '나 단자 쪽' },
-    blueprint: '결선 카드에 기록한 쪽으로 상부 연결 표시를 맞추세요.',
     base: '하부 케이블 트레이',
     module: `${equipment[run.device].name} 블록`,
     cap: '단자 표시 상부 블록',
-    obstruction: '장비가 들어갈 공간을 먼저 준비해야 해요.',
   }
-}
-
-export const layers = ['base', 'module', 'cap']
-
-export function reviewAssembly(queue, plan) {
-  for (const [index, job] of queue.entries()) {
-    if (job.part !== layers[index] || job.layer !== index) {
-      const issue = job.part === 'cap' && index < 2
-        ? '지금 상부를 닫으면 설비 블록을 넣을 통로가 막혀요.'
-        : index === 0 && job.part === 'module' ? plan.obstruction
-        : `${index + 1}번째 작업은 ${plan[layers[index]]}을 해당 층에 배치해야 해요.`
-      return { ready: false, prefix: queue.slice(0, index), issue }
-    }
-  }
-  return { ready: queue.length === 3, prefix: queue.slice(0, 2), issue: '' }
-}
-
-export function reviewLanding(plan, position, side) {
-  if (position !== 'center') return { passed: false, issue: '접합 표시가 중심선에서 벗어났어요. 가운데 자리를 선택하세요.' }
-  if (side !== plan.side) return { passed: false, issue: `표시 방향이 조립도와 엇갈려요. ${plan.sides[plan.side]}으로 뒤집어 보세요.` }
-  return { passed: true, issue: '' }
 }
 
 export function trialFor(run) {

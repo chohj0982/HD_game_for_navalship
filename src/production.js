@@ -1,188 +1,230 @@
-import { assemblyFor, layers, reviewAssembly, reviewLanding } from './review.js'
-import { onAction, refresh, signal } from './ui.js'
+import { assemblyFor } from './review.js'
+import { advanceCrane, canLift, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
+import { craneHeight, craneHoist, drawCrane, setupCraneCanvas } from './crane-art.js'
+import { onAction } from './ui.js'
 
-const layerNames = ['하부 층', '설비 층', '상부 층']
-const docking = [['left', '왼쪽 자리'], ['center', '가운데 자리'], ['right', '오른쪽 자리']]
+const dockHints = { left: '왼쪽 접합부 오차', right: '오른쪽 접합부 오차', notch: '접합 홈 방향 오차' }
+const layerNames = ['하부', '설비', '상부']
 
 export function mountAssembly({ root, run, finish }) {
   const plan = assemblyFor(run)
-  const failed = new Set()
-  let queue = []
-  let prefix = []
-  let pending = null
-  let phase = 'plan'
-  let failure = null
+  const crane = createCrane()
+  const placed = []
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let phase = 'pickup'
+  let steady = reduce
   let orientation = 'upper'
-  let position = null
-  let landingIssue = false
-  let animateAssembly = false
+  let blockX = crane.trolley
+  let blockY = craneHoist
+  let flight = null
+  let failure = null
+  let revisions = 0
+  let pointer = null
+  let frameId
+  let previousTime = performance.now()
 
   root.innerHTML = `
-    <section class="bench assembly-bench">
-      <div class="bench-heading"><h3>측면 작업도와 조립대</h3><span class="context-label" data-build-progress></span></div>
-      <div class="blueprint-note"><strong>작업도 · ${plan.sides[plan.side]}</strong><span>${plan.blueprint}</span></div>
-      <div class="assembly-model"></div>
-      <div class="assembly-tools"></div>
-      <div class="feedback" data-feedback role="status"></div>
-      <div class="bench-actions"></div>
-    </section>`
-  const model = root.querySelector('.assembly-model')
-  const tools = root.querySelector('.assembly-tools')
-  const actions = root.querySelector('.bench-actions')
-  const feedback = root.querySelector('[data-feedback]')
-  const progress = root.querySelector('[data-build-progress]')
-
-  function paint() {
-    const placed = phase === 'done' ? 3 : prefix.length
-    progress.textContent = `${placed} / 3층 안착`
-    refresh(model, `
-      <div class="assembly-stand" data-phase="${phase}" data-preview="${animateAssembly}">
-        <div class="assembly-rig" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="stack">
-          ${[2, 1, 0].map((index) => {
-            const solid = index < placed
-            const proposed = queue.find((job, i) => i >= prefix.length && job.layer === index)
-            const hung = phase === 'final' && index === 2
-            const stamp = index === 1 ? plan.sides[plan.side] : index === 2 ? plan.sides[orientation] : ''
-            const state = solid ? 'solid' : proposed ? 'planned' : 'empty'
-            const fault = failure !== null && queue[failure]?.layer === index
-            const label = `${layerNames[index]}${fault ? ' · 첫 막힘' : ''}`
-            if (hung) return `
-              <div class="model-layer" data-state="target">
-                <span class="layer-label">상부 층</span>
-                <div class="dock-grid" role="group" aria-label="최종 블록 안착 위치">
-                  ${docking.map(([id, name]) => `
-                    <button type="button" data-action="position" data-value="${id}" data-key="dock-${id}" aria-pressed="${position === id}">${name}</button>
-                  `).join('')}
-                </div>
-              </div>`
-            const content = `<span class="layer-label">${label}</span><span class="model-block ${layers[index]}" data-orientation="${index === 1 ? plan.side : orientation}">
-              ${solid ? `<span>${plan[layers[index]]}</span><i>${stamp}</i>`
-                : proposed ? `<span>${plan[proposed.part]}</span>` : '<span>＋</span>'}</span>`
-            return phase === 'plan' && !solid
-              ? `<button type="button" class="model-layer" data-state="${state}" data-fault="${fault}" data-layer="${index}" data-action="layer"
-                data-key="layer-${index}" aria-label="${label}에 배치">${content}</button>`
-              : `<div class="model-layer" data-state="${state}" data-fault="${fault}" data-level="${index}">${content}</div>`
-          }).join('')}
-          <div class="cradle" aria-hidden="true"></div>
-        </div>
-        ${phase === 'final' ? `
-          <div class="hanging-block ${position ? `at-${position}` : ''}" data-orientation="${orientation}" data-fault="${landingIssue}" aria-hidden="true">
-            <i></i><span>${plan.cap}<b>${plan.sides[orientation]}</b></span>
-          </div>` : ''}
-      </div>`)
-    refresh(tools, phase === 'plan' ? `
-      <div class="stock-title"><strong>작업 카드</strong><span class="subtle">카드 선택 → 놓을 층</span></div>
-      <div class="part-stock" role="group" aria-label="조립할 블록">
-        ${['module', 'cap', 'base'].map((part) => `
-          <button type="button" class="tool-button" data-action="select" data-value="${part}" data-key="stock-${part}" data-drag-part="${part}"
-            draggable="${!queue.some((job) => job.part === part)}" aria-pressed="${pending === part}"
-            ${queue.some((job) => job.part === part) ? 'disabled' : ''}>${plan[part]}</button>`).join('')}
+    <section class="crane-bench" aria-label="크레인 조립대">
+      <div class="crane-top">
+        <div class="crane-load"><span class="load-swatch"></span><strong data-crane-load></strong></div>
+        <ol class="crane-steps" aria-label="안착 층" role="list">
+          ${layerNames.map((label, index) => `<li data-layer-index="${index}">${label}</li>`).join('')}
+        </ol>
       </div>
-      <ol class="assembly-queue" aria-label="계획한 작업 순서">
-        ${layers.map((_, index) => {
-          const job = queue[index]
-          return `<li data-locked="${index < placed}"><span class="queue-number">${index + 1}</span>
-            <span>${job ? `${plan[job.part]} · ${layerNames[job.layer]}` : '미배치'}</span>
-            ${job && index >= placed ? `<button type="button" data-action="unplan" data-index="${index}" data-key="unplan-${index}" aria-label="${index + 1}번 작업부터 취소">×</button>` : ''}</li>`
-        }).join('')}
-      </ol>` : phase === 'final' ? `
-      <div class="landing-tools"><p><strong>현재 방향</strong> ${plan.sides[orientation]}</p>
-        <button type="button" class="choice-button" data-action="flip" data-key="flip">↔ 방향 뒤집기</button></div>` : '')
-    refresh(actions, phase === 'plan' ? `
-      <span class="subtle">${pending ? `${plan[pending]}을 놓을 층을 선택하세요.` : '작업 카드 세 장을 편성하세요.'}</span>
-      <button type="button" class="button primary" data-action="preview" data-key="preview" ${queue.length === 3 ? '' : 'disabled'}>조립 미리보기</button>`
-      : phase === 'blocked' ? `
-      <span class="subtle">완료한 ${prefix.length}층은 유지됩니다.</span>
-      <button type="button" class="button primary" data-action="repair" data-key="repair">${prefix.length + 1}번째 작업부터 수정</button>`
-      : phase === 'final' ? `
-      <span class="subtle">작업도의 자리와 표시 방향을 맞추세요.</span>
-      <button type="button" class="button primary" data-action="land" data-key="land" ${position ? '' : 'disabled'}>마지막 블록 놓기</button>` : '')
+      <canvas class="crane-canvas" tabindex="0" aria-label="크레인 조립대. 손가락으로 끌거나 방향키로 이동하고, 스페이스로 집거나 놓으세요."></canvas>
+      <div class="crane-status-bar">
+        <span class="crane-alignment"><i aria-hidden="true"></i><span data-crane-alignment></span></span>
+        <span class="crane-alert" role="status"></span>
+      </div>
+      <div class="crane-controls">
+        <div class="crane-move-controls" role="group" aria-label="크레인 이동">
+          <button type="button" class="button crane-move" data-action="left" aria-label="크레인 왼쪽 이동">←</button>
+          <button type="button" class="button crane-move" data-action="right" aria-label="크레인 오른쪽 이동">→</button>
+        </div>
+        <div class="crane-aux-controls">
+          <button type="button" class="button crane-aux" data-action="steady" aria-pressed="false">안정화</button>
+          <button type="button" class="button crane-aux" data-action="flip" aria-label="블록 홈 방향 뒤집기" hidden>↻ 방향</button>
+        </div>
+        <button type="button" class="button crane-operation" data-action="lift">블록 집기</button>
+      </div>
+    </section>`
+  const canvas = root.querySelector('canvas')
+  const bench = root.querySelector('.crane-bench')
+  const loadLabel = root.querySelector('[data-crane-load]')
+  const steps = [...root.querySelectorAll('[data-layer-index]')]
+  const alert = root.querySelector('.crane-alert')
+  const alignmentLabel = root.querySelector('[data-crane-alignment]')
+  const operation = root.querySelector('[data-action="lift"]')
+  const stabilize = root.querySelector('[data-action="steady"]')
+  const flip = root.querySelector('[data-action="flip"]')
+  const moveButtons = root.querySelectorAll('.crane-move')
+  let surface = setupCraneCanvas(canvas)
+
+  function syncControls() {
+    const index = placed.length
+    const load = craneLoads[index]
+    loadLabel.textContent = load ? plan[load.part] : '선체 조립 완료'
+    steps.forEach((step, number) => {
+      step.dataset.state = number < index ? 'placed' : number === index ? 'active' : 'waiting'
+      if (number === index) step.setAttribute('aria-current', 'step')
+      else step.removeAttribute('aria-current')
+    })
+    const moving = phase === 'pickup' || phase === 'carry'
+    bench.dataset.phase = phase
+    bench.dataset.layers = String(index)
+    operation.dataset.action = phase === 'carry' ? 'drop' : 'lift'
+    operation.textContent = phase === 'carry' ? '블록 놓기'
+      : phase === 'lifting' ? '인양 중'
+      : phase === 'dropping' ? '안착 중'
+      : phase === 'complete' ? '안착 완료' : '블록 집기'
+    operation.disabled = !moving
+    moveButtons.forEach((button) => { button.disabled = !moving })
+    stabilize.setAttribute('aria-pressed', String(steady))
+    stabilize.disabled = !moving
+    flip.hidden = index !== 2
+    flip.disabled = phase !== 'carry'
   }
 
-  function planLayer(index) {
-    if (phase !== 'plan' || !pending || queue.length === 3 || queue.some((job) => job.part === pending)) return
-    queue.push({ part: pending, layer: index })
-    pending = null
-    feedback.replaceChildren()
-    paint()
+  function announce(message, warn = false) {
+    alert.textContent = message
+    alert.dataset.warn = String(warn)
   }
 
-  onAction(root, ({ action, index, layer, value }) => {
-    if (action === 'select') pending = value
-    if (action === 'layer') {
-      if (pending) planLayer(Number(layer))
-      else signal(feedback, '놓을 작업 카드를 먼저 선택하세요', '카드 하나를 고른 뒤 모형에서 층을 누르면 작업 순서에 들어갑니다.', 'hint')
+  function renderFrame(now) {
+    const delta = Math.max(0, Math.min(.045, (now - previousTime) / 1000))
+    previousTime = now
+    const load = craneLoads[placed.length]
+
+    if (flight) {
+      const progress = Math.max(0, Math.min(1, (now - flight.start) / flight.duration))
+      const eased = phase === 'dropping' ? progress ** 1.65 : 1 - (1 - progress) ** 2
+      blockX = flight.x
+      blockY = flight.fromY + (flight.toY - flight.fromY) * eased
+      if (progress === 1) settleFlight(now)
+    } else {
+      blockX = advanceCrane(crane, delta, phase === 'carry' ? load : null, steady)
+      blockY = craneHoist
+    }
+
+    const alignment = phase === 'pickup' && canLift(crane) ? 'pickup'
+      : phase === 'carry' && !reviewCraneDrop(load, blockX, orientation, plan.side).issue ? 'ready' : 'moving'
+    const label = { pickup: '집기 범위', ready: '안착 범위', moving: phase === 'complete' ? '3층 안착' : '크레인 이동' }[alignment]
+    if (bench.dataset.alignment !== alignment || alignmentLabel.textContent !== label) {
+      bench.dataset.alignment = alignment
+      alignmentLabel.textContent = label
+    }
+    drawCrane(surface, { trolley: crane.trolley, blockX, blockY, placed, orientation, targetOrientation: plan.side, alignment, canLift: canLift(crane), phase, failure })
+    if (phase !== 'complete') frameId = requestAnimationFrame(renderFrame)
+  }
+
+  function settleFlight(now) {
+    const finished = flight
+    flight = null
+    if (phase === 'lifting') {
+      phase = 'carry'
+      syncControls()
       return
     }
-    if (action === 'unplan') queue.splice(Number(index))
-    if (action === 'preview') {
-      const result = reviewAssembly(queue, plan)
-      prefix = result.prefix
-      phase = result.ready ? 'final' : 'blocked'
-      animateAssembly = true
-      failure = result.ready ? null : prefix.length
-      if (result.ready) {
-        signal(feedback, '조립팀이 마지막 블록을 건넸어요', '안착시킬 자리를 누르면 윤곽이 보입니다. 방향을 맞춘 뒤 직접 놓아 보세요.', 'hint')
-      } else {
-        failed.add(JSON.stringify(queue))
-        signal(feedback, `${prefix.length + 1}번째 작업에서 막혔어요`, result.issue, 'warn')
-      }
+    if (finished.issue) {
+      failure = { issue: finished.issue, position: finished.x }
+      revisions += 1
+      bench.dataset.fault = finished.issue
+      announce(dockHints[finished.issue], true)
+      phase = 'lifting'
+      flight = { start: now, duration: reduce ? 110 : 185, x: finished.x, fromY: finished.toY, toY: craneHoist }
+      syncControls()
+      return
     }
-    if (action === 'repair') {
-      queue = [...prefix]
+
+    placed.push({ part: craneLoads[placed.length].part, orientation })
+    announce(`${layerNames[placed.length - 1]} 안착`)
+    phase = placed.length === craneLoads.length ? 'complete' : 'pickup'
+    orientation = phase === 'complete' ? orientation : 'upper'
+    syncControls()
+    if (phase === 'complete') {
+      finish({ cards: placed.map(({ part }) => plan[part]), orientation: plan.sides[orientation] }, revisions, { title: '선체 3층 안착' })
+    }
+  }
+
+  function steer(position) {
+    if (phase !== 'pickup' && phase !== 'carry') return
+    steerCrane(crane, position)
+    if (failure) {
       failure = null
-      phase = 'plan'
-      feedback.replaceChildren()
+      delete bench.dataset.fault
+      announce('')
     }
-    if (action === 'position' || action === 'flip') {
-      if (action === 'position') position = value
-      else orientation = orientation === 'upper' ? 'lower' : 'upper'
-      landingIssue = false
-      feedback.replaceChildren()
+  }
+
+  function activate(action) {
+    if (action === 'left') steer(crane.target - .035)
+    if (action === 'right') steer(crane.target + .035)
+    if (action === 'steady') {
+      steady = !steady
+      stabilize.setAttribute('aria-pressed', String(steady))
     }
-    if (action === 'land') {
-      const result = reviewLanding(plan, position, orientation)
-      if (result.passed) {
-        phase = 'done'
-        animateAssembly = true
-        feedback.replaceChildren()
-        paint()
-        finish({ cards: layers.map((part) => plan[part]), orientation: plan.sides[orientation], position, prefix: [...prefix] }, failed.size, {
-          title: '마지막 블록을 안착시켰어요',
-          text: '작업 순서와 표시 방향을 기록했습니다. 이제 현장에서 확인해요.',
-        })
+    if (action === 'flip' && placed.length === 2) {
+      orientation = orientation === 'upper' ? 'lower' : 'upper'
+      failure = null
+      delete bench.dataset.fault
+      announce('')
+    }
+    if (action === 'lift' && phase === 'pickup') {
+      if (!canLift(crane)) {
+        announce('집게를 적재대 위로', true)
         return
       }
-      failed.add(`landing:${position}:${orientation}`)
-      landingIssue = true
-      signal(feedback, '마지막 블록의 접합을 확인하세요', result.issue, 'warn')
+      phase = 'lifting'
+      flight = { start: performance.now(), duration: reduce ? 110 : 240, x: crane.trolley, fromY: craneHeight(0), toY: craneHoist }
+      syncControls()
     }
-    paint()
-    animateAssembly = false
-    if (action === 'preview') actions.querySelector('button')?.focus({ preventScroll: true })
-  })
+    if (action === 'drop' && phase === 'carry') {
+      const load = craneLoads[placed.length]
+      const judgement = reviewCraneDrop(load, blockX, orientation, plan.side)
+      phase = 'dropping'
+      flight = { start: performance.now(), duration: reduce ? 140 : 310, x: blockX, fromY: craneHoist, toY: craneHeight(placed.length), ...judgement }
+      syncControls()
+    }
+  }
 
-  root.addEventListener('dragstart', (event) => {
-    const part = event.target.closest('[data-drag-part]:not(:disabled)')?.dataset.dragPart
-    if (part) {
-      event.dataTransfer.setData('text/plain', part)
-      event.dataTransfer.effectAllowed = 'move'
-    }
-  })
-  root.addEventListener('dragover', (event) => {
-    if (event.target.closest('button[data-layer]')) event.preventDefault()
-  })
-  root.addEventListener('drop', (event) => {
-    const target = event.target.closest('button[data-layer]')
-    if (!target) return
-    event.preventDefault()
-    const part = event.dataTransfer.getData('text/plain')
-    if (layers.includes(part)) {
-      pending = part
-      planLayer(Number(target.dataset.layer))
-    }
-  })
+  function drag(event) {
+    const bounds = canvas.getBoundingClientRect()
+    steer((event.clientX - bounds.left) / bounds.width)
+  }
 
-  paint()
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return
+    pointer = event.pointerId
+    canvas.setPointerCapture(event.pointerId)
+    canvas.focus({ preventScroll: true })
+    drag(event)
+  })
+  canvas.addEventListener('pointermove', (event) => { if (event.pointerId === pointer) drag(event) })
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, (event) => { if (event.pointerId === pointer) pointer = null })
+  }
+  canvas.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      activate(event.key === 'ArrowLeft' ? 'left' : 'right')
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      if (!event.repeat) activate(phase === 'carry' ? 'drop' : 'lift')
+    }
+  })
+  onAction(root, ({ action }) => activate(action))
+
+  const observer = new ResizeObserver(() => {
+    surface = setupCraneCanvas(canvas)
+    if (phase === 'complete') drawCrane(surface, {
+      trolley: crane.trolley, blockX, placed, orientation, targetOrientation: plan.side, alignment: 'moving', canLift: false, phase, failure: null,
+    })
+  })
+  observer.observe(canvas)
+  syncControls()
+  frameId = requestAnimationFrame(renderFrame)
+  return () => {
+    cancelAnimationFrame(frameId)
+    observer.disconnect()
+  }
 }

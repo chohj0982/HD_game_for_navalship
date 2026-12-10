@@ -1,6 +1,6 @@
 import './styles.css'
 import { equipment, stages, themes } from './missions.js'
-import { designSummary, stageScore } from './review.js'
+import { designSummary, stageScore, trialFor } from './review.js'
 import { mountRequirements } from './workbenches.js'
 import { mountDesign } from './design.js'
 import { mountAssembly } from './production.js'
@@ -11,12 +11,6 @@ const app = document.querySelector('#app')
 const guide = document.querySelector('#guide')
 const restart = document.querySelector('#restart')
 const modules = [mountRequirements, mountDesign, mountAssembly, mountTrial]
-const intro = [
-  '가상 선주의 요청을 수락·조정·보류하고 다음 단계에 넘길 조건을 정하세요.',
-  '',
-  '작업도에 맞게 블록과 층을 고르고 조립을 미리 확인하세요. 끝 블록은 직접 내려놓습니다.',
-  '조타수가 운항하는 동안 복도에서 문을 열고 이동하세요. 관찰 두 가지를 사수에게 보고합니다.',
-]
 
 let run = null
 let voyage = 0
@@ -106,10 +100,10 @@ function start(theme, device) {
 
 function progressMarkup() {
   return `<ol class="stage-track" role="list" aria-label="미션 진행">
-    ${stages.map(({ label, task }, index) => `
+    ${stages.map(({ label }, index) => `
       <li data-state="${run[stages[index].id] ? 'done' : index === stage ? 'current' : 'waiting'}" ${index === stage ? 'aria-current="step"' : ''}>
         <span class="stage-number" aria-hidden="true">${run[stages[index].id] ? '✓' : index + 1}</span>
-        <span><strong>${label}</strong><small>${task}</small></span>
+        <strong>${label}</strong>
       </li>`).join('')}
   </ol>`
 }
@@ -118,53 +112,30 @@ function themeName() {
   return run.device ? `전장 · ${equipment[run.device].name}` : themes[run.theme].role
 }
 
-function ledgerMarkup() {
-  return `
-    <div class="ledger-theme"><span class="ledger-mark ${themes[run.theme].accent}" aria-hidden="true">${themes[run.theme].mark}</span>
-      <div><small>선택 소재</small><strong>${themeName()}</strong></div></div>
-    <dl>
-      ${run.requirements ? `<div><dt>합의한 조건</dt><dd>${run.requirements.agreed.slice(0, 2).join(' · ')}</dd></div>` : ''}
-      ${run.design ? `<div><dt>설계안</dt><dd>${designSummary(run)}</dd></div>` : ''}
-      ${run.assembly ? `<div><dt>조립 기록</dt><dd>${run.assembly.cards.join(' → ')} · ${run.assembly.orientation}</dd></div>` : ''}
-      ${run.trial ? `<div><dt>시운전 관찰</dt><dd>${run.trial.facts.join(' · ')}</dd></div>` : ''}
-    </dl>
-    ${run.requirements ? '' : '<p class="subtle">협의를 마치면 요구사항이 여기에 기록됩니다.</p>'}
-  `
-}
-
 function showStage() {
   dispose()
   app.dataset.screen = 'mission'
   const theme = themes[run.theme]
   const current = stages[stage]
-  const titles = ['선주의 요청을 어떻게 반영할까요?', theme.designTitle, '작업도대로 모형을 완성하세요', theme.trialTitle]
+  const goals = ['요청 카드를 알맞은 칸에 놓으세요', theme.designTitle, '크레인을 끌어 선체를 쌓으세요', '두 단서를 모아 사수에게 보고하세요']
   app.innerHTML = `
     <div class="progress-wrap">${progressMarkup()}</div>
     <div class="mission-heading">
-      <p class="role-line"><span class="role-tag">${current.label}</span><span>${themeName()}</span></p>
-      <h1 id="stage-title" tabindex="-1">${titles[stage]}</h1>
-      <p>${stage === 1 ? theme.detail : intro[stage]}</p>
+      <h1 id="stage-title" tabindex="-1">${goals[stage]}</h1>
+      <span class="role-tag">${themeName()}</span>
     </div>
-    <div class="mission-layout">
-      <div class="mission-main"><div id="work-area"></div><div id="completion" hidden></div></div>
-      <aside class="ledger">
-        <details ${matchMedia('(min-width: 861px)').matches ? 'open' : ''}>
-          <summary>항차 작업 카드</summary><div class="ledger-body">${ledgerMarkup()}</div>
-        </details>
-      </aside>
-    </div>
+    <div id="work-area"></div><div id="completion" hidden></div>
   `
   const root = app.querySelector('#work-area')
   const completion = app.querySelector('#completion')
-  const finish = (record, revisions, { title, text }) => {
+  const finish = (record, revisions, { title }) => {
     if (run[current.id]) return
     run[current.id] = record
     run.scores[current.id] = stageScore(revisions)
     app.querySelector('.progress-wrap').innerHTML = progressMarkup()
-    app.querySelector('.ledger-body').innerHTML = ledgerMarkup()
     completion.hidden = false
     const nextLabel = ['상세설계로', '생산설계로', '시운전으로', '인도 기록 보기'][stage]
-    completion.innerHTML = `<div><strong>${title}</strong><p>${text}</p></div>
+    completion.innerHTML = `<strong>${title}</strong>
       <button type="button" class="button primary">${nextLabel} <span aria-hidden="true">→</span></button>`
     const next = completion.querySelector('button')
     next.addEventListener('click', () => {
@@ -190,6 +161,12 @@ function showResult() {
     `${run.assembly.cards.join(' → ')} · ${run.assembly.orientation}`,
     `${run.trial.facts.join(' · ')} · ${run.trial.judgment === 'normal' ? '정상' : '이상'} 보고`,
   ]
+  const lessons = [
+    '선주의 요구를 검토해 충족할 기능과 협의가 더 필요한 조건을 정합니다.',
+    themes[run.theme].lesson,
+    '작업 순서를 정하고, 실제로 조립할 때 부품이 서로 맞는지 확인합니다.',
+    trialFor(run).response,
+  ]
   app.innerHTML = `
     <div class="progress-wrap">${progressMarkup()}</div>
     <section class="debrief-head">
@@ -201,7 +178,7 @@ function showResult() {
       <div class="bench-heading"><h2 id="record-title">나의 작업 일지</h2><span class="context-label">단계별 25점</span></div>
       <ol class="debrief-list">
         ${stages.map(({ id, label }, index) => `<li><span class="record-number" aria-hidden="true">${index + 1}</span>
-          <div><strong>${label}</strong><p>${detail[index]}</p></div><span class="record-score">${run.scores[id]}점</span></li>`).join('')}
+          <div><strong>${label}</strong><p>${detail[index]}</p><p class="job-lesson">${lessons[index]}</p></div><span class="record-score">${run.scores[id]}점</span></li>`).join('')}
       </ol>
       <p class="subtle">보완이 필요했던 검토마다 2점, 단계별 최대 10점까지 반영했습니다.</p>
       <div class="debrief-actions">

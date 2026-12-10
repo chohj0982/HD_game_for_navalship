@@ -1,80 +1,94 @@
 import { decisions, themes } from './missions.js'
-import { onAction, refresh, signal } from './ui.js'
+import { onAction, placeByDrag, pulse, refresh } from './ui.js'
 
 export function mountRequirements({ root, run, finish }) {
   const requests = themes[run.theme].requirements
   const selections = requests.map(() => null)
-  const issues = new Set()
   const reviewed = new Set()
-  let revisions = 0
+  let selected = null
+  let issues = new Set()
   let passed = false
 
   root.innerHTML = `
-    <section class="bench briefing-bench">
-      <div class="bench-heading"><h3>선주가 남긴 요청</h3><span class="context-label">출항 전 협의</span></div>
-      <div class="request-list"></div>
+    <section class="bench sorting-bench" aria-label="선주 요청 분류">
+      <div class="request-dock"></div>
       <div class="feedback" role="status" data-feedback></div>
       <div class="bench-actions"></div>
     </section>
   `
-  const list = root.querySelector('.request-list')
+  const dock = root.querySelector('.request-dock')
   const feedback = root.querySelector('[data-feedback]')
   const actions = root.querySelector('.bench-actions')
 
+  function card(index) {
+    const { title, condition, mark } = requests[index]
+    return `<button type="button" class="request-chip" data-action="choose" data-index="${index}" data-key="request-${index}"
+      data-drag-request="${index}" data-issue="${issues.has(index)}" aria-pressed="${selected === index}" ${passed ? 'disabled' : ''}>
+      <span class="request-mark" aria-hidden="true">${mark}</span><span><strong>${title}</strong><small>${condition}</small></span>
+    </button>`
+  }
+
   function paint() {
-    refresh(list, requests.map((request, index) => `
-      <article class="request ${issues.has(index) ? 'needs-review' : ''}">
-        <div class="request-index" aria-hidden="true">${index + 1}</div>
-        <div class="request-content">
-          <h4>${request.title}</h4>
-          <p class="request-quote">“${request.request}”</p>
-          <p class="request-fact">${request.fact}</p>
-          <div class="decision-row" role="group" aria-label="${request.title} 판단">
-            ${decisions.map(({ id, label }) => `
-              <button type="button" class="choice-button" data-key="request-${index}-${id}" data-action="decide" data-index="${index}" data-value="${id}"
-                aria-pressed="${selections[index] === id}" ${passed ? 'disabled' : ''}>${label}</button>
-            `).join('')}
-          </div>
-          ${issues.has(index) ? '<p class="request-warning">조건을 읽고 판단을 다시 선택하세요.</p>' : ''}
-        </div>
-      </article>
-    `).join(''))
-    const done = selections.filter(Boolean).length
-    refresh(actions, passed ? '' : `
-      <span class="subtle">${done} / ${requests.length} 판단</span>
-      <button class="button primary" type="button" data-key="review" data-action="review"
-        ${done !== requests.length ? 'disabled' : ''}>요구 협의 완료</button>
+    refresh(dock, `
+      <div class="request-source" aria-label="대기 중인 요청">
+        ${requests.map((_, index) => selections[index] ? '' : card(index)).join('') || '<span class="empty-dock" aria-hidden="true">✓</span>'}
+      </div>
+      <div class="request-bins">
+        ${decisions.map(({ id, label }) => {
+          const cards = requests.map((_, index) => selections[index] === id ? card(index) : '').join('')
+          return `<div class="request-bin" data-drop-request="${id}">
+            <button type="button" class="request-bin-label" data-action="assign" data-value="${id}" data-key="bin-${id}"
+              ${passed ? 'disabled' : ''}>${label}</button>
+            <div class="request-placed">${cards || '<span class="empty-dock" aria-hidden="true">＋</span>'}</div>
+          </div>`
+        }).join('')}
+      </div>
     `)
+    const count = selections.filter(Boolean).length
+    refresh(actions, passed ? '' : `
+      <span class="subtle">${count} / ${requests.length}</span>
+      <button class="button primary" type="button" data-key="review" data-action="review" ${count === requests.length ? '' : 'disabled'}>요구 확정</button>
+    `)
+  }
+
+  function assign(index, value) {
+    if (passed || !decisions.some(({ id }) => id === value)) return
+    selections[index] = value
+    selected = null
+    issues.delete(index)
+    feedback.replaceChildren()
+    paint()
   }
 
   onAction(root, ({ action, index, value }) => {
     if (passed) return
-    if (action === 'decide') {
-      selections[Number(index)] = value
-      issues.delete(Number(index))
-      feedback.replaceChildren()
+    if (action === 'choose') {
+      const choice = Number(index)
+      selected = selected === choice ? null : choice
       paint()
       return
     }
-    issues.clear()
-    requests.forEach((request, i) => {
-      if (request.answer !== selections[i]) issues.add(i)
-    })
+    if (action === 'assign') {
+      if (selected !== null) assign(selected, value)
+      return
+    }
+    issues = new Set(requests.flatMap(({ answer }, i) => answer !== selections[i] ? [i] : []))
     if (issues.size) {
-      const signature = selections.join(' ')
-      if (!reviewed.has(signature)) revisions += 1
-      reviewed.add(signature)
-      signal(feedback, '협의할 요청이 남았어요', '표시된 요청의 현장 조건을 다시 읽고 필요한 판단을 바꿔 보세요.', 'warn')
+      reviewed.add(selections.join(' '))
+      pulse(feedback, '표시된 카드 다시 배치')
       paint()
       return
     }
     passed = true
     paint()
-    finish({ selections: [...selections], agreed: requests.map(({ agreed }) => agreed) }, revisions, {
-      title: '작업 카드에 요구를 기록했어요',
-      text: '기능과 점검 조건을 상세설계로 넘깁니다.',
-    })
+    finish({ selections: [...selections], agreed: requests.map(({ agreed }) => agreed) }, reviewed.size, { title: '요구 확정' })
   })
 
+  const dispose = placeByDrag(root, {
+    items: '[data-drag-request]',
+    targets: '[data-drop-request]',
+    place: (item, target) => assign(Number(item.dragRequest), target.dropRequest),
+  })
   paint()
+  return dispose
 }

@@ -1,6 +1,6 @@
 import { conduitLevels, equipment, fanParts } from './missions.js'
 import { ports, reviewFan, reviewPipes, terminalLabel, traceConduit } from './review.js'
-import { coordinates, onAction, refresh, signal } from './ui.js'
+import { coordinates, onAction, placeByDrag, pulse, refresh } from './ui.js'
 
 function shape(kind, turn, active = false) {
   return `<span class="conduit-shape ${active ? 'flowing' : ''}" aria-hidden="true">
@@ -21,28 +21,22 @@ function tutorial(root, launch) {
           <span class="deck-cell goal-cell ${corrected ? 'wet-cell' : ''}">수도 ${corrected ? '✓' : ''}</span>
           <span class="deck-cell inactive-cell" aria-hidden="true"></span>
         </div>
-        <div>
-          <strong>${corrected ? '수도까지 연결됐어요' : '물길이 모서리에서 멈췄어요'}</strong>
-          <p>${corrected ? '본 도면에서는 물길과 밸브의 점검 방향을 함께 맞춥니다.' : '빛나는 관을 한 번 눌러 입구와 수도가 이어지게 해보세요.'}</p>
-        </div>
+        <strong>${corrected ? '연결 완료 ✓' : '↻ 관 회전'}</strong>
       </div>
       <div class="bench-actions">
         <button type="button" class="button primary" data-action="open" data-key="open" ${corrected ? '' : 'disabled'}>본 도면 열기</button>
       </div>
     </section>
   `)
-  const handle = ({ action }) => {
+  const dispose = onAction(root, ({ action }) => {
     if (action === 'turn') {
       corrected = true
       paint()
       root.querySelector('[data-action="open"]').focus()
-    } else launch()
-  }
-  root.addEventListener('click', function interact(event) {
-    const button = event.target.closest('button[data-action]')
-    if (!button || button.disabled) return
-    if (button.dataset.action === 'open') root.removeEventListener('click', interact)
-    handle(button.dataset)
+    } else {
+      dispose()
+      launch()
+    }
   })
   paint()
 }
@@ -118,6 +112,7 @@ function mountConduit({ root, run, finish }) {
             const hatchMark = hatchHere ? `<span class="hatch-mark" data-access="${result.accessible}" aria-hidden="true">${result.accessible ? '✓' : '점검구'}</span>` : ''
             const label = `${coordinate} ${piece ? `${labels[piece.kind]} ${piece.turn * 90}도` : '빈칸'} ${action}${hatchHere ? ' · 점검구 위치' : ''}${hot ? ' · 막힌 지점' : ''}`
             return `${row}<button type="button" class="deck-cell ${cellState}" data-action="cell" data-index="${index}" data-key="cell-${index}"
+              ${piece ? `data-drag-cell="${index}"` : `data-drop-cell="${index}"`}
               aria-label="${label}" ${passed ? 'disabled' : ''}>${content}${hatchMark}</button>`
           }).join('')}
         </div>
@@ -135,7 +130,7 @@ function mountConduit({ root, run, finish }) {
     refresh(controls, `
       <div class="tool-row" role="group" aria-label="부품함">
         ${materials.map(([kind]) => `
-          <button type="button" class="tool-button" data-action="tool" data-value="${kind}" data-key="tool-${kind}"
+          <button type="button" class="tool-button" data-action="tool" data-value="${kind}" data-key="tool-${kind}" data-drag-kind="${kind}"
             aria-pressed="${tool === kind}" ${passed ? 'disabled' : ''}>
             <span class="tool-shape">${shape(kind, 0)}</span><span>${labels[kind]}</span><b>${inventory(kind)}</b>
           </button>`).join('')}
@@ -146,7 +141,7 @@ function mountConduit({ root, run, finish }) {
         ${options.map(([id, label]) => `<button type="button" class="choice-button" data-action="side" data-value="${id}" data-key="side-${id}"
           aria-pressed="${routeChoice === id}" ${passed ? 'disabled' : ''}>${label}</button>`).join('')}
       </div>`)
-    refresh(actions, passed ? '' : `<p class="subtle">빈칸에 놓기 · 놓인 조각 탭으로 회전</p>
+    refresh(actions, passed ? '' : `
       <button type="button" class="button primary" data-action="review" data-key="review">${isPipe ? '급수·접근 시험' : '결선 시험'}</button>`)
   }
 
@@ -156,7 +151,7 @@ function mountConduit({ root, run, finish }) {
     else if (piece) piece.turn = (piece.turn + 1) % 4
     else if (inventory(tool) > 0) board[index] = { kind: tool, turn: 0 }
     else {
-      signal(feedback, '부품이 모두 배치됐어요', '부품 회수로 옮길 조각을 되돌리거나 다른 종류를 선택하세요.', 'warn')
+      pulse(feedback, '부품 수량 0')
       return false
     }
     return true
@@ -170,22 +165,19 @@ function mountConduit({ root, run, finish }) {
       feedback.replaceChildren()
       paint()
       finish({ side: check.side, route: check.wet, terminal: routeChoice, layout: board.map((part) => part ? { ...part } : null) }, reviewed.size, {
-        title: isPipe ? '급수와 점검 조건을 확보했어요' : `${item.name} 작동을 확인했어요`,
-        text: isPipe ? '지금 정한 물길과 점검구 방향이 모형 작업도에 반영됩니다.' : '결선한 단자와 기대 동작을 작업 카드에 기록했습니다.',
+        title: isPipe ? '급수·접근 확인' : `${item.name} 작동`,
       })
       return
     }
     reviewed.add(JSON.stringify([board, routeChoice]))
     if (!check.reached) {
       const location = coordinates(check.fault)
-      const detail = check.cause === 'facing' ? '입력과 조각의 연결 방향이 어긋났어요. 해당 칸의 조각을 회전해 보세요.'
-        : check.cause === 'empty' ? '다음 조각이 없어요. 부품을 고르고 표시된 칸에 이어 보세요.'
-        : '차단 구역과 도면 가장자리를 피하도록 앞 조각의 방향을 바꿔 보세요.'
-      signal(feedback, `${location}에서 ${isPipe ? '물길이' : '신호가'} 멈췄어요`, detail, 'warn')
+      const detail = check.cause === 'facing' ? '연결 방향 불일치' : check.cause === 'empty' ? '부품 필요' : '경로 차단'
+      pulse(feedback, `${location} · ${detail}`)
     } else if (isPipe) {
-      signal(feedback, '수도에 물이 나왔어요', check.side ? '손잡이에 닿도록 점검구만 밸브와 같은 쪽으로 옮기세요.' : '직선 밸브를 우회 경로의 가운데 C1 또는 C3에 놓으세요.', 'warn')
+      pulse(feedback, check.side ? '밸브와 점검구 방향 불일치' : '밸브 위치 · C1 또는 C3')
     } else {
-      signal(feedback, '트레이 경로가 연결됐어요', `장비가 반응하도록 ${terminalLabel[item.terminal]} 단자에 결선하세요.`, 'warn')
+      pulse(feedback, `단자 불일치 · ${terminalLabel[item.terminal]} 단자`)
     }
     paint()
   }
@@ -205,7 +197,31 @@ function mountConduit({ root, run, finish }) {
     }
     paint()
   })
+  const dispose = placeByDrag(root, {
+    items: '[data-drag-kind], [data-drag-cell]',
+    targets: '[data-drop-cell]',
+    place(source, target) {
+      const destination = Number(target.dropCell)
+      if (passed || board[destination]) return
+      if (source.dragKind) {
+        if (!inventory(source.dragKind)) {
+          pulse(feedback, '부품 수량 0')
+          return
+        }
+        board[destination] = { kind: source.dragKind, turn: 0 }
+        tool = source.dragKind
+      } else {
+        const origin = Number(source.dragCell)
+        board[destination] = board[origin]
+        board[origin] = null
+      }
+      checking = false
+      feedback.replaceChildren()
+      paint()
+    },
+  })
   paint()
+  return dispose
 }
 
 function meter(label, value, prior) {
@@ -215,7 +231,7 @@ function meter(label, value, prior) {
     <div class="meter-head"><strong>${label}</strong><span>${caption}</span></div>
     <span class="meter-bars" aria-hidden="true">${Array.from({ length: 5 }, (_, i) => `
       <i data-fill="${i < value}" data-prior="${i + 1 === prior}"></i>`).join('')}</span>
-    <small>목표 2칸 이하${prior === undefined ? '' : ` · 직전 ${prior}칸`}</small>
+    ${prior === undefined ? '' : `<small>직전 ${prior}칸</small>`}
   </div>`
 }
 
@@ -247,7 +263,7 @@ function mountFan({ root, finish }) {
         <div class="fan-floor" data-running="${running}">
           <div role="group" aria-label="팬 자리" class="fan-positions">
             ${['A', 'B'].map((id) => `<button type="button" data-action="slot" data-value="${id}" data-key="fan-${id}"
-              aria-pressed="${slot === id}" aria-label="${id} 자리" ${passed ? 'disabled' : ''}>
+              data-fan-slot="${id}" ${slot === id ? 'data-drag-fan' : ''} aria-pressed="${slot === id}" aria-label="${id} 자리" ${passed ? 'disabled' : ''}>
               ${slot === id ? `<span class="fan-unit" data-part="${part}" aria-hidden="true"><span class="fan-icon"><i></i><i></i><i></i></span></span>` : '<span class="empty-fan" aria-hidden="true">+</span>'}${id} 자리</button>`).join('')}
           </div>
           <div class="bunk" aria-hidden="true"><i></i><span>침상</span></div>
@@ -259,12 +275,22 @@ function mountFan({ root, finish }) {
       </div>`)
     refresh(options, `<div class="route-options" role="group" aria-label="비교 부품">
       ${Object.entries(fanParts).map(([id, label]) => `
-        <button type="button" class="choice-button" data-key="part-${id}" data-action="part" data-value="${id}"
+        <button type="button" class="choice-button" data-key="part-${id}" data-action="part" data-value="${id}" data-drag-fan-part="${id}"
           aria-pressed="${part === id}" ${passed ? 'disabled' : ''}>${label}</button>`).join('')}
     </div>`)
     refresh(actions, passed ? '' : `
       <button type="button" class="button secondary" data-action="fan" data-key="fan-switch">${running ? '팬 멈춤' : '팬 가동'}</button>
       <button type="button" class="button primary" data-action="review" data-key="review" ${sample ? '' : 'disabled'}>측정값 검토</button>`)
+  }
+
+  function configure(action, value) {
+    if ((action === 'slot' && value === slot) || (action === 'part' && value === part)) return
+    previous = sample ?? previous
+    if (action === 'slot') slot = value
+    if (action === 'part') part = value
+    sample = running ? reviewFan(slot, part) : null
+    feedback.replaceChildren()
+    paint()
   }
 
   onAction(root, ({ action, value }) => {
@@ -273,38 +299,45 @@ function mountFan({ root, finish }) {
       if (!sample.passed) {
         reviewed.add(`${slot}:${part}`)
         const failed = [sample.noise > 2 ? '소음' : '', sample.vibration > 2 ? '진동' : ''].filter(Boolean).join('·')
-        signal(feedback, `${failed}이 목표를 넘었어요`, '팬 자리나 부품 하나만 바꿔 직전 측정값과 비교해 보세요.', 'warn')
+        pulse(feedback, `${failed} · 목표 초과`)
       } else {
         passed = true
         running = false
         feedback.replaceChildren()
         paint()
         finish({ slot, part, noise: sample.noise, vibration: sample.vibration }, reviewed.size, {
-          title: '소음과 진동이 기준 안에 들어왔어요',
-          text: `${slot} 자리의 ${fanParts[part]} 조합을 조립 작업도로 넘깁니다.`,
+          title: '측정값 확인',
         })
       }
     } else if (action === 'fan') {
       running = !running
       if (running) sample = reviewFan(slot, part)
     } else {
-      if ((action === 'slot' && value === slot) || (action === 'part' && value === part)) return
-      previous = sample ?? previous
-      if (action === 'slot') slot = value
-      if (action === 'part') part = value
-      sample = running ? reviewFan(slot, part) : null
-      feedback.replaceChildren()
+      configure(action, value)
+      return
     }
     paint()
   })
+  const dispose = placeByDrag(root, {
+    items: '[data-drag-fan], [data-drag-fan-part]',
+    targets: '[data-fan-slot]',
+    place(source, target) {
+      if (passed) return
+      if (source.dragFanPart && target.fanSlot === slot) configure('part', source.dragFanPart)
+      if (Object.hasOwn(source, 'dragFan')) configure('slot', target.fanSlot)
+    },
+  })
   paint()
+  return dispose
 }
 
 export function mountDesign(options) {
-  if (options.run.theme === 'noise') mountFan(options)
-  else if (options.run.theme === 'pipe') tutorial(options.root, () => {
-    mountConduit(options)
+  if (options.run.theme === 'noise') return mountFan(options)
+  if (options.run.theme !== 'pipe') return mountConduit(options)
+  let stopDrag
+  tutorial(options.root, () => {
+    stopDrag = mountConduit(options)
     options.root.querySelector('button[data-action="cell"]')?.focus({ preventScroll: true })
   })
-  else mountConduit(options)
+  return () => stopDrag?.()
 }
