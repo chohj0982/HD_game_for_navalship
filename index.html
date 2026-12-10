@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10263a">
+    <link rel="icon" href="data:,">
+    <title>함정사업부 직무 탐험</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>함정사업부 <strong>직무 탐험</strong></span>
+        </div>
+        <button class="guide-button" id="open-guide" type="button" aria-haspopup="dialog">
+          <span class="guide-icon" aria-hidden="true">?</span> 진행 방법
+        </button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">채용설명회 · 직무 체험</p>
+          <h1 id="hero-title">한 척의 함정이 완성되기까지</h1>
+          <p class="intro">정비 동선을 설계하고, 작업을 조율하고, 인도 전 품질을 확인하세요.</p>
+        </div>
+      </section>
+
+      <section class="card tracker" aria-labelledby="tracker-title">
+        <div class="tracker-summary">
+          <div class="tracker-heading">
+            <h2 id="tracker-title">미션 진행</h2>
+            <span id="progress-count"></span>
+          </div>
+          <progress id="progress" aria-labelledby="tracker-title" value="0"></progress>
+        </div>
+        <ol class="mission-list" id="mission-list" role="list"></ol>
+      </section>
+
+      <section class="card game" id="game" aria-labelledby="question">
+        <noscript><p>직무 탐험을 플레이하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+      </section>
+
+      <footer>교육용 가상 시나리오</footer>
+    </main>
+
+    <template id="mission-template">
+      <div class="mission-header">
+        <div class="mission-meta">
+          <span class="role-tag" data-role></span>
+          <span class="task" data-task></span>
+        </div>
+        <h2 id="question" tabindex="-1" data-question></h2>
+        <p class="scenario" data-scenario></p>
+      </div>
+      <div class="workbench">
+        <section class="board" aria-labelledby="board-title" data-board></section>
+        <div class="control-panel">
+          <div class="tools" data-tools></div>
+          <div class="feedback" role="status" aria-atomic="true" data-feedback></div>
+          <div class="actions">
+            <button class="primary-button" type="button" data-check></button>
+            <button class="primary-button" type="button" data-next hidden></button>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <template id="result-template">
+      <div class="result-heading">
+        <div>
+          <p class="role-tag">체험 완료</p>
+          <h2 id="question" tabindex="-1">인도 준비를 마쳤어요</h2>
+          <p class="scenario">설계, 생산, 품질의 판단이 한 척의 함정으로 이어졌어요.</p>
+        </div>
+        <p class="result-score"><strong data-score></strong><span>첫 시도 통과</span></p>
+      </div>
+      <ul class="result-list" role="list" data-results></ul>
+      <div class="actions">
+        <button class="primary-button" type="button" data-restart>다시 시작</button>
+      </div>
+    </template>
+
+    <dialog class="guide-dialog" id="guide" aria-labelledby="guide-title">
+      <form method="dialog">
+        <h2 id="guide-title">진행 방법</h2>
+        <ol>
+          <li>미션마다 배치도, 공정표 또는 검사표를 보고 결정해요.</li>
+          <li>검토 결과를 확인하고, 보완이 필요하면 다시 시도해요.</li>
+          <li>세 미션을 마치면 첫 시도 통과 수와 직무별 핵심을 볼 수 있어요.</li>
+        </ol>
+        <p class="keyboard-help"><kbd>Tab</kbd>으로 이동하고, <kbd>Enter</kbd> 또는 <kbd>Space</kbd>로 조작할 수 있어요. 한 그룹의 선택지는 방향키로 바꿔요.</p>
+        <button class="primary-button" type="submit" autofocus>확인</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
