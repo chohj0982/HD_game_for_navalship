@@ -1,14 +1,18 @@
 import { assemblyFor } from './review.js'
-import { advanceCrane, canLift, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
-import { craneHeight, craneHoist, drawCrane, setupCraneCanvas } from './crane-art.js'
+import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
+import { craneEmptyHook, craneHeight, craneHoist, drawCrane, setupCraneCanvas } from './crane-art.js'
+import { createCraneSound } from './crane-sound.js'
 import { onAction } from './ui.js'
 
 const dockHints = { left: '왼쪽 접합부 오차', right: '오른쪽 접합부 오차', notch: '접합 홈 방향 오차' }
 const layerNames = ['하부', '설비', '상부']
+const operationLabels = { pickup: '블록 집기', gripping: '집는 중', lifting: '인양 중', carry: '블록 놓기', dropping: '안착 중', complete: '안착 완료' }
+const feedbackTime = 460
 
 export function mountAssembly({ root, run, finish }) {
   const plan = assemblyFor(run)
   const crane = createCrane()
+  const sound = createCraneSound()
   const placed = []
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   let phase = 'pickup'
@@ -18,6 +22,7 @@ export function mountAssembly({ root, run, finish }) {
   let blockY = craneHoist
   let flight = null
   let failure = null
+  let impact = null
   let revisions = 0
   let pointer = null
   let frameId
@@ -35,6 +40,7 @@ export function mountAssembly({ root, run, finish }) {
       <div class="crane-status-bar">
         <span class="crane-alignment"><i aria-hidden="true"></i><span data-crane-alignment></span></span>
         <span class="crane-alert" role="status"></span>
+        <button type="button" class="crane-sound" data-action="sound" aria-pressed="false" ${sound.available ? '' : 'hidden'}>효과음</button>
       </div>
       <div class="crane-controls">
         <div class="crane-move-controls" role="group" aria-label="크레인 이동">
@@ -57,6 +63,7 @@ export function mountAssembly({ root, run, finish }) {
   const operation = root.querySelector('[data-action="lift"]')
   const stabilize = root.querySelector('[data-action="steady"]')
   const flip = root.querySelector('[data-action="flip"]')
+  const audioButton = root.querySelector('[data-action="sound"]')
   const moveButtons = root.querySelectorAll('.crane-move')
   let surface = setupCraneCanvas(canvas)
 
@@ -73,11 +80,8 @@ export function mountAssembly({ root, run, finish }) {
     bench.dataset.phase = phase
     bench.dataset.layers = String(index)
     operation.dataset.action = phase === 'carry' ? 'drop' : 'lift'
-    operation.textContent = phase === 'carry' ? '블록 놓기'
-      : phase === 'lifting' ? '인양 중'
-      : phase === 'dropping' ? '안착 중'
-      : phase === 'complete' ? '안착 완료' : '블록 집기'
-    operation.disabled = !moving
+    operation.textContent = operationLabels[phase]
+    operation.setAttribute('aria-disabled', String(!moving))
     moveButtons.forEach((button) => { button.disabled = !moving })
     stabilize.setAttribute('aria-pressed', String(steady))
     stabilize.disabled = !moving
@@ -90,6 +94,12 @@ export function mountAssembly({ root, run, finish }) {
     alert.dataset.warn = String(warn)
   }
 
+  function beginFlight(next, now, duration, fromX, toX, fromY, toY, judgement) {
+    phase = next
+    flight = { start: now, duration: reduce ? Math.round(duration * .45) : duration, fromX, toX, fromY, toY, judgement }
+    syncControls()
+  }
+
   function renderFrame(now) {
     const delta = Math.max(0, Math.min(.045, (now - previousTime) / 1000))
     previousTime = now
@@ -97,8 +107,9 @@ export function mountAssembly({ root, run, finish }) {
 
     if (flight) {
       const progress = Math.max(0, Math.min(1, (now - flight.start) / flight.duration))
-      const eased = phase === 'dropping' ? progress ** 1.65 : 1 - (1 - progress) ** 2
-      blockX = flight.x
+      const eased = phase === 'gripping' ? progress * progress * (3 - 2 * progress)
+        : phase === 'dropping' ? progress ** 1.65 : 1 - (1 - progress) ** 2
+      blockX = flight.fromX + (flight.toX - flight.fromX) * eased
       blockY = flight.fromY + (flight.toY - flight.fromY) * eased
       if (progress === 1) settleFlight(now)
     } else {
@@ -106,44 +117,71 @@ export function mountAssembly({ root, run, finish }) {
       blockY = craneHoist
     }
 
-    const alignment = phase === 'pickup' && canLift(crane) ? 'pickup'
-      : phase === 'carry' && !reviewCraneDrop(load, blockX, orientation, plan.side).issue ? 'ready' : 'moving'
-    const label = { pickup: '집기 범위', ready: '안착 범위', moving: phase === 'complete' ? '3층 안착' : '크레인 이동' }[alignment]
+    const judgement = phase === 'carry' ? reviewCraneDrop(load, blockX, orientation, plan.side) : flight?.judgement
+    const atPickup = phase === 'pickup' && canLift(crane)
+    const alignment = atPickup ? 'pickup' : judgement?.issue === null ? 'ready' : 'moving'
+    const label = atPickup ? '집기 범위'
+      : judgement?.precise ? '정밀 안착 범위'
+      : alignment === 'ready' ? '안착 범위'
+      : judgement?.issue === 'notch' ? '홈 방향 확인'
+      : phase === 'complete' ? '3층 안착' : '크레인 이동'
     if (bench.dataset.alignment !== alignment || alignmentLabel.textContent !== label) {
       bench.dataset.alignment = alignment
       alignmentLabel.textContent = label
     }
-    drawCrane(surface, { trolley: crane.trolley, blockX, blockY, placed, orientation, targetOrientation: plan.side, alignment, canLift: canLift(crane), phase, failure })
-    if (phase !== 'complete') frameId = requestAnimationFrame(renderFrame)
+    if (impact && now - impact.at >= feedbackTime) impact = null
+    paint(judgement, impact && { ...impact, progress: (now - impact.at) / feedbackTime })
+    if (phase !== 'complete' || impact) {
+      frameId = requestAnimationFrame(renderFrame)
+    } else {
+      finish({
+        cards: placed.map(({ part }) => plan[part]),
+        orientation: plan.sides[orientation],
+        precise: placed.filter((layer) => layer.precise).length,
+      }, revisions, { title: '선체 3층 안착' })
+    }
+  }
+
+  function paint(judgement, landing) {
+    drawCrane(surface, {
+      trolley: crane.trolley, blockX, blockY, placed, orientation, targetOrientation: plan.side,
+      canLift: canLift(crane), phase, failure, judgement, landing, reduce,
+    })
   }
 
   function settleFlight(now) {
     const finished = flight
     flight = null
+    if (phase === 'gripping') {
+      sound.play('grip')
+      beginFlight('lifting', now, 225, finished.toX, crane.trolley, finished.toY, craneHoist)
+      return
+    }
     if (phase === 'lifting') {
       phase = 'carry'
       syncControls()
       return
     }
-    if (finished.issue) {
-      failure = { issue: finished.issue, position: finished.x }
+    const { issue, precise } = finished.judgement
+    const kind = issue ? 'missed' : precise ? 'precise' : 'contact'
+    impact = { kind, at: now, position: finished.toX, layer: placed.length }
+    sound.play(kind)
+    if (issue) {
+      failure = { issue, position: finished.toX }
       revisions += 1
-      bench.dataset.fault = finished.issue
-      announce(dockHints[finished.issue], true)
-      phase = 'lifting'
-      flight = { start: now, duration: reduce ? 110 : 185, x: finished.x, fromY: finished.toY, toY: craneHoist }
-      syncControls()
+      bench.dataset.fault = issue
+      announce(dockHints[issue], true)
+      beginFlight('lifting', now, 185, finished.toX, finished.toX, finished.toY, craneHoist)
       return
     }
 
-    placed.push({ part: craneLoads[placed.length].part, orientation })
-    announce(`${layerNames[placed.length - 1]} 안착`)
+    failure = null
+    delete bench.dataset.fault
+    placed.push({ part: craneLoads[placed.length].part, orientation, precise })
+    announce(`${layerNames[placed.length - 1]} ${precise ? '정밀 안착' : '안착'}`)
     phase = placed.length === craneLoads.length ? 'complete' : 'pickup'
     orientation = phase === 'complete' ? orientation : 'upper'
     syncControls()
-    if (phase === 'complete') {
-      finish({ cards: placed.map(({ part }) => plan[part]), orientation: plan.sides[orientation] }, revisions, { title: '선체 3층 안착' })
-    }
   }
 
   function steer(position) {
@@ -157,13 +195,18 @@ export function mountAssembly({ root, run, finish }) {
   }
 
   function activate(action) {
+    if (action === 'sound') {
+      audioButton.setAttribute('aria-pressed', String(sound.toggle()))
+      return
+    }
+    if (phase !== 'pickup' && phase !== 'carry') return
     if (action === 'left') steer(crane.target - .035)
     if (action === 'right') steer(crane.target + .035)
     if (action === 'steady') {
       steady = !steady
       stabilize.setAttribute('aria-pressed', String(steady))
     }
-    if (action === 'flip' && placed.length === 2) {
+    if (action === 'flip' && phase === 'carry' && placed.length === 2) {
       orientation = orientation === 'upper' ? 'lower' : 'upper'
       failure = null
       delete bench.dataset.fault
@@ -174,16 +217,13 @@ export function mountAssembly({ root, run, finish }) {
         announce('집게를 적재대 위로', true)
         return
       }
-      phase = 'lifting'
-      flight = { start: performance.now(), duration: reduce ? 110 : 240, x: crane.trolley, fromY: craneHeight(0), toY: craneHoist }
-      syncControls()
+      announce('')
+      beginFlight('gripping', performance.now(), 205, crane.trolley, craneDock.pickup, craneEmptyHook, craneHeight(0))
     }
     if (action === 'drop' && phase === 'carry') {
       const load = craneLoads[placed.length]
       const judgement = reviewCraneDrop(load, blockX, orientation, plan.side)
-      phase = 'dropping'
-      flight = { start: performance.now(), duration: reduce ? 140 : 310, x: blockX, fromY: craneHoist, toY: craneHeight(placed.length), ...judgement }
-      syncControls()
+      beginFlight('dropping', performance.now(), 310, blockX, blockX, craneHoist, craneHeight(placed.length), judgement)
     }
   }
 
@@ -212,13 +252,11 @@ export function mountAssembly({ root, run, finish }) {
       if (!event.repeat) activate(phase === 'carry' ? 'drop' : 'lift')
     }
   })
-  onAction(root, ({ action }) => activate(action))
+  const stopActions = onAction(root, ({ action }) => activate(action))
 
   const observer = new ResizeObserver(() => {
     surface = setupCraneCanvas(canvas)
-    if (phase === 'complete') drawCrane(surface, {
-      trolley: crane.trolley, blockX, placed, orientation, targetOrientation: plan.side, alignment: 'moving', canLift: false, phase, failure: null,
-    })
+    if (phase === 'complete' && !impact) paint()
   })
   observer.observe(canvas)
   syncControls()
@@ -226,5 +264,7 @@ export function mountAssembly({ root, run, finish }) {
   return () => {
     cancelAnimationFrame(frameId)
     observer.disconnect()
+    stopActions()
+    sound.close()
   }
 }

@@ -54,11 +54,11 @@ test('크레인은 적재대 위에서 집고 이동할 때 집게와 블록이 
 test('층이 올라갈수록 안착 범위가 좁아지고 상부 홈은 방향을 확인한다', () => {
   const plan = assemblyFor({ theme: 'pipe', design: { side: 'lower' } })
   const target = craneDock.target
-  assert.equal(reviewCraneDrop(craneLoads[0], target + .05, 'upper', plan.side).issue, null)
+  assert.deepEqual(reviewCraneDrop(craneLoads[0], target + .05, 'upper', plan.side), { issue: null, precise: false })
   assert.equal(reviewCraneDrop(craneLoads[1], target - .05, 'upper', plan.side).issue, 'left')
   assert.equal(reviewCraneDrop(craneLoads[2], target + .05, 'lower', plan.side).issue, 'right')
   assert.equal(reviewCraneDrop(craneLoads[2], target, 'upper', plan.side).issue, 'notch')
-  assert.equal(reviewCraneDrop(craneLoads[2], target, 'lower', plan.side).issue, null)
+  assert.deepEqual(reviewCraneDrop(craneLoads[2], target, 'lower', plan.side), { issue: null, precise: true })
   assert.match(assemblyFor({ theme: 'noise', design: { part: 'mount', slot: 'B' } }).base, /받침/)
 })
 

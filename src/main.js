@@ -158,7 +158,7 @@ function showResult() {
   const detail = [
     run.requirements.agreed.slice(0, 2).join(' · '),
     designSummary(run),
-    `${run.assembly.cards.join(' → ')} · ${run.assembly.orientation}`,
+    `${run.assembly.cards.join(' → ')} · ${run.assembly.orientation} · 정밀 안착 ${run.assembly.precise}/3`,
     `${run.trial.facts.join(' · ')} · ${run.trial.judgment === 'normal' ? '정상' : '이상'} 보고`,
   ]
   const lessons = [

@@ -9,7 +9,7 @@ export const craneLoads = [
 const clamp = (position) => Math.max(.08, Math.min(.92, position))
 
 export function createCrane() {
-  return { target: craneDock.pickup, trolley: craneDock.pickup, swing: 0, phase: 0 }
+  return { target: craneDock.pickup, trolley: craneDock.pickup, swing: 0, swingSpeed: 0, phase: 0 }
 }
 
 export function steerCrane(crane, position) {
@@ -19,11 +19,21 @@ export function steerCrane(crane, position) {
 export function advanceCrane(crane, seconds, load, steady) {
   const before = crane.trolley
   crane.trolley += (crane.target - crane.trolley) * (1 - Math.exp(-seconds * 11))
-  const drag = (before - crane.trolley) * (steady ? .2 : .53)
-  crane.swing = (crane.swing + drag) * Math.exp(-seconds * (steady ? 9 : 3.7))
+  if (!load) {
+    crane.swing = 0
+    crane.swingSpeed = 0
+    crane.phase = 0
+    return crane.trolley
+  }
+
+  const spring = steady ? 55 : 34
+  const damping = steady ? 12 : 5.6
+  crane.swing += (before - crane.trolley) * (steady ? .18 : .5)
+  crane.swingSpeed -= (spring * crane.swing + damping * crane.swingSpeed) * seconds
+  crane.swing += crane.swingSpeed * seconds
   crane.phase += seconds * 3.45
-  const naturalSway = Math.sin(crane.phase) * (load?.sway ?? 0) * (steady ? .22 : 1)
-  return clamp(crane.trolley + (load ? crane.swing + naturalSway : 0))
+  const naturalSway = Math.sin(crane.phase) * load.sway * (steady ? .22 : 1)
+  return clamp(crane.trolley + crane.swing + naturalSway)
 }
 
 export function canLift(crane) {
@@ -34,5 +44,5 @@ export function reviewCraneDrop(load, position, orientation, targetOrientation) 
   const offset = position - craneDock.target
   if (Math.abs(offset) > load.tolerance) return { issue: offset < 0 ? 'left' : 'right' }
   if (load.part === 'cap' && orientation !== targetOrientation) return { issue: 'notch' }
-  return { issue: null }
+  return { issue: null, precise: Math.abs(offset) <= load.tolerance * .35 }
 }
