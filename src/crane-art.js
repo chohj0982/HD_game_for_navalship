@@ -1,7 +1,7 @@
 import { craneDock, craneLoads } from './crane-motion.js'
 
 const trackY = .13
-const layerHeight = .111
+export const craneLayerHeight = .111
 const deckY = .849
 const palette = [
   ['#67b6d3', '#254e69', '#b6e3f0'],
@@ -17,7 +17,7 @@ const fitColor = {
 
 export const craneHoist = .34
 export const craneEmptyHook = .38
-export const craneHeight = (index) => deckY - (index + 1) * layerHeight
+export const craneHeight = (index) => deckY - (index + 1) * craneLayerHeight
 
 function polygon(context, points, color) {
   context.beginPath()
@@ -109,7 +109,50 @@ function drawDock({ context, width, height, shade }, rail, deck, pickup, center,
   label(context, '조립대', center, deck + 26)
 }
 
-function drawBlock(context, x, y, width, height, layer, orientation, dim = false) {
+function drawSystem(context, x, y, width, height, scene) {
+  const center = x + width / 2
+  const middle = y + height * .54
+  const size = Math.min(height * .25, width * .09)
+  const near = x + width * .22
+  const far = x + width * .78
+  context.strokeStyle = '#d2fbe8'
+  context.lineWidth = 1.6
+  context.beginPath()
+  if (scene.theme === 'pipe') {
+    const valve = scene.design.side === 'upper' ? near : far
+    const offset = scene.design.side === 'upper' ? size * -1 : size
+    context.moveTo(near, middle + offset)
+    context.lineTo(center - size, middle + offset)
+    context.lineTo(center + size, middle - offset)
+    context.lineTo(far, middle - offset)
+    context.stroke()
+    context.beginPath()
+    context.arc(valve, valve === near ? middle + offset : middle - offset, size * .71, 0, Math.PI * 2)
+    context.fillStyle = '#287b6b'
+    context.fill()
+    context.stroke()
+  } else if (scene.theme === 'noise') {
+    const rotor = scene.design.slot === 'A' ? near + size : far - size
+    context.arc(rotor, middle, size, 0, Math.PI * 2)
+    context.stroke()
+    context.beginPath()
+    for (let blade = 0; blade < 3; blade += 1) {
+      const angle = blade * 2 * Math.PI / 3
+      line(context, rotor, middle, rotor + Math.cos(angle) * size, middle + Math.sin(angle) * size)
+    }
+    line(context, center - size, middle + size, center + size, middle + size)
+    context.stroke()
+  } else {
+    const terminal = scene.device === 'lamp' ? near : far
+    line(context, near, middle - size * .7, far, middle - size * .7)
+    line(context, near, middle + size * .7, far, middle + size * .7)
+    context.stroke()
+    context.fillStyle = '#faf0b9'
+    context.fillRect(terminal - 2, middle - size, 4, size * 2)
+  }
+}
+
+function drawBlock(context, x, y, width, height, layer, orientation, scene, dim = false) {
   const [bright, dark, edge] = palette[layer]
   const lip = Math.min(6, height * .22)
   const slope = layer === 0 ? Math.min(16, width * .12) : 0
@@ -124,9 +167,13 @@ function drawBlock(context, x, y, width, height, layer, orientation, dim = false
   polygon(context, [[x, y + lip], [x + lip, y], [x + width - lip, y], [x + width, y + lip]], edge)
   context.fillStyle = dark
   context.fillRect(x + width * .17, y + height * .36, width * .66, height * .34)
-  for (let bolt = 1; bolt <= 5; bolt += 1) {
-    context.fillStyle = edge
-    context.fillRect(x + width * bolt / 6 - 1, y + height * .49, 2, 2)
+  if (layer === 1) {
+    drawSystem(context, x, y, width, height, scene)
+  } else {
+    for (let bolt = 1; bolt <= 5; bolt += 1) {
+      context.fillStyle = edge
+      context.fillRect(x + width * bolt / 6 - 1, y + height * .49, 2, 2)
+    }
   }
   context.fillStyle = edge
   context.fillRect(x + slope + 3, y + height - 3, width - slope * 2 - 6, 1)
@@ -275,7 +322,7 @@ export function drawCrane(surface, scene) {
   const deck = height * deckY
   const center = width * craneDock.target
   const pickup = width * craneDock.pickup
-  const blockHeight = height * layerHeight - 3
+  const blockHeight = height * craneLayerHeight - 3
   const trolley = scene.trolley * width
   const layer = scene.placed.length
   const load = craneLoads[layer]
@@ -287,7 +334,7 @@ export function drawCrane(surface, scene) {
   drawDock(surface, rail, deck, pickup, center, scene.canLift && !holding)
   scene.placed.forEach(({ orientation }, index) => {
     const fitted = craneLoads[index]
-    drawBlock(context, center - fitted.width * width / 2, craneHeight(index) * height, fitted.width * width, blockHeight, index, orientation)
+    drawBlock(context, center - fitted.width * width / 2, craneHeight(index) * height, fitted.width * width, blockHeight, index, orientation, scene)
   })
 
   if (load) {
@@ -295,7 +342,7 @@ export function drawCrane(surface, scene) {
     const half = load.width * width / 2
     const fit = scene.judgement?.issue === null
     const guide = scene.judgement?.precise ? fitColor.precise : fitColor.contact
-    drawTarget(context, center, dockY, half, blockHeight, load.tolerance * width, fit ? guide : '#94ccdf')
+    drawTarget(context, center, dockY, half, blockHeight, load.tolerance * width, fit ? guide : scene.approaching ? fitColor.moving : '#94ccdf')
     if (layer === 2) {
       const joint = notchX(center, half * 2, scene.targetOrientation)
       context.fillStyle = '#b9f6e780'
@@ -307,9 +354,15 @@ export function drawCrane(surface, scene) {
         const joint = layer === 2 ? notchX(x, half * 2, scene.orientation) : null
         drawProjection(context, x, y, dockY, half, blockHeight, fit ? guide : fitColor.moving, joint)
       }
-      drawBlock(context, x - half, y, half * 2, blockHeight, layer, scene.orientation)
+      drawBlock(context, x - half, y, half * 2, blockHeight, layer, scene.orientation, scene)
     } else {
-      drawBlock(context, pickup - half, craneHeight(0) * height, half * 2, blockHeight, layer, scene.orientation, !scene.canLift)
+      const supplyY = craneHeight(0) * height
+      drawBlock(context, pickup - half, supplyY, half * 2, blockHeight, layer, scene.orientation, scene, !scene.canLift)
+      if (scene.canLift && scene.phase === 'pickup') {
+        context.strokeStyle = '#e0fff05c'
+        context.lineWidth = 1.4
+        context.strokeRect(pickup - half - 3, supplyY - 3, half * 2 + 6, blockHeight + 6)
+      }
     }
   }
 

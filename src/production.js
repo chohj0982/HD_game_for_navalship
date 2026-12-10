@@ -1,6 +1,6 @@
 import { assemblyFor } from './review.js'
 import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
-import { craneEmptyHook, craneHeight, craneHoist, drawCrane, setupCraneCanvas } from './crane-art.js'
+import { craneEmptyHook, craneHeight, craneHoist, craneLayerHeight, drawCrane, setupCraneCanvas } from './crane-art.js'
 import { createCraneSound } from './crane-sound.js'
 import { onAction } from './ui.js'
 
@@ -8,6 +8,7 @@ const dockHints = { left: '왼쪽 접합부 오차', right: '오른쪽 접합부
 const layerNames = ['하부', '설비', '상부']
 const operationLabels = { pickup: '블록 집기', gripping: '집는 중', lifting: '인양 중', carry: '블록 놓기', dropping: '안착 중', complete: '안착 완료' }
 const feedbackTime = 460
+const overBerth = ({ x, y }) => Math.abs(x - craneDock.target) < .23 && y >= .55 && y <= .93
 
 export function mountAssembly({ root, run, finish }) {
   const plan = assemblyFor(run)
@@ -25,18 +26,19 @@ export function mountAssembly({ root, run, finish }) {
   let impact = null
   let revisions = 0
   let pointer = null
+  let pendingDrop = null
   let frameId
   let previousTime = performance.now()
 
   root.innerHTML = `
     <section class="crane-bench" aria-label="크레인 조립대">
       <div class="crane-top">
-        <div class="crane-load"><span class="load-swatch"></span><strong data-crane-load></strong></div>
+        <div class="crane-load"><span class="load-swatch"></span><strong data-crane-load></strong><span class="crane-joint" hidden></span></div>
         <ol class="crane-steps" aria-label="안착 층" role="list">
           ${layerNames.map((label, index) => `<li data-layer-index="${index}">${label}</li>`).join('')}
         </ol>
       </div>
-      <canvas class="crane-canvas" tabindex="0" aria-label="크레인 조립대. 손가락으로 끌거나 방향키로 이동하고, 스페이스로 집거나 놓으세요."></canvas>
+      <canvas class="crane-canvas" tabindex="0" aria-label="크레인 조립대. 블록을 잡아 조립대로 끌어 놓으세요. 방향키로 이동하고, 스페이스로 집거나 놓을 수도 있습니다."></canvas>
       <div class="crane-status-bar">
         <span class="crane-alignment"><i aria-hidden="true"></i><span data-crane-alignment></span></span>
         <span class="crane-alert" role="status"></span>
@@ -57,6 +59,7 @@ export function mountAssembly({ root, run, finish }) {
   const canvas = root.querySelector('canvas')
   const bench = root.querySelector('.crane-bench')
   const loadLabel = root.querySelector('[data-crane-load]')
+  const jointLabel = root.querySelector('.crane-joint')
   const steps = [...root.querySelectorAll('[data-layer-index]')]
   const alert = root.querySelector('.crane-alert')
   const alignmentLabel = root.querySelector('[data-crane-alignment]')
@@ -71,6 +74,8 @@ export function mountAssembly({ root, run, finish }) {
     const index = placed.length
     const load = craneLoads[index]
     loadLabel.textContent = load ? plan[load.part] : '선체 조립 완료'
+    jointLabel.hidden = index !== 2
+    jointLabel.textContent = plan.sides[plan.side]
     steps.forEach((step, number) => {
       step.dataset.state = number < index ? 'placed' : number === index ? 'active' : 'waiting'
       if (number === index) step.setAttribute('aria-current', 'step')
@@ -104,6 +109,7 @@ export function mountAssembly({ root, run, finish }) {
     const delta = Math.max(0, Math.min(.045, (now - previousTime) / 1000))
     previousTime = now
     const load = craneLoads[placed.length]
+    const approaching = Boolean(pendingDrop || (pointer?.direct && overBerth(pointer.point)))
 
     if (flight) {
       const progress = Math.max(0, Math.min(1, (now - flight.start) / flight.duration))
@@ -114,13 +120,18 @@ export function mountAssembly({ root, run, finish }) {
       if (progress === 1) settleFlight(now)
     } else {
       blockX = advanceCrane(crane, delta, phase === 'carry' ? load : null, steady)
-      blockY = craneHoist
+      const controlledHeight = phase === 'carry' && approaching ? craneHeight(placed.length) - .065 : craneHoist
+      blockY += (controlledHeight - blockY) * (1 - Math.exp(-delta * 12))
+      if (phase === 'carry' && pendingDrop && (Math.abs(blockX - crane.target) < .02 || now >= pendingDrop.deadline)) {
+        activate('drop')
+      }
     }
 
     const judgement = phase === 'carry' ? reviewCraneDrop(load, blockX, orientation, plan.side) : flight?.judgement
     const atPickup = phase === 'pickup' && canLift(crane)
     const alignment = atPickup ? 'pickup' : judgement?.issue === null ? 'ready' : 'moving'
     const label = atPickup ? '집기 범위'
+      : alignment === 'ready' && approaching && pointer?.direct ? '손 떼서 안착'
       : judgement?.precise ? '정밀 안착 범위'
       : alignment === 'ready' ? '안착 범위'
       : judgement?.issue === 'notch' ? '홈 방향 확인'
@@ -130,7 +141,7 @@ export function mountAssembly({ root, run, finish }) {
       alignmentLabel.textContent = label
     }
     if (impact && now - impact.at >= feedbackTime) impact = null
-    paint(judgement, impact && { ...impact, progress: (now - impact.at) / feedbackTime })
+    paint(judgement, impact && { ...impact, progress: (now - impact.at) / feedbackTime }, approaching)
     if (phase !== 'complete' || impact) {
       frameId = requestAnimationFrame(renderFrame)
     } else {
@@ -142,10 +153,11 @@ export function mountAssembly({ root, run, finish }) {
     }
   }
 
-  function paint(judgement, landing) {
+  function paint(judgement, landing, approaching) {
     drawCrane(surface, {
       trolley: crane.trolley, blockX, blockY, placed, orientation, targetOrientation: plan.side,
-      canLift: canLift(crane), phase, failure, judgement, landing, reduce,
+      canLift: canLift(crane), phase, failure, judgement, landing, reduce, approaching,
+      theme: run.theme, device: run.device, design: run.design,
     })
   }
 
@@ -186,6 +198,7 @@ export function mountAssembly({ root, run, finish }) {
 
   function steer(position) {
     if (phase !== 'pickup' && phase !== 'carry') return
+    pendingDrop = null
     steerCrane(crane, position)
     if (failure) {
       failure = null
@@ -221,27 +234,56 @@ export function mountAssembly({ root, run, finish }) {
       beginFlight('gripping', performance.now(), 205, crane.trolley, craneDock.pickup, craneEmptyHook, craneHeight(0))
     }
     if (action === 'drop' && phase === 'carry') {
+      pendingDrop = null
       const load = craneLoads[placed.length]
       const judgement = reviewCraneDrop(load, blockX, orientation, plan.side)
-      beginFlight('dropping', performance.now(), 310, blockX, blockX, craneHoist, craneHeight(placed.length), judgement)
+      const targetHeight = craneHeight(placed.length)
+      const duration = Math.max(120, 310 * (targetHeight - blockY) / (targetHeight - craneHoist))
+      beginFlight('dropping', performance.now(), duration, blockX, blockX, blockY, targetHeight, judgement)
     }
   }
 
-  function drag(event) {
+  function canvasPoint(event) {
     const bounds = canvas.getBoundingClientRect()
-    steer((event.clientX - bounds.left) / bounds.width)
+    return { x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height }
   }
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return
-    pointer = event.pointerId
+    if (!event.isPrimary || event.button !== 0 || (phase !== 'carry' && phase !== 'pickup')) return
+    const point = canvasPoint(event)
+    const load = craneLoads[placed.length]
+    const loading = phase === 'pickup'
+    const center = loading ? craneDock.pickup : blockX
+    const top = loading ? craneHeight(0) : blockY
+    const onBlock = Math.abs(point.x - center) <= load.width / 2 && point.y >= top - .025 && point.y <= top + craneLayerHeight
+    const direct = onBlock && (!loading || canLift(crane))
+    pendingDrop = null
+    pointer = { id: event.pointerId, origin: point, point, direct, layer: placed.length, offset: direct ? point.x - center : 0 }
     canvas.setPointerCapture(event.pointerId)
     canvas.focus({ preventScroll: true })
-    drag(event)
+    if (direct && loading) activate('lift')
+    else if (!direct) steer(point.x)
   })
-  canvas.addEventListener('pointermove', (event) => { if (event.pointerId === pointer) drag(event) })
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    canvas.addEventListener(type, (event) => { if (event.pointerId === pointer) pointer = null })
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== pointer?.id) return
+    pointer.point = canvasPoint(event)
+    const aim = pointer.point.x - pointer.offset
+    if (pointer.direct && flight && phase !== 'dropping') steerCrane(crane, aim)
+    else steer(aim)
+  })
+  canvas.addEventListener('pointerup', (event) => {
+    if (event.pointerId !== pointer?.id) return
+    const gesture = pointer
+    pointer = null
+    const point = canvasPoint(event)
+    const moved = Math.hypot(point.x - gesture.origin.x, point.y - gesture.origin.y) > .05
+    const holding = phase === 'carry' || phase === 'gripping' || phase === 'lifting'
+    if (!gesture.direct || !moved || !overBerth(point) || !holding || gesture.layer !== placed.length) return
+    steerCrane(crane, point.x - gesture.offset)
+    pendingDrop = { deadline: performance.now() + (phase === 'carry' ? 580 : 920) }
+  })
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, (event) => { if (event.pointerId === pointer?.id) pointer = null })
   }
   canvas.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

@@ -117,7 +117,7 @@ function showStage() {
   app.dataset.screen = 'mission'
   const theme = themes[run.theme]
   const current = stages[stage]
-  const goals = ['요청 카드를 알맞은 칸에 놓으세요', theme.designTitle, '크레인을 끌어 선체를 쌓으세요', '두 단서를 모아 사수에게 보고하세요']
+  const goals = ['요청 카드를 알맞은 칸에 놓으세요', theme.designTitle, '블록을 집어 조립대에 놓으세요', '두 단서를 모아 사수에게 보고하세요']
   app.innerHTML = `
     <div class="progress-wrap">${progressMarkup()}</div>
     <div class="mission-heading">
