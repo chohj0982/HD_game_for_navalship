@@ -17,7 +17,7 @@ export const SUB_CLASSES = {
     id: 'n',
     name: '차세대 대형 HDS-N급',
     short: 'HDS-N급',
-    tagline: '3,000톤급에서 배운 구조를 키운 차세대 개념(가상)',
+    tagline: '3,000톤급 구조(트렁크·세일 수평타)를 키운 차세대 개념(가상)',
     length: 100,
     beam: 10.6,
     assumed: ['길이', '지름', '수직발사관', '추진기'],
@@ -27,9 +27,9 @@ export const SUB_CLASSES = {
     tail: 'x',
     propulsor: 'pumpjet',
     // 선체 형상(비율): 선수 길이, 선미 길이, 갑판 덮개 높이(지름 대비)
-    hull: { bow: 0.12, stern: 0.3, casing: 0.035, casingStart: 0.06, casingEnd: 0.52 },
-    sail: { at: 0.27, chord: 0.13, height: 0.5, thick: 0.23, fillet: true, planes: false },
-    bowPlanes: true,
+    hull: { bow: 0.12, stern: 0.3, casing: 0.15, casingWidth: 0.27, casingStart: 0.05, casingEnd: 0.62 },
+    sail: { at: 0.25, chord: 0.13, height: 0.44, thick: 0.23, fillet: false, planes: true },
+    bowPlanes: false,
     flank: true,
     stats: [
       ['길이', '100 m', true],
@@ -58,8 +58,8 @@ export const SUB_CLASSES = {
     tubes: 6,
     tail: 'plus',
     propulsor: 'prop',
-    hull: { bow: 0.13, stern: 0.31, casing: 0.075, casingStart: 0.035, casingEnd: 0.56 },
-    sail: { at: 0.24, chord: 0.135, height: 0.56, thick: 0.25, fillet: false, planes: true },
+    hull: { bow: 0.13, stern: 0.31, casing: 0.16, casingWidth: 0.26, casingStart: 0.04, casingEnd: 0.58 },
+    sail: { at: 0.24, chord: 0.135, height: 0.42, thick: 0.25, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [

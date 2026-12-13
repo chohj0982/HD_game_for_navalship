@@ -63,33 +63,51 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
 }
 
 /**
- * 선체 위 평갑판 덮개(자유 침수 구조). φ는 정상부에서 잰 각도.
- * 단면은 선체 반지름 + c(s)·g(φ), 위는 평평하게 잘라 낸다.
+ * 원통형 압력선체 위 트렁크(자유 침수 상부 구조물). 단면은 둥근 모서리 사각형(초타원)이고,
+ * 선체 원과 합집합을 이룬다. 위는 평갑판, 옆은 거의 수직인 벽이 선체에 얹힌다.
+ * 반환하는 radiusAt(s, φ)은 축에서 φ 방향으로 잰 바깥면까지 거리. φ는 정상부(+Y)에서 +Z 쪽 각도.
  */
 export function casingProfile(cls) {
   const L = cls.length
   const R = cls.beam / 2
   const c0 = cls.hull.casing * cls.beam
+  const a0 = cls.hull.casingWidth * cls.beam
   const s0 = cls.hull.casingStart * L
   const s1 = cls.hull.casingEnd * L
-  const ramp = L * 0.06
-  const phiEdge = 0.42
-  const phiFoot = 1.0
-  const lift = (s) => c0 * smooth(s0, s0 + ramp, s) * (1 - smooth(s1 - ramp * 1.4, s1, s))
-  const radiusAt = (s, phi) => {
+  const ramp = L * 0.07
+  const fade = (s) => smooth(s0, s0 + ramp, s) * (1 - smooth(s1 - ramp, s1, s))
+  const box = (s) => {
     const r = hullRadius(cls, s)
-    const c = lift(s)
-    const a = Math.abs(phi)
-    let rho = r + 0.015 + c * (1 - smooth(phiEdge, phiFoot, a))
-    const deck = r + c * 0.82
-    if (rho * Math.cos(phi) > deck && c > 0.001) rho = deck / Math.cos(phi)
-    return Math.max(rho, r + 0.015)
+    const f = fade(s)
+    const top = r + c0 * f
+    return { r, f, top, half: Math.min(a0, r * 0.78) * (0.55 + 0.45 * f) }
   }
-  const deckHeight = (s) => hullRadius(cls, s) + lift(s) * 0.82
-  return { s0, s1, phiFoot, radiusAt, deckHeight, lift, R }
+  const radiusAt = (s, phi) => {
+    const { r, f, top, half } = box(s)
+    if (f <= 0.001) return r + 0.015
+    const yc = top / 2
+    const b = top / 2
+    const n = 5
+    const sz = Math.sin(phi)
+    const cy = Math.cos(phi)
+    const inside = (t) => Math.abs((t * sz) / half) ** n + Math.abs((t * cy - yc) / b) ** n <= 1
+    let lo = 0
+    let hi = top * 1.5
+    if (!inside(hi * 0.0001 + 0.01)) return r + 0.015
+    for (let k = 0; k < 30; k += 1) {
+      const mid = (lo + hi) / 2
+      if (inside(mid)) lo = mid
+      else hi = mid
+    }
+    return Math.max(r + 0.015, lo)
+  }
+  const deckHeight = (s) => box(s).top
+  const halfWidth = (s) => box(s).half
+  const phiFoot = Math.asin(Math.min(a0 / R, 0.95)) + 0.25
+  return { s0, s1, phiFoot, radiusAt, deckHeight, halfWidth, lift: (s) => c0 * fade(s), R }
 }
 
-export function casingGeometry(cls, { radial = 72, lengthwise = 160, span = null, lift = 0 } = {}) {
+export function casingGeometry(cls, { radial = 128, lengthwise = 200, span = null, lift = 0 } = {}) {
   const p = casingProfile(cls)
   const positions = []
   const uvs = []

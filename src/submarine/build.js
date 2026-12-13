@@ -123,31 +123,29 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   casingSkin.color.set(0x9a9fa5)
   const casing = shadowed(new THREE.Mesh(casingGeometry(cls), casingSkin))
   group.add(casing)
-  if (cls.hull.casing > 0.04) {
+  {
     // 평갑판 미끄럼 방지 도막
     const deckMat = solid(0x45494e, { roughness: 0.95, clearcoat: 0, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
-    const deck = new THREE.Mesh(casingGeometry(cls, { radial: 16, span: 0.3, lift: 0.012 }), deckMat)
+    const deck = new THREE.Mesh(casingGeometry(cls, { radial: 16, span: Math.atan((cls.hull.casingWidth * D * 0.7) / (R + cls.hull.casing * D)), lift: 0.015 }), deckMat)
     deck.receiveShadow = true
     group.add(deck)
   }
   const prof = casingProfile(cls)
   const dark = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.9, metalness: 0 })
   const holeSlots = []
-  if (cls.hull.casing > 0.04) {
-    for (let s = prof.s0 + L * 0.07; s < prof.s1 - L * 0.06; s += 1.25) {
-      for (const side of [-1, 1]) holeSlots.push([s, side])
-    }
+  for (let s = prof.s0 + L * 0.08; s < prof.s1 - L * 0.07; s += 1.15) {
+    for (const side of [-1, 1]) holeSlots.push([s, side])
   }
   if (holeSlots.length) {
-    const slot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.2, 0.08), dark, holeSlots.length)
+    const slot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.22, 0.08), dark, holeSlots.length)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     holeSlots.forEach(([s, side], i) => {
-      const phi = side * 0.78
-      const rho = prof.radiusAt(s, phi)
-      const p = new THREE.Vector3(sToX(cls, s), rho * Math.cos(phi), rho * Math.sin(phi))
-      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), phi - Math.PI / 2)
-      m.compose(p, q, new THREE.Vector3(1, 1, 1))
+      // 트렁크 옆벽 아래쪽(선체에 얹히는 곳 바로 위)에 침수구 줄
+      const y = hullRadius(cls, s) * 0.92 + prof.lift(s) * 0.35
+      const z = side * (prof.halfWidth(s) + 0.01)
+      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), side > 0 ? 0 : Math.PI)
+      m.compose(new THREE.Vector3(sToX(cls, s), y, z), q, new THREE.Vector3(1, 1, 1))
       slot.setMatrixAt(i, m)
     })
     group.add(slot)
@@ -195,10 +193,10 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   }
 
   // 함교탑 수평타
-  const finMat = solid(0x30353a, { roughness: 0.7 }, uniforms)
+  const finMat = solid(0x3a3f45, { roughness: 0.8, clearcoat: 0 }, uniforms)
   if (cls.sail.planes) {
     for (const side of [1, -1]) {
-      const g = finGeometry({ root: sailChord * 0.24, tip: sailChord * 0.17, span: sailThick / 2 + D * 0.26, sweep: 0.35, thick: 0.13, rootDepth: 0 })
+      const g = finGeometry({ root: sailChord * 0.27, tip: sailChord * 0.19, span: sailThick / 2 + D * 0.33, sweep: 0.35, thick: 0.13, rootDepth: 0 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, sailS + sailChord * 0.16), deckAtSail + sailHeight * 0.58, 0)
