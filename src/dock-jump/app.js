@@ -1,7 +1,7 @@
 import './styles.css'
 import { courses, jobs, shipParts } from './courses.js'
 import { mountTrack, paintDock } from './art.js'
-import { answerGate, breaks, chooseBreak, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+import { answerGate, breaks, chooseBreak, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun } from './model.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
@@ -55,7 +55,8 @@ function unlocked(course) {
 
 function playSound(event) {
   if (!sound || audio?.state !== 'running') return
-  const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635], finish: [466, 580, 766] }[event]
+  const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
+    slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766] }[event]
   if (!notes) return
   for (const [index, frequency] of notes.entries()) {
     const at = audio.currentTime + index * .044
@@ -143,7 +144,14 @@ function updateHud() {
   if (cargo.textContent !== picked) cargo.textContent = picked
   progress.style.setProperty('--progress', `${Math.min(100, run.x / run.course.length * 100)}%`)
   const job = jobs[run.stage]
-  if (zone.textContent !== job.label) zone.textContent = job.label
+  if (zone.textContent !== job.label) {
+    zone.textContent = job.label
+    for (const [index, station] of session.stations.entries()) {
+      station.dataset.state = index < run.stage || run.done ? 'done' : index === run.stage ? 'current' : 'next'
+      if (index === run.stage && !run.done) station.setAttribute('aria-current', 'step')
+      else station.removeAttribute('aria-current')
+    }
+  }
   if (goal.textContent !== job.goal) goal.textContent = job.goal
   app.dataset.job = job.id
   const stamina = Math.ceil(run.energy)
@@ -155,11 +163,22 @@ function updateHud() {
   }
   const remaining = jumpsLeft(run)
   if (pips.dataset.remaining !== String(remaining)) pips.dataset.remaining = String(remaining)
+  const sliding = isSliding(run) ? 'active' : run.slideDelay > 0 || run.recovery > 0 ? 'wait' : run.slideBuffer > 0 ? 'queued' : 'ready'
+  if (session.slideButton.dataset.state !== sliding) {
+    session.slideButton.dataset.state = sliding
+    session.slideButton.setAttribute('aria-disabled', String(sliding === 'wait' || sliding === 'active'))
+  }
+  syncControls()
+}
+
+function syncControls() {
+  const blocked = session.paused || run.gate !== null || Boolean(run.breakType)
+  if (session.controls.inert !== blocked) session.controls.inert = blocked
 }
 
 function feedbackFor(event) {
   const messages = { shortcut: '지름길 가속', hit: '충돌 · 체력 −11', fall: '발판 복귀 · 체력 −15', fatigue: '체력 부족 · 감속' }
-  if (event === 'handoff') messages.handoff = jobs[run.handedOff.at(-1)].delivery
+  if (event === 'handoff') messages.handoff = `✓ ${jobs[run.handedOff.at(-1)].delivery}`
   if (event === 'gate') showGate()
   if (event === 'break-stop') showBreak()
   if (event === 'recharged') messages.recharged = `체력 +${Math.ceil(run.breaksTaken.at(-1).gained)}`
@@ -180,7 +199,7 @@ function showGate() {
   session.gate.innerHTML = `
     <div class="job-card">
       <p>${detail ? '상세설계 인계' : '시운전 보고'}</p>
-      <h2>${detail ? '요구에 맞는 작업도를 골라요' : '작업등 반응을 보고해요'}</h2>
+      <h2 id="job-dialog" tabindex="-1">${detail ? '요구에 맞는 작업도를 골라요' : '작업등 반응을 보고해요'}</h2>
       <div class="job-evidence">${detail
         ? `<span>선주 요구서</span><strong>작업등 ${run.course.voltage} V</strong>`
         : `<span>기대 · 켜짐</span><strong>실제 · ${run.course.lampOn ? '켜짐' : '꺼짐'}</strong>`
@@ -191,7 +210,8 @@ function showGate() {
       }</div>
       <p class="gate-feedback" role="status"></p>
     </div>`
-  session.gate.querySelector('button').focus({ preventScroll: true })
+  syncControls()
+  session.gate.querySelector('h2').focus({ preventScroll: true })
 }
 
 function showBreak() {
@@ -205,21 +225,22 @@ function showBreak() {
   session.gate.innerHTML = `
     <div class="job-card break-card">
       <span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>
-      <h2>${option.title}</h2>
+      <h2 id="job-dialog" tabindex="-1">${option.title}</h2>
       <div class="job-evidence"><span>현재 체력</span><strong>${Math.ceil(run.energy)}%</strong></div>
       <div class="job-options">
         <button type="button" class="utility" data-action="rest" data-value="take">${option.action}<small>체력 +${gain} · 기록 +${option.cost}초</small></button>
         <button type="button" class="utility" data-action="rest" data-value="skip">바로 달리기<small>기록 유지</small></button>
       </div>
     </div>`
-  session.gate.querySelector('button').focus({ preventScroll: true })
+  syncControls()
+  session.gate.querySelector('h2').focus({ preventScroll: true })
 }
 
 function dismissBreak(value) {
   if (!session || !chooseBreak(run, value === 'take')) return
   session.gate.hidden = true
-  session.jumpButton.focus({ preventScroll: true })
   updateHud()
+  session.jumpButton.focus({ preventScroll: true })
 }
 
 function respond(value) {
@@ -232,8 +253,8 @@ function respond(value) {
   }
   session.gate.hidden = true
   if (run.breakType) showBreak()
-  else session.jumpButton.focus({ preventScroll: true })
   updateHud()
+  if (!run.breakType) session.jumpButton.focus({ preventScroll: true })
 }
 
 function drawLoop(now) {
@@ -268,46 +289,54 @@ function startRun() {
   app.innerHTML = `
     <section class="race" aria-label="${selected.title} 타임어택">
       <div class="race-top">
-        <div class="race-track"><p data-zone>${jobs[0].label}</p><h1 tabindex="-1" data-goal>${jobs[0].goal}</h1></div>
+        <p class="race-zone" data-zone>${jobs[0].label}</p>
         <div class="race-values">
           <span class="race-clock" data-time>00:00.00</span>
           <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
           <button type="button" class="utility pause" data-action="pause" aria-label="일시정지">Ⅱ</button>
         </div>
       </div>
+      <div class="race-brief"><h1 tabindex="-1" data-goal>${jobs[0].goal}</h1></div>
       <div class="energy-row">
         <span>체력</span><div class="energy-meter" data-energy role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div><strong data-energy-number>100%</strong>
       </div>
+      <ol class="dispatch-track" aria-label="인계 진행">
+        ${jobs.map((job, index) => `<li data-index="${index}" data-state="${index === 0 ? 'current' : 'next'}"${index === 0 ? ' aria-current="step"' : ''}><i aria-hidden="true"></i>${job.label}</li>`).join('')}
+      </ol>
       <div class="race-progress" data-progress aria-hidden="true"></div>
       <div class="track-frame">
-        <canvas class="track" aria-label="조선소 코스. 화면이나 점프 버튼을 눌러 뛰고, 공중에서 한 번 더 점프하세요."></canvas>
+        <canvas class="track" aria-label="함정사업부 코스. 점프와 슬라이드 버튼으로 장애물을 피하세요."></canvas>
         <div class="race-ready">준비</div>
         <div class="race-cue" role="status"></div>
         <div class="ghost-label">${prior ? `최고 기록 ${fmt(prior.time)}` : `목표 기록 ${fmt(selected.target)}`}</div>
-        <div class="gate-layer" hidden></div>
-        <div class="pause-layer" hidden>
-          <h2>일시정지</h2>
+        <div class="gate-layer" role="dialog" aria-modal="true" aria-labelledby="job-dialog" hidden></div>
+        <div class="pause-layer" role="dialog" aria-modal="true" aria-labelledby="pause-dialog" hidden>
+          <h2 id="pause-dialog">일시정지</h2>
           <button type="button" class="primary" data-action="resume">이어 달리기</button>
           <button type="button" class="utility" data-action="restart">다시 달리기</button>
           <button type="button" class="utility" data-action="hub">부두로 돌아가기</button>
         </div>
       </div>
-      <div class="race-controls">
-        <div class="jump-instructions"><div class="jump-pips" data-remaining="2" aria-hidden="true"><i></i><i></i></div>
-          <span>공중에서 한 번 더</span></div>
+      <div class="race-controls" aria-label="달리기 조작">
         <button class="jump" type="button" aria-label="점프. 스페이스 키로도 점프할 수 있습니다.">
           <span aria-hidden="true">↑</span> 점프
+          <span class="jump-pips" data-remaining="2" aria-hidden="true"><i></i><i></i></span>
+        </button>
+        <button class="slide" type="button" aria-label="슬라이드. 아래쪽 방향키로도 슬라이드할 수 있습니다.">
+          <span aria-hidden="true">↓</span> 슬라이드
         </button>
       </div>
     </section>
   `
   const canvas = app.querySelector('.track')
   const jumpButton = app.querySelector('.jump')
+  const slideButton = app.querySelector('.slide')
   track = mountTrack(canvas, reduce)
   session = {
     ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
     progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'), goal: app.querySelector('[data-goal]'),
     energy: app.querySelector('[data-energy]'), energyNumber: app.querySelector('[data-energy-number]'),
+    stations: [...app.querySelectorAll('.dispatch-track li')], controls: app.querySelector('.race-controls'), slideButton,
     pips: app.querySelector('.jump-pips'), ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
     layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
     budget: 0, cueUntil: 0, paused: false,
@@ -326,16 +355,30 @@ function startRun() {
       jumpUp()
     }
   })
+  slideButton.addEventListener('pointerdown', (event) => {
+    if (event.isPrimary && event.button === 0) slideDown()
+  })
+  slideButton.addEventListener('click', (event) => {
+    if (event.detail === 0) slideDown()
+  })
   track.draw(run, session.ghost)
   updateHud()
   heading()
   frame = requestAnimationFrame(drawLoop)
 }
 
+function canMove() {
+  return session && !session.paused && session.countdown <= 0 && run.gate === null && !run.breakType && !run.done
+}
+
 function jumpDown() {
-  if (!session || session.paused || session.countdown > 0 || run.gate !== null || run.breakType) return
+  if (!canMove()) return
   queueJump(run)
   session.jumpButton.dataset.down = 'true'
+}
+
+function slideDown() {
+  if (canMove()) queueSlide(run)
 }
 
 function jumpUp() {
@@ -349,6 +392,7 @@ function pause(paused) {
   session.paused = paused
   session.layer.hidden = !paused
   jumpUp()
+  syncControls()
   if (paused) session.layer.querySelector('[data-action="resume"]').focus()
   else session.jumpButton.focus({ preventScroll: true })
 }
@@ -368,6 +412,12 @@ function showFinish() {
     time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size, work: [...run.handedOff],
     energy: Math.ceil(run.energy), recharge: run.breaksTaken.reduce((total, item) => total + item.cost, 0),
   }
+  const deliveries = [
+    `작업등 ${course.voltage} V 요구서`,
+    `${course.voltage} V 작업도`,
+    '설비 블록 조립대 도착',
+    course.lampOn ? '점등 확인 · 정상 보고' : '꺼짐 확인 · 이상 보고',
+  ]
   closeScreen()
   run = null
   app.dataset.screen = 'finish'
@@ -385,14 +435,17 @@ function showFinish() {
         ${clear.recharge ? `<p class="record-note">점심·휴식 ${clear.recharge.toFixed(1)}초가 기록에 포함됐어요</p>` : ''}
         ${targetBonus ? '<p class="unlock">목표 기록 달성 · 보너스 부품 8개</p>' : ''}
         ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
-        <ol class="work-log" aria-label="신입의 인계 기록">
-          ${clear.work.map((index) => `<li><strong>${jobs[index].label} · ${jobs[index].delivery}</strong><p>${jobs[index].lesson}</p></li>`).join('')}
-        </ol>
         <div class="finish-actions">
           <button class="primary" type="button" data-action="restart">다시 달리기 <span aria-hidden="true">↻</span></button>
           <button class="utility" type="button" data-action="hub">부두로</button>
           ${reachedNext ? '<button class="utility" type="button" data-action="next-course">저녁 시운전 →</button>' : ''}
         </div>
+        <details class="record-card" open>
+          <summary>신입의 인계 기록</summary>
+          <ol class="work-log" aria-label="신입의 인계 기록">
+            ${clear.work.map((index) => `<li><strong>${jobs[index].label} · ${deliveries[index]}</strong><p>${jobs[index].lesson}</p></li>`).join('')}
+          </ol>
+        </details>
       </div>
     </section>
   `
@@ -430,6 +483,9 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault()
     pause(!session.paused)
+  } else if (!session.paused && event.key === 'ArrowDown') {
+    event.preventDefault()
+    if (!event.repeat) slideDown()
   } else if (!session.paused && (event.code === 'Space' || event.key === 'ArrowUp')
     && (!event.target.closest('button') || event.target === session.jumpButton)) {
     event.preventDefault()

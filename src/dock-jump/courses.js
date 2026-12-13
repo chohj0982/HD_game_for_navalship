@@ -3,6 +3,7 @@ const shortcut = (start, end, height) => ({ start, end, height, fast: true })
 const crate = (x, width, height) => ({ x, width, height, bottom: 0, kind: 'crate' })
 const cart = (x, swing, period) => ({ x, width: 52, height: 32, bottom: 0, swing, period, kind: 'cart' })
 const load = (x, bottom, swing, period) => ({ x, width: 72, height: 35, bottom, swing, period, kind: 'load' })
+const beam = (x) => ({ x, width: 58, height: 25, bottom: 25, kind: 'beam' })
 
 export const jobs = [
   { id: 'basic', label: '기본설계', goal: '선주 요구서를 전달하세요', cargo: '요구서', delivery: '요구서 인계', lesson: '선주가 원하는 기능과 조건을 정리해 다음 설계의 기준으로 넘깁니다.' },
@@ -21,16 +22,16 @@ const yard = {
   id: 'yard', title: '신입의 주간 순회', rank: '입문', length: 6900, speed: 267, target: 29.5,
   summary: '요구서에서 시운전 기록까지 네 부서를 달려요.',
   stops: [1465, 2905, 4820, 6900], voltage: 24, lampOn: true,
-  ground: [[-240, 1040], [1168, 2645], [2805, 4170], [4355, 5640], [5840, 7200]],
+  ground: [[-240, 1040], [1168, 2645], [2805, 4170], [4325, 5640], [5840, 7200]],
   decks: [
     slipway(1520, 1712, 53), shortcut(1727, 2390, 102), shortcut(2410, 2580, 87),
     slipway(3200, 3360, 55), shortcut(3382, 3890, 101), slipway(3908, 4100, 74),
     slipway(5080, 5265, 51), shortcut(5288, 5510, 94),
   ],
   hazards: [
-    crate(425, 42, 32), crate(752, 46, 49), crate(1380, 44, 33),
+    crate(425, 42, 32), crate(752, 46, 49), beam(914), crate(1380, 44, 33),
     crate(1920, 54, 57), crate(2195, 46, 42), crate(2478, 57, 54),
-    cart(3040, 61, 2.65), { ...load(3620, 66, 62, 3.2), lift: 20 }, crate(3975, 46, 40),
+    cart(3040, 61, 2.65), { ...load(3620, 52, 62, 3.2), lift: 23 }, crate(3975, 46, 40),
     crate(4600, 49, 44), cart(5000, 64, 2.55), crate(5490, 51, 55),
     crate(6115, 56, 44), crate(6430, 49, 57),
   ],
@@ -58,9 +59,9 @@ const quay = {
     slipway(5210, 5396, 62), shortcut(5425, 5732, 120), shortcut(5820, 6150, 105),
   ],
   hazards: [
-    cart(431, 48, 2.13), crate(736, 55, 46), crate(985, 45, 54),
+    cart(431, 48, 2.13), crate(736, 55, 46), beam(883), crate(985, 45, 54),
     crate(1520, 46, 48), cart(1847, 65, 2.33), crate(2230, 44, 46), crate(2605, 51, 57),
-    cart(3260, 66, 2.25), crate(3555, 61, 58), { ...load(3920, 65, 49, 2.51), lift: 21 }, crate(4069, 44, 41),
+    cart(3260, 66, 2.25), crate(3555, 61, 58), { ...load(3920, 51, 49, 2.51), lift: 24 }, crate(4069, 44, 41),
     crate(4685, 52, 46), cart(4970, 68, 2.6), crate(5460, 54, 55), crate(5680, 52, 43),
     load(6245, 61, 37, 2.2), cart(6510, 76, 2.65), crate(6820, 54, 56), crate(7110, 57, 42),
   ],
@@ -80,6 +81,7 @@ export const courses = [yard, quay].map((course) => ({
   ...course,
   surfaces: [...course.ground.map(([start, end]) => slipway(start, end)), ...course.decks],
   hazards: course.hazards.map((obstacle, index) => {
+    if (obstacle.kind === 'beam') return obstacle
     const stage = course.stops.findIndex((end) => obstacle.x < end)
     if (stage === 0) return { ...obstacle, look: index % 2 ? 'plans' : 'files' }
     if (stage === 1) return { ...obstacle, look: index % 2 ? 'reel' : 'spec', label: `${index % 3 ? course.voltage : 36 - course.voltage} V` }

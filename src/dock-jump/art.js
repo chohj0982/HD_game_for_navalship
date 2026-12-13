@@ -1,4 +1,4 @@
-import { ghostPosition, obstacleBottom, obstacleX } from './model.js'
+import { ghostPosition, isSliding, obstacleBottom, obstacleX } from './model.js'
 import { jobs } from './courses.js'
 
 const inks = {
@@ -233,11 +233,27 @@ function trialStation(ctx, x, lampOn) {
   stroke(ctx, [[x - 31, -66], [x - 31, -18], [x + 31, -18], [x + 31, -66]], '#527482', 4)
 }
 
+function trialBridge(ctx, width, ground, camera) {
+  ctx.fillStyle = '#203849db'
+  ctx.fillRect(0, 0, width, 24)
+  drawRange(camera, width, 305, .58, (x, index) => {
+    polygon(ctx, [[x + 1, 12], [x + 15, 12], [x + 65, ground], [x + 50, ground]], '#274656b0')
+    round(ctx, x + 25, 7, 31, 7, 3, wrap(index, 2) ? '#87dcb4' : '#ffd9a2')
+  })
+}
+
 function obstacleArt(ctx, obstacle, x, bottom) {
   const y = -bottom
   const left = x - obstacle.width / 2
   const width = obstacle.width
   const height = obstacle.height
+  if (obstacle.kind === 'beam') {
+    stroke(ctx, [[left + 4, y - height - 30], [left + 4, y - height], [left + width - 4, y - height], [left + width - 4, y - height - 30]], '#779097', 3)
+    round(ctx, left, y - height, width, height, 4, '#213c50')
+    stroke(ctx, [[left + 3, y - 4], [left + width - 3, y - 4]], '#ffc175', 4)
+    propLabel(ctx, '↓ 슬라이드', x, y - 10, '#fff0c2', 10)
+    return
+  }
   if (obstacle.look === 'files' || obstacle.look === 'plans') {
     const top = y - height
     round(ctx, left, top, width, height, 4, '#536e84')
@@ -299,10 +315,20 @@ function avatar(ctx, x, y, pose, ghost = false) {
   ctx.save()
   ctx.translate(x, y - bob)
   if (ghost) ctx.globalAlpha = .4
-  ctx.rotate(pose.hurt ? -.13 : pose.air ? .10 : .045)
   const teal = ghost ? '#70f2f1' : '#008783'
   const boot = ghost ? '#4ea8b9' : '#734833'
   const glove = ghost ? '#c2ffff' : '#ffdb9b'
+  if (pose.slide) {
+    oval(ctx, -7, -3, 22, 3, '#b6e2d169')
+    stroke(ctx, [[-4, -6], [-19, -3], [-23, -5]], boot, 6)
+    stroke(ctx, [[-8, -6], [5, -12]], teal, 12)
+    oval(ctx, 12, -13, 7, 5, glove)
+    round(ctx, 7, -20, 15, 6, 3, '#ffa64b')
+    stroke(ctx, [[8, -9], [18, -6]], glove, 4)
+    ctx.restore()
+    return
+  }
+  ctx.rotate(pose.hurt ? -.13 : pose.air ? .10 : .045)
   const lead = stride * 11
   const kick = pose.air ? 6 : Math.abs(stride) * 6
   stroke(ctx, [[-5, -18], [4 - lead, -10], [-lead, -3 - kick]], boot, 6)
@@ -359,8 +385,8 @@ export function mountTrack(canvas, reduce) {
 
   return {
     burst(run, event) {
-      if (reduce || !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall'].includes(event)) return
-      const color = { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2' }[event]
+      if (reduce || !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
+      const color = { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
       for (let i = 0; i < 6; i += 1) {
         particles.push({ x: run.x, y: run.y + (event === 'bolt' ? 24 : 4), at: run.time,
           vx: -94 + i * 24, vy: 43 + Math.sin(i) * 65, color })
@@ -377,6 +403,7 @@ export function mountTrack(canvas, reduce) {
       ctx.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
       if (run.stage < 2) designOffice(ctx, worldWidth, field, ground, camera, run.stage === 1)
       else drawHarbor(ctx, worldWidth, field, ground, camera, run.motionTime, inks[run.stage === 3 || run.course.id === 'quay' ? 'evening' : 'day'])
+      if (run.stage === 3) trialBridge(ctx, worldWidth, ground, camera)
       ctx.save()
       ctx.translate(-camera, ground)
       for (const deck of run.course.surfaces) drawDeck(ctx, deck, camera, worldWidth)
@@ -396,11 +423,12 @@ export function mountTrack(canvas, reduce) {
       if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
       const prior = ghostPosition(ghost, run.time)
       if (prior && prior.x > camera - 50 && prior.x < camera + worldWidth + 50 && prior.y > -60) {
-        avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: run.time }, true)
+        avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: run.time, slide: prior.slide }, true)
       }
       if (run.recovery <= 0) {
         if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
-        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0, cargo: jobs[run.stage].id })
+        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
+          cargo: jobs[run.stage].id, slide: isSliding(run) })
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {

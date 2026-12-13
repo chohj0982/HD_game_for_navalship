@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { answerGate, chooseBreak, ghostPosition, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+import { answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, startSlide, tickRun } from './model.js'
 
 const practice = { length: 3000, speed: 267, hazards: [], bolts: [], surfaces: [{ start: -200, end: 3000, height: 0 }] }
 
@@ -81,4 +81,30 @@ test('체력이 낮으면 감속하고 휴식을 건너뛰면 시간과 체력�
   const { time, energy } = tired
   assert.equal(chooseBreak(tired, false), true)
   assert.deepEqual([tired.time, tired.energy, tired.breakType], [time, energy, null])
+})
+
+test('슬라이드로 낮은 적재함을 통과할 수 있고 연속 활성화는 제한된다', () => {
+  const beam = { x: 181, width: 54, bottom: 24, height: 27 }
+  const sliding = newRun({ ...practice, hazards: [beam] })
+  const walking = newRun({ ...practice, hazards: [beam] })
+  advance(sliding, 22)
+  const before = sliding.energy
+  assert.equal(startSlide(sliding), true)
+  assert.equal(startSlide(sliding), false)
+  assert.equal(sliding.energy, before - 2)
+  advance(sliding, 63)
+  advance(walking, 85)
+  assert.equal(sliding.collisions, 0)
+  assert.equal(walking.collisions, 1)
+})
+
+test('착지 직전에 누른 슬라이드는 바닥에 닿을 때 시작한다', () => {
+  const run = newRun(practice)
+  queueJump(run)
+  advance(run, 66)
+  assert.equal(run.floor, null)
+  assert.equal(queueSlide(run), true)
+  assert.equal(isSliding(run), false)
+  advance(run, 16)
+  assert.equal(isSliding(run), true)
 })

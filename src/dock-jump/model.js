@@ -7,6 +7,7 @@ const airJumpSpeed = 426
 const coyoteTime = .115
 const bufferTime = .12
 const tiredAt = 25
+const slideSeconds = .48
 
 export const breaks = {
   lunch: { title: '점심시간', action: '점심 먹기', restore: 36, cost: 3.2 },
@@ -21,6 +22,7 @@ export function newRun(course) {
     hurt: 0, recovery: 0, safeX: 72, done: false,
     stage: 0, gate: null, handedOff: [], corrections: 0,
     energy: 100, breakType: null, breaksTaken: [],
+    slide: 0, slideDelay: 0, slideBuffer: 0,
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
   }
 }
@@ -43,6 +45,28 @@ export function releaseJump(run) {
   run.holding = false
 }
 
+export function startSlide(run) {
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || !run.floor || run.slideDelay > 0) return false
+  run.slide = slideSeconds
+  run.slideDelay = slideSeconds + .21
+  run.slideBuffer = 0
+  run.buffer = 0
+  spendEnergy(run, 2)
+  run.events.push('slide')
+  return true
+}
+
+export function queueSlide(run) {
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || run.slideDelay > 0) return false
+  if (run.floor) return startSlide(run)
+  run.slideBuffer = .14
+  return true
+}
+
+export function isSliding(run) {
+  return run.slide > 0 && Boolean(run.floor)
+}
+
 export function jumpsLeft(run) {
   if (run.recovery > 0) return 0
   const used = run.floor || run.coyote > 0 ? 0 : Math.max(1, run.jumps)
@@ -55,6 +79,7 @@ function jump(run) {
   run.jumps = grounded ? 1 : 2
   run.vy = grounded ? jumpSpeed : airJumpSpeed
   run.floor = null
+  run.slide = 0
   run.coyote = 0
   run.buffer = 0
   run.events.push(grounded ? 'jump' : 'air')
@@ -99,9 +124,10 @@ function collect(run) {
 
 function collide(run) {
   if (run.hurt > 0) return
+  const height = isSliding(run) ? 17 : runnerBody.height
   for (const [index, obstacle] of run.course.hazards.entries()) {
     const bottom = obstacleBottom(obstacle, run.motionTime)
-    if (run.passed.has(index) || run.y + runnerBody.height < bottom || run.y > bottom + obstacle.height - 2) continue
+    if (run.passed.has(index) || run.y + height < bottom || run.y > bottom + obstacle.height - 2) continue
     const center = obstacleX(obstacle, run.motionTime)
     if (Math.abs(run.x - center) >= obstacle.width / 2 + hitRadius - 3) continue
     run.passed.add(index)
@@ -122,12 +148,13 @@ function spendEnergy(run, amount) {
 
 function updateGhost(run) {
   while (run.time >= run.nextSample) {
-    run.ghost.push([Math.round(run.x), Math.round(run.y)])
+    run.ghost.push([Math.round(run.x), Math.round(run.y), Number(isSliding(run))])
     run.nextSample += ghostInterval
   }
 }
 
 function handOff(run) {
+  run.slideBuffer = 0
   run.handedOff.push(run.stage)
   if (run.stage === run.course.stops.length - 1) {
     run.done = true
@@ -199,9 +226,12 @@ export function tickRun(run, seconds) {
   jump(run)
   run.buffer = Math.max(0, run.buffer - seconds)
   run.hurt = Math.max(0, run.hurt - seconds)
+  run.slide = Math.max(0, run.slide - seconds)
+  run.slideDelay = Math.max(0, run.slideDelay - seconds)
+  run.slideBuffer = Math.max(0, run.slideBuffer - seconds)
   const parcel = run.stage === 2 ? .96 : 1
   const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
-  const pace = run.course.speed * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
+  const pace = run.course.speed * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1) * (isSliding(run) ? 1.05 : 1)
   spendEnergy(run, seconds * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
@@ -210,8 +240,10 @@ export function tickRun(run, seconds) {
   run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds
   run.y += run.vy * seconds
   const floor = hitSurface(run, previousY)
-  if (floor) settle(run, floor, wasGrounded)
-  else {
+  if (floor) {
+    settle(run, floor, wasGrounded)
+    if (run.slideBuffer > 0) startSlide(run)
+  } else {
     run.floor = null
     run.coyote = Math.max(0, run.coyote - seconds)
   }
@@ -222,6 +254,7 @@ export function tickRun(run, seconds) {
     run.recovery = .55
     run.buffer = 0
     run.holding = false
+    run.slideBuffer = 0
     spendEnergy(run, 15)
     run.events.push('fall')
   }
@@ -232,6 +265,7 @@ export function tickRun(run, seconds) {
       run.gate = run.stage
       run.buffer = 0
       run.holding = false
+      run.slideBuffer = 0
       run.events.push('gate')
     } else handOff(run)
   } else if (!run.course.stops && run.x >= run.course.length) {
@@ -247,5 +281,5 @@ export function ghostPosition(ghost, elapsed) {
   const to = ghost?.[Math.ceil(index)]
   if (!from || !to) return null
   const t = index % 1
-  return { x: from[0] + (to[0] - from[0]) * t, y: from[1] + (to[1] - from[1]) * t }
+  return { x: from[0] + (to[0] - from[0]) * t, y: from[1] + (to[1] - from[1]) * t, slide: Boolean(from[2]) }
 }
