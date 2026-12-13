@@ -351,7 +351,7 @@ h1[tabindex="-1"]:focus { outline: none; }
     align-items: end;
     border-radius: .9rem;
     padding: .9rem;
-    background: linear-gradient(0deg, #102c3bea, #12324a7a 47%, #14344811 78%), var(--cover) 59% 48% / cover;
+    background: linear-gradient(0deg, #102c3bea, #12324a7a 47%, #14344811 78%), var(--cover) 74% 48% / cover;
   }
   .cover-copy { gap: .42rem; }
   .cover h1 { font-size: clamp(2.7rem, 11vw, 4.65rem); }
