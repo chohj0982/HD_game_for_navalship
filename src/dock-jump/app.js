@@ -1,7 +1,8 @@
 import './styles.css'
 import { courses, jobs, shipParts } from './courses.js'
-import { mountTrack, paintDock } from './art.js'
+import { mountTrack, paintDock, paintRunner } from './art.js'
 import { answerGate, breaks, chooseBreak, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun } from './model.js'
+import { findRunner, runners } from './runners.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
@@ -9,7 +10,7 @@ const homeButton = document.querySelector('#dock-home')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
 const storageKey = 'dock-jump-save-v2'
 const step = 1 / 120
-const emptySave = () => ({ bolts: 0, ship: 0, records: {} })
+const emptySave = () => ({ bolts: 0, ship: 0, records: {}, runner: runners[0].id })
 function fmt(seconds) {
   if (!Number.isFinite(seconds)) return '—'
   const centiseconds = Math.round(seconds * 100)
@@ -29,7 +30,7 @@ function readSave() {
         const record = saved.records[id]
         if (Number.isFinite(record?.time) && record.time > 0 && Array.isArray(record.ghost)) records[id] = record
       }
-      return { bolts: saved.bolts, ship: saved.ship, records }
+      return { bolts: saved.bolts, ship: saved.ship, records, runner: findRunner(saved.runner).id }
     }
   } catch {}
   return emptySave()
@@ -133,7 +134,81 @@ function showHub(focusAction = '') {
   paintDock(model, save.ship)
   if (focusAction === 'course') app.querySelector(`[data-course="${selected.id}"]`).focus({ preventScroll: true })
   else if (focusAction === 'build') (app.querySelector('[data-action="build"]:enabled') || app.querySelector('h1')).focus({ preventScroll: true })
+  else if (focusAction === 'start') {
+    app.querySelector('[data-action="start"]').focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }
   else heading()
+}
+
+function showCrew() {
+  closeScreen()
+  run = null
+  app.dataset.screen = 'crew'
+  app.innerHTML = `
+    <section class="crew" aria-labelledby="crew-title">
+      <header class="crew-header">
+        <div><p>${selected.title}</p><h1 id="crew-title" tabindex="-1">인턴 선택</h1></div>
+        <button class="utility crew-back" type="button" data-action="hub"><span aria-hidden="true">‹</span> 부두로</button>
+      </header>
+      <form class="crew-form">
+        <div class="crew-stage">
+          <div class="crew-platform" aria-hidden="true">
+            <canvas class="crew-portrait" width="384" height="384"></canvas>
+          </div>
+          <div class="crew-profile" aria-live="polite" aria-atomic="true">
+            <p class="crew-feature"></p>
+            <h2></h2>
+            <p class="crew-skill"></p>
+            <p class="crew-strength"></p>
+            <p class="crew-tradeoff"></p>
+          </div>
+        </div>
+        <fieldset class="crew-lineup" aria-label="달릴 인턴">
+          ${runners.map((runner) => `
+            <label class="crew-option" style="--crew-color: ${runner.tint}">
+              <input type="radio" name="runner" value="${runner.id}" aria-label="${runner.name}" ${runner.id === save.runner ? 'checked' : ''}>
+              <canvas width="144" height="144" aria-hidden="true"></canvas>
+              <strong>${runner.name}</strong>
+            </label>
+          `).join('')}
+        </fieldset>
+        <button class="primary crew-start" type="submit"><span></span><span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+  `
+  const form = app.querySelector('.crew-form')
+  const stage = form.querySelector('.crew-stage')
+  const art = form.querySelector('.crew-portrait')
+  const feature = stage.querySelector('.crew-feature')
+  const name = stage.querySelector('h2')
+  const skill = stage.querySelector('.crew-skill')
+  const strength = stage.querySelector('.crew-strength')
+  const tradeoff = stage.querySelector('.crew-tradeoff')
+  const launch = form.querySelector('.crew-start span')
+  const showRunner = () => {
+    const runner = findRunner(form.elements.runner.value)
+    stage.style.setProperty('--crew-color', runner.tint)
+    paintRunner(art, runner)
+    feature.textContent = runner.feature
+    name.textContent = runner.name
+    skill.textContent = runner.skill
+    strength.textContent = runner.strength
+    tradeoff.textContent = runner.tradeoff
+    launch.textContent = `${runner.name}으로 달리기`
+  }
+  for (const tile of form.querySelectorAll('.crew-option')) {
+    paintRunner(tile.querySelector('canvas'), findRunner(tile.querySelector('input').value))
+  }
+  form.addEventListener('change', showRunner)
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    save.runner = findRunner(form.elements.runner.value).id
+    writeSave()
+    startRun()
+  })
+  showRunner()
+  heading()
 }
 
 function updateHud() {
@@ -276,7 +351,7 @@ function drawLoop(now) {
       updateHud()
     }
   }
-  track.draw(run, session.ghost)
+  track.draw(run)
   if (run.done) showFinish()
   else frame = requestAnimationFrame(drawLoop)
 }
@@ -284,12 +359,16 @@ function drawLoop(now) {
 function startRun() {
   closeScreen()
   app.dataset.screen = 'race'
-  run = newRun(selected)
+  const runner = findRunner(save.runner)
+  run = newRun(selected, runner)
   const prior = save.records[selected.id]
   app.innerHTML = `
     <section class="race" aria-label="${selected.title} 타임어택">
       <div class="race-top">
-        <p class="race-zone" data-zone>${jobs[0].label}</p>
+        <div class="race-identity">
+          <canvas class="race-portrait" width="88" height="88" style="--crew-color: ${runner.tint}" aria-hidden="true"></canvas>
+          <div><p class="race-runner">${runner.name}</p><p class="race-zone" data-zone>${jobs[0].label}</p></div>
+        </div>
         <div class="race-values">
           <span class="race-clock" data-time>00:00.00</span>
           <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
@@ -331,9 +410,10 @@ function startRun() {
   const canvas = app.querySelector('.track')
   const jumpButton = app.querySelector('.jump')
   const slideButton = app.querySelector('.slide')
-  track = mountTrack(canvas, reduce)
+  paintRunner(app.querySelector('.race-portrait'), runner, true)
+  track = mountTrack(canvas, reduce, prior)
   session = {
-    ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
+    elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
     progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'), goal: app.querySelector('[data-goal]'),
     energy: app.querySelector('[data-energy]'), energyNumber: app.querySelector('[data-energy-number]'),
     stations: [...app.querySelectorAll('.dispatch-track li')], controls: app.querySelector('.race-controls'), slideButton,
@@ -361,7 +441,7 @@ function startRun() {
   slideButton.addEventListener('click', (event) => {
     if (event.detail === 0) slideDown()
   })
-  track.draw(run, session.ghost)
+  track.draw(run)
   updateHud()
   heading()
   frame = requestAnimationFrame(drawLoop)
@@ -398,14 +478,14 @@ function pause(paused) {
 }
 
 function showFinish() {
-  const course = run.course
+  const { course, runner } = run
   const old = save.records[course.id]
   const best = !old || run.time < old.time
   const first = !old
   const reachedNext = first && course.id === 'yard'
   const targetBonus = run.time <= course.target && (!old || old.time > course.target) ? 8 : 0
   const received = run.parts + (first ? 8 : 0) + targetBonus
-  if (best) save.records[course.id] = { time: run.time, ghost: run.ghost }
+  if (best) save.records[course.id] = { time: run.time, ghost: run.ghost, runner: runner.id }
   save.bolts += received
   writeSave()
   const clear = {
@@ -423,7 +503,7 @@ function showFinish() {
   app.dataset.screen = 'finish'
   app.innerHTML = `
     <section class="finish-card">
-      <div class="finish-photo"><div class="finish-copy"><p>${course.title}</p><h1 tabindex="-1">완주!</h1></div></div>
+      <div class="finish-photo"><div class="finish-copy"><p>${course.title} · ${runner.name}</p><h1 tabindex="-1">완주!</h1></div></div>
       <div class="finish-body">
         <div class="finish-time"><strong>${fmt(clear.time)}</strong><span>${best ? '최고 기록' : `최고 ${fmt(old.time)}`}</span></div>
         <dl class="run-stats">
@@ -437,6 +517,7 @@ function showFinish() {
         ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
         <div class="finish-actions">
           <button class="primary" type="button" data-action="restart">다시 달리기 <span aria-hidden="true">↻</span></button>
+          <button class="utility" type="button" data-action="crew">인턴 바꾸기</button>
           <button class="utility" type="button" data-action="hub">부두로</button>
           ${reachedNext ? '<button class="utility" type="button" data-action="next-course">저녁 시운전 →</button>' : ''}
         </div>
@@ -456,7 +537,8 @@ app.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]')
   if (!button || button.disabled) return
   const { action, course, value } = button.dataset
-  if (action === 'start' || action === 'restart') startRun()
+  if (action === 'start' || action === 'crew') showCrew()
+  else if (action === 'restart') startRun()
   else if (action === 'course') {
     selected = courses.find((candidate) => candidate.id === course && unlocked(candidate)) ?? selected
     showHub('course')
@@ -471,14 +553,18 @@ app.addEventListener('click', (event) => {
   else if (action === 'rest') dismissBreak(value)
   else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
-  else if (action === 'hub') showHub()
+  else if (action === 'hub') showHub(app.dataset.screen === 'crew' ? 'start' : '')
   else if (action === 'next-course') {
     selected = courses[1]
-    startRun()
+    showCrew()
   }
 })
 
 document.addEventListener('keydown', (event) => {
+  if (app.dataset.screen === 'crew' && event.key === 'Escape') {
+    event.preventDefault()
+    showHub('start')
+  }
   if (!session || run.gate !== null || run.breakType) return
   if (event.key === 'Escape') {
     event.preventDefault()
