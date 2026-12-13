@@ -1,0 +1,371 @@
+// 함형 데이터로 잠수함 한 척을 조립한다.
+import * as THREE from 'three'
+import { hullRadius, tailAngles } from './classes.js'
+import { casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailGeometry, sToX } from './geometry.js'
+import { softDot, tileTextures } from './textures.js'
+
+let dotTex = null
+const bubbleTexture = () => (dotTex ||= softDot())
+
+let tileSet = null
+function tiles() {
+  if (!tileSet) tileSet = tileTextures()
+  return tileSet
+}
+
+/** 수중 모드에서 선체 윗면에 일렁이는 빛무늬(caustics)를 더한다. */
+export function addCaustics(material, uniforms) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime
+    shader.uniforms.uCaustic = uniforms.uCaustic
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCauWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvCauWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vCauWorld;
+uniform float uTime;
+uniform float uCaustic;
+float causticAt(vec2 p, float t) {
+  vec2 i = p;
+  float c = 1.0;
+  const float inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float tt = t * (1.0 - (3.5 / float(n + 1)));
+    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(c, 1.4);
+  return pow(abs(c), 8.0);
+}`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uCaustic > 0.0) {
+  vec3 wN = inverseTransformDirection(normal, viewMatrix);
+  float up = smoothstep(0.35, 0.95, wN.y);
+  vec2 cp = mod(vCauWorld.xz * 0.34, 6.2831) - 250.0;
+  float k = causticAt(cp, uTime * 0.45 + 23.0);
+  outgoingLight += vec3(0.55, 0.85, 1.0) * k * up * uCaustic * 0.3;
+}
+#include <opaque_fragment>`,
+      )
+  }
+  material.customProgramCacheKey = () => 'caustic'
+}
+
+function tileMaterial(repeatX, repeatY, uniforms) {
+  const set = tiles()
+  const clone = (t) => {
+    const c = t.clone()
+    c.repeat.set(repeatX, repeatY)
+    c.needsUpdate = true
+    return c
+  }
+  const m = new THREE.MeshPhysicalMaterial({
+    color: 0x91969c,
+    map: clone(set.map),
+    roughnessMap: clone(set.roughnessMap),
+    bumpMap: clone(set.bumpMap),
+    bumpScale: 0.5,
+    roughness: 0.82,
+    metalness: 0.05,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 0.9,
+  })
+  addCaustics(m, uniforms)
+  return m
+}
+
+function solid(color, opts, uniforms) {
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.62, metalness: 0.08, clearcoat: 0.1, envMapIntensity: 0.9, ...opts })
+  if (uniforms) addCaustics(m, uniforms)
+  return m
+}
+
+function shadowed(mesh) {
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
+
+/** 선체 표면 위 점과 법선(회전체 기준). φ는 정상부(+Y)에서 +Z 쪽으로 잰 각도. */
+export function hullPoint(cls, s, phi, lift = 0) {
+  const r = hullRadius(cls, s) + lift
+  const eps = 0.05
+  const slope = (hullRadius(cls, s + eps) - hullRadius(cls, s - eps)) / (2 * eps)
+  const radial = new THREE.Vector3(0, Math.cos(phi), Math.sin(phi))
+  const position = new THREE.Vector3(sToX(cls, s), 0, 0).addScaledVector(radial, r)
+  const normal = radial.clone().add(new THREE.Vector3(slope, 0, 0)).normalize()
+  return { position, normal }
+}
+
+export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
+  const group = new THREE.Group()
+  group.name = cls.id
+  const L = cls.length
+  const D = cls.beam
+  const R = D / 2
+  const around = 3
+  const along = Math.round((3 * L) / (Math.PI * D))
+
+  // 선체
+  const skin = tileMaterial(around, along, uniforms)
+  const hull = shadowed(new THREE.Mesh(hullGeometry(cls), skin))
+  group.add(hull)
+
+  // 갑판 덮개와 침수구
+  const casingSkin = tileMaterial(3, 3, uniforms)
+  casingSkin.color.set(0x9a9fa5)
+  const casing = shadowed(new THREE.Mesh(casingGeometry(cls), casingSkin))
+  group.add(casing)
+  if (cls.hull.casing > 0.04) {
+    // 평갑판 미끄럼 방지 도막
+    const deckMat = solid(0x45494e, { roughness: 0.95, clearcoat: 0, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
+    const deck = new THREE.Mesh(casingGeometry(cls, { radial: 16, span: 0.3, lift: 0.012 }), deckMat)
+    deck.receiveShadow = true
+    group.add(deck)
+  }
+  const prof = casingProfile(cls)
+  const dark = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.9, metalness: 0 })
+  const holeSlots = []
+  if (cls.hull.casing > 0.04) {
+    for (let s = prof.s0 + L * 0.07; s < prof.s1 - L * 0.06; s += 1.25) {
+      for (const side of [-1, 1]) holeSlots.push([s, side])
+    }
+  }
+  if (holeSlots.length) {
+    const slot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.2, 0.08), dark, holeSlots.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    holeSlots.forEach(([s, side], i) => {
+      const phi = side * 0.78
+      const rho = prof.radiusAt(s, phi)
+      const p = new THREE.Vector3(sToX(cls, s), rho * Math.cos(phi), rho * Math.sin(phi))
+      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), phi - Math.PI / 2)
+      m.compose(p, q, new THREE.Vector3(1, 1, 1))
+      slot.setMatrixAt(i, m)
+    })
+    group.add(slot)
+  }
+
+  // 함교탑
+  const sailChord = cls.sail.chord * L
+  const sailThick = cls.sail.thick * D
+  const sailHeight = cls.sail.height * D
+  const sailS = cls.sail.at * L
+  const deckAtSail = prof.deckHeight(sailS + sailChord * 0.4)
+  const sailMat = tileMaterial(1.2, 1.2, uniforms)
+  sailMat.color.set(0x989da3)
+  const sailGeo = sailGeometry(sailChord, sailThick, sailHeight + 1.2)
+  sailGeo.computeBoundingBox()
+  sailGeo.translate(0, -sailGeo.boundingBox.min.y, 0)
+  const sail = shadowed(new THREE.Mesh(sailGeo, sailMat))
+  sail.position.set(sToX(cls, sailS), deckAtSail - 1.2, 0)
+  group.add(sail)
+  const sailTop = deckAtSail + sailHeight
+  if (cls.sail.fillet) {
+    const fillet = shadowed(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), sailMat))
+    fillet.scale.set(sailChord * 0.42, 1.55, sailThick * 0.95)
+    fillet.position.set(sToX(cls, sailS) - sailChord * 0.3, deckAtSail - 0.15, 0)
+    group.add(fillet)
+    const aft = shadowed(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), sailMat))
+    aft.scale.set(sailChord * 0.5, 1.1, sailThick * 0.6)
+    aft.position.set(sToX(cls, sailS) - sailChord * 0.75, deckAtSail - 0.2, 0)
+    group.add(aft)
+  }
+
+  // 마스트 덮개(잠항 중이라 대부분 내려간 상태)
+  const mastMat = solid(0x2b2f33, { roughness: 0.5 }, uniforms)
+  const masts = [
+    [0.18, 0.32, 0.9],
+    [0.3, 0.26, 1.5],
+    [0.42, 0.22, 0.6],
+    [0.55, 0.3, 1.1],
+    [0.66, 0.18, 0.4],
+  ]
+  for (const [f, r, h] of masts) {
+    const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 24), mastMat))
+    mast.position.set(sToX(cls, sailS + sailChord * f), sailTop + h / 2 - 0.1, 0)
+    group.add(mast)
+  }
+
+  // 함교탑 수평타
+  const finMat = solid(0x30353a, { roughness: 0.7 }, uniforms)
+  if (cls.sail.planes) {
+    for (const side of [1, -1]) {
+      const g = finGeometry({ root: sailChord * 0.24, tip: sailChord * 0.17, span: sailThick / 2 + D * 0.26, sweep: 0.35, thick: 0.13, rootDepth: 0 })
+      const fin = shadowed(new THREE.Mesh(g, finMat))
+      fin.rotation.x = side * (Math.PI / 2)
+      fin.position.set(sToX(cls, sailS + sailChord * 0.16), deckAtSail + sailHeight * 0.58, 0)
+      group.add(fin)
+    }
+  }
+  if (cls.bowPlanes) {
+    for (const side of [1, -1]) {
+      const s = L * 0.115
+      const r = hullRadius(cls, s)
+      const g = finGeometry({ root: D * 0.3, tip: D * 0.2, span: D * 0.24, sweep: 0.3, thick: 0.12, rootDepth: r * 0.3 })
+      const fin = shadowed(new THREE.Mesh(g, finMat))
+      fin.rotation.x = side * (Math.PI / 2)
+      fin.position.set(sToX(cls, s), R * 0.28, side * r * 0.62)
+      group.add(fin)
+    }
+  }
+
+  // 수직발사관 덮개
+  const hatchMat = solid(0x3a3f45, { roughness: 0.55, metalness: 0.15 }, uniforms)
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x0b0d0f, roughness: 0.9 })
+  const cols = Math.ceil(cls.vls / cls.vlsRows)
+  const vlsStart = sailS + sailChord + 1.6
+  const pitch = 2.45
+  for (let i = 0; i < cls.vls; i += 1) {
+    const col = Math.floor(i / cls.vlsRows)
+    const row = i % cls.vlsRows
+    const s = vlsStart + col * pitch
+    const z = (row - (cls.vlsRows - 1) / 2) * 2.25
+    const y = prof.deckHeight(s)
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 2.08), seamMat)
+    seam.position.set(sToX(cls, s), y + 0.02, z)
+    const lid = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.1, 1.92), hatchMat))
+    lid.position.set(sToX(cls, s), y + 0.05, z)
+    group.add(seam, lid)
+  }
+  const vlsEnd = vlsStart + (cols - 1) * pitch
+
+  // 탈출 해치
+  for (const s of [sailS - L * 0.05, vlsEnd + L * 0.07, L * 0.66]) {
+    const hatch = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 0.12, 32), hatchMat))
+    hatch.position.set(sToX(cls, s), prof.deckHeight(s) + 0.04, 0)
+    group.add(hatch)
+  }
+
+  // 어뢰관 문(선수 좌우)
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x0d0f11, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })
+  const doorGeo = new THREE.RingGeometry(0.34, 0.4, 40)
+  const perSide = Math.ceil(cls.tubes / 2)
+  for (const side of [1, -1]) {
+    for (let k = 0; k < perSide; k += 1) {
+      const s = L * 0.05 + (k % 2) * 0.9
+      const phi = side * (1.25 + k * 0.32)
+      const { position, normal } = hullPoint(cls, s, phi, 0.02)
+      const door = new THREE.Mesh(doorGeo, doorMat)
+      door.position.copy(position)
+      door.lookAt(position.clone().add(normal))
+      door.scale.set(1.45, 1, 1)
+      group.add(door)
+    }
+  }
+
+  // 측면 소나 배열(어두운 띠)
+  if (cls.flank) {
+    const flankMat = solid(0x1a1d20, { roughness: 0.4, clearcoat: 0.4, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
+    for (const side of [1, -1]) {
+      const a = side > 0 ? 1.42 : -1.72
+      const band = new THREE.Mesh(hullBand(cls, L * 0.24, L * 0.63, a, a + 0.3, 0.035, 8, 40), flankMat)
+      band.receiveShadow = true
+      group.add(band)
+    }
+  }
+
+  // 선미 타
+  const tailMat = solid(0x30353a, { roughness: 0.68 }, uniforms)
+  const finS = L * 0.905
+  const rAt = hullRadius(cls, finS)
+  const spanOut = tail === 'x' ? D * 0.38 : D * 0.32
+  for (const deg of tailAngles(tail)) {
+    const g = finGeometry({ root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.12, thick: 0.1, rootDepth: rAt * 0.95 })
+    const fin = shadowed(new THREE.Mesh(g, tailMat))
+    const holder = new THREE.Group()
+    fin.position.set(0, rAt, 0)
+    holder.add(fin)
+    holder.rotation.x = THREE.MathUtils.degToRad(deg)
+    holder.position.x = sToX(cls, finS)
+    group.add(holder)
+  }
+
+  // 추진기
+  const spinner = new THREE.Group()
+  const sternX = sToX(cls, L)
+  const bronze = new THREE.MeshPhysicalMaterial({ color: 0x8a6c45, metalness: 0.92, roughness: 0.32, clearcoat: 0.2, envMapIntensity: 1.2 })
+  addCaustics(bronze, uniforms)
+  if (cls.propulsor === 'pumpjet') {
+    const ductR = R * 0.4
+    const ductLen = D * 0.48
+    const duct = shadowed(new THREE.Mesh(ductGeometry(ductR, ductLen, 0.16), tailMat))
+    duct.position.x = sternX - ductLen * 0.15
+    group.add(duct)
+    for (let k = 0; k < 11; k += 1) {
+      const vane = new THREE.Mesh(new THREE.BoxGeometry(ductLen * 0.32, ductR, 0.07), tailMat)
+      const holder = new THREE.Group()
+      vane.position.y = ductR * 0.5
+      vane.rotation.x = 0.25
+      holder.add(vane)
+      holder.rotation.x = (k / 11) * Math.PI * 2
+      holder.position.x = sternX + ductLen * 0.12
+      group.add(holder)
+    }
+    for (let k = 0; k < 9; k += 1) {
+      const blade = new THREE.Mesh(propBladeGeometry({ hub: R * 0.1, tip: ductR * 0.97, pitch: ductR * 3.2, skew: 0.35, chordMax: ductR * 0.42, thick: 0.08 }), bronze)
+      blade.rotation.x = (k / 9) * Math.PI * 2
+      spinner.add(blade)
+    }
+    spinner.position.x = sternX - ductLen * 0.25
+    const cone = shadowed(new THREE.Mesh(new THREE.ConeGeometry(R * 0.11, ductLen * 0.75, 32), tailMat))
+    cone.rotation.z = Math.PI / 2
+    cone.position.x = sternX - ductLen * 0.5
+    group.add(cone)
+  } else {
+    const tipR = R * 0.43
+    for (let k = 0; k < 7; k += 1) {
+      const blade = shadowed(new THREE.Mesh(propBladeGeometry({ hub: R * 0.11, tip: tipR, pitch: tipR * 2.6, skew: 0.62, chordMax: tipR * 0.5, thick: 0.07 }), bronze))
+      blade.rotation.x = (k / 7) * Math.PI * 2
+      spinner.add(blade)
+    }
+    const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.12, R * 0.09, 1.3, 32), bronze))
+    hub.rotation.z = Math.PI / 2
+    spinner.add(hub)
+    const cap = shadowed(new THREE.Mesh(new THREE.SphereGeometry(R * 0.12, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), bronze))
+    cap.rotation.z = Math.PI / 2
+    cap.scale.set(1, 1.6, 1)
+    cap.position.x = -0.65
+    spinner.add(cap)
+    spinner.position.x = sternX - 0.9
+  }
+  group.add(spinner)
+
+  // 추진기 뒤 기포(수중 모드에서만 보임)
+  const bubbleCount = 260
+  const bubblePos = new Float32Array(bubbleCount * 3)
+  const bubbleSeed = new Float32Array(bubbleCount * 3)
+  for (let i = 0; i < bubbleCount; i += 1) {
+    bubbleSeed[i * 3] = Math.random()
+    bubbleSeed[i * 3 + 1] = Math.random() * Math.PI * 2
+    bubbleSeed[i * 3 + 2] = 0.3 + Math.random() * 0.7
+  }
+  const bubbleGeo = new THREE.BufferGeometry()
+  bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3))
+  const bubbles = new THREE.Points(bubbleGeo, new THREE.PointsMaterial({ size: 0.22, map: bubbleTexture(), transparent: true, opacity: 0.5, depthWrite: false, color: 0xd8f4ff }))
+  bubbles.frustumCulled = false
+  bubbles.userData = { seed: bubbleSeed, origin: sternX - 1.5, radius: R * 0.3 }
+  group.add(bubbles)
+
+  // 구획 표시(평소 숨김)
+  const bands = new THREE.Group()
+  bands.visible = false
+  for (const [label, a, b, color] of cls.compartments) {
+    const band = new THREE.Mesh(
+      hullBand(cls, Math.max(a * L, 0.2), Math.min(b * L, L - 0.2), 0, Math.PI * 2, 0.12, 96, 40),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
+    )
+    band.userData = { label, s: ((a + b) / 2) * L }
+    bands.add(band)
+  }
+  group.add(bands)
+
+  return { group, spinner, bands, bubbles, cls, tail, top: sailTop + 1.5 }
+}
