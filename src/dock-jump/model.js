@@ -1,0 +1,168 @@
+export const ghostInterval = .12
+export const runnerBody = { width: 23, height: 39 }
+const hitRadius = runnerBody.width / 2
+const gravity = 1500
+const jumpSpeed = 482
+const airJumpSpeed = 426
+const coyoteTime = .115
+const bufferTime = .12
+
+export function newRun(course) {
+  return {
+    course, x: 72, y: 0, vx: course.speed * .7, vy: 0, time: 0,
+    floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
+    parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
+    hurt: 0, recovery: 0, safeX: 72, done: false,
+    events: [], ghost: [[72, 0]], nextSample: ghostInterval,
+  }
+}
+
+export function obstacleX(obstacle, time) {
+  return obstacle.swing ? obstacle.x + Math.sin(time * 2 * Math.PI / obstacle.period) * obstacle.swing : obstacle.x
+}
+
+export function queueJump(run) {
+  if (run.done || run.recovery > 0) return
+  run.holding = true
+  run.buffer = bufferTime
+}
+
+export function releaseJump(run) {
+  run.holding = false
+}
+
+export function jumpsLeft(run) {
+  if (run.recovery > 0) return 0
+  const used = run.floor || run.coyote > 0 ? 0 : Math.max(1, run.jumps)
+  return Math.max(0, 2 - used)
+}
+
+function jump(run) {
+  if (!run.buffer || !jumpsLeft(run)) return
+  const grounded = run.floor || run.coyote > 0
+  run.jumps = grounded ? 1 : 2
+  run.vy = grounded ? jumpSpeed : airJumpSpeed
+  run.floor = null
+  run.coyote = 0
+  run.buffer = 0
+  run.events.push(grounded ? 'jump' : 'air')
+}
+
+function hitSurface(run, previousY) {
+  let landing = null
+  if (run.vy > 0) return landing
+  for (const floor of run.course.surfaces) {
+    if (run.x + hitRadius < floor.start || run.x - hitRadius > floor.end) continue
+    if (previousY + .02 < floor.height || run.y > floor.height) continue
+    if (!landing || floor.height > landing.height) landing = floor
+  }
+  return landing
+}
+
+function settle(run, floor, wasGrounded) {
+  run.y = floor.height
+  run.vy = 0
+  run.floor = floor
+  run.coyote = coyoteTime
+  run.jumps = 0
+  if (!wasGrounded) run.events.push('land')
+  if (floor.fast && !run.shortcuts.has(floor)) {
+    run.shortcuts.add(floor)
+    run.events.push('shortcut')
+  }
+  if (floor.height === 0 && run.x > floor.start + 25 && run.x + 125 < floor.end) {
+    const drivenOver = run.course.hazards.some((obstacle) => Math.abs(obstacleX(obstacle, run.time) - run.x) < 133)
+    if (!drivenOver) run.safeX = run.x
+  }
+}
+
+function collect(run) {
+  for (const [index, part] of run.course.bolts.entries()) {
+    if (run.collected.has(index) || Math.abs(run.x - part.x) > 24 || Math.abs(run.y + 22 - part.y) > 27) continue
+    run.collected.add(index)
+    run.parts += part.value
+    run.events.push('bolt')
+  }
+}
+
+function collide(run) {
+  if (run.hurt > 0) return
+  for (const [index, obstacle] of run.course.hazards.entries()) {
+    if (run.passed.has(index) || run.y + runnerBody.height < obstacle.bottom || run.y > obstacle.bottom + obstacle.height - 2) continue
+    const center = obstacleX(obstacle, run.time)
+    if (Math.abs(run.x - center) >= obstacle.width / 2 + hitRadius - 3) continue
+    run.passed.add(index)
+    run.collisions += 1
+    run.hurt = .78
+    run.vx *= .62
+    run.events.push('hit')
+    break
+  }
+}
+
+function updateGhost(run) {
+  while (run.time >= run.nextSample) {
+    run.ghost.push([Math.round(run.x), Math.round(run.y)])
+    run.nextSample += ghostInterval
+  }
+}
+
+export function tickRun(run, seconds) {
+  if (run.done) return
+  run.time += seconds
+  if (run.recovery > 0) {
+    run.recovery = Math.max(0, run.recovery - seconds)
+    if (run.recovery === 0) {
+      run.x = run.safeX
+      run.vy = 0
+      run.y = 0
+      run.vx = run.course.speed * .61
+      run.jumps = 0
+      run.floor = run.course.surfaces.find((floor) => floor.height === 0 && run.x >= floor.start && run.x <= floor.end)
+      run.coyote = coyoteTime
+      run.hurt = .48
+    }
+    updateGhost(run)
+    return
+  }
+
+  jump(run)
+  run.buffer = Math.max(0, run.buffer - seconds)
+  run.hurt = Math.max(0, run.hurt - seconds)
+  const pace = run.course.speed * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
+  run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
+  run.x += run.vx * seconds
+  const previousY = run.y
+  const wasGrounded = Boolean(run.floor)
+  run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds
+  run.y += run.vy * seconds
+  const floor = hitSurface(run, previousY)
+  if (floor) settle(run, floor, wasGrounded)
+  else {
+    run.floor = null
+    run.coyote = Math.max(0, run.coyote - seconds)
+  }
+  collide(run)
+  collect(run)
+  if (run.y < -92) {
+    run.falls += 1
+    run.recovery = .55
+    run.buffer = 0
+    run.holding = false
+    run.events.push('fall')
+  }
+  if (run.x >= run.course.length) {
+    run.done = true
+    run.events.push('finish')
+  }
+  updateGhost(run)
+}
+
+export function ghostPosition(ghost, elapsed) {
+  const index = elapsed / ghostInterval
+  const from = ghost?.[Math.floor(index)]
+  const to = ghost?.[Math.ceil(index)]
+  if (!from || !to) return null
+  const t = index % 1
+  return { x: from[0] + (to[0] - from[0]) * t, y: from[1] + (to[1] - from[1]) * t }
+}

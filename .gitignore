@@ -1,5 +1,6 @@
 node_modules/
 dist/*
 !dist/index.html
+!dist/dock-jump.html
 .env*
 .claude/settings.local.json

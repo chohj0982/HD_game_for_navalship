@@ -1,0 +1,365 @@
+import './styles.css'
+import { courses, shipParts } from './courses.js'
+import { mountTrack, paintDock } from './art.js'
+import { jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+
+const app = document.querySelector('#app')
+const soundToggle = document.querySelector('#dock-sound')
+const homeButton = document.querySelector('#dock-home')
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+const storageKey = 'dock-jump-save-v1'
+const step = 1 / 120
+const emptySave = () => ({ bolts: 0, ship: 0, records: {} })
+function fmt(seconds) {
+  if (!Number.isFinite(seconds)) return '—'
+  const centiseconds = Math.round(seconds * 100)
+  const minutes = String(Math.floor(centiseconds / 6000)).padStart(2, '0')
+  const remainder = ((centiseconds % 6000) / 100).toFixed(2).padStart(5, '0')
+  return `${minutes}:${remainder}`
+}
+
+function readSave() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey))
+    if (Number.isInteger(saved?.bolts) && saved.bolts >= 0 && Number.isInteger(saved.ship) &&
+      saved.ship >= 0 && saved.ship <= shipParts.length && saved.records && typeof saved.records === 'object') {
+      const records = {}
+      for (const { id } of courses) {
+        const record = saved.records[id]
+        if (Number.isFinite(record?.time) && record.time > 0 && Array.isArray(record.ghost)) records[id] = record
+      }
+      return { bolts: saved.bolts, ship: saved.ship, records }
+    }
+  } catch {}
+  return emptySave()
+}
+
+let save = readSave()
+let selected = courses[0]
+let run = null
+let frame = 0
+let track = null
+let observeDock = null
+let session = null
+let audio = null
+let sound = false
+
+function writeSave() {
+  try { localStorage.setItem(storageKey, JSON.stringify(save)) } catch {}
+}
+
+function unlocked(course) {
+  return course.id === 'yard' || Boolean(save.records.yard)
+}
+
+function playSound(event) {
+  if (!sound || audio?.state !== 'running') return
+  const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635], finish: [466, 580, 766] }[event]
+  if (!notes) return
+  for (const [index, frequency] of notes.entries()) {
+    const at = audio.currentTime + index * .044
+    const oscillator = audio.createOscillator()
+    const volume = audio.createGain()
+    oscillator.type = event === 'hit' ? 'triangle' : 'sine'
+    oscillator.frequency.setValueAtTime(frequency, at)
+    volume.gain.setValueAtTime(.001, at)
+    volume.gain.exponentialRampToValueAtTime(.057, at + .01)
+    volume.gain.exponentialRampToValueAtTime(.001, at + .13)
+    oscillator.connect(volume)
+    volume.connect(audio.destination)
+    oscillator.start(at)
+    oscillator.stop(at + .14)
+  }
+}
+
+function closeScreen() {
+  cancelAnimationFrame(frame)
+  track?.close()
+  observeDock?.disconnect()
+  track = null
+  observeDock = null
+  session = null
+}
+
+function heading() {
+  app.querySelector('h1')?.focus({ preventScroll: true })
+  window.scrollTo(0, 0)
+}
+
+function showHub(focusAction = '') {
+  closeScreen()
+  run = null
+  app.dataset.screen = 'hub'
+  const upgrade = shipParts[save.ship]
+  app.innerHTML = `
+    <section class="cover">
+      <div class="cover-copy">
+        <p class="genre">조선소 타임어택</p>
+        <h1 tabindex="-1">도크 점프<span>.</span></h1>
+        <p class="pitch">두 번의 점프로 안벽까지.</p>
+        <button class="primary start" data-action="start" type="button">달리기 시작 <span aria-hidden="true">→</span></button>
+        <span class="selected-track">${selected.title}</span>
+      </div>
+    </section>
+    <div class="hub-grid">
+      <section class="route-panel" aria-labelledby="routes-title">
+        <div class="section-head"><h2 id="routes-title">코스</h2><span>한 판 약 30초</span></div>
+        <div class="route-picker" role="group" aria-label="달릴 코스">
+          ${courses.map((course) => `
+            <button class="route-card" type="button" data-action="course" data-course="${course.id}"
+              aria-pressed="${selected.id === course.id}" ${unlocked(course) ? '' : 'disabled'}>
+              <span class="route-art" data-variant="${course.id}" aria-hidden="true"><i></i><i></i><b></b></span>
+              <span><strong>${course.title}</strong><small>${unlocked(course) ? course.summary : '블록 야적장 완주 후 열려요'}</small></span>
+              <span class="route-time">${save.records[course.id] ? fmt(save.records[course.id].time) : course.rank}</span>
+            </button>
+          `).join('')}
+        </div>
+      </section>
+      <section class="workshop" aria-labelledby="workshop-title">
+        <div class="section-head"><h2 id="workshop-title">나의 부두</h2><span class="wallet"><i aria-hidden="true"></i> ${save.bolts} 부품</span></div>
+        <canvas class="dock-model" role="img" aria-label="부두에서 조립 중인 내 배. ${save.ship}단계 완성."></canvas>
+        <div class="workshop-foot">
+          <span>${upgrade ? `${save.ship} / 3 조립` : '배 완성'}</span>
+          ${upgrade ? `<button class="utility" type="button" data-action="build" ${save.bolts < upgrade.cost ? 'disabled' : ''}>${upgrade.name} 조립 · ${upgrade.cost} 부품</button>` : ''}
+        </div>
+      </section>
+    </div>
+  `
+  const model = app.querySelector('.dock-model')
+  observeDock = new ResizeObserver(() => paintDock(model, save.ship))
+  observeDock.observe(model)
+  paintDock(model, save.ship)
+  if (focusAction === 'course') app.querySelector(`[data-course="${selected.id}"]`).focus({ preventScroll: true })
+  else if (focusAction === 'build') (app.querySelector('[data-action="build"]:enabled') || app.querySelector('h1')).focus({ preventScroll: true })
+  else heading()
+}
+
+function updateHud() {
+  const { elapsed, cargo, progress, zone, pips } = session
+  const elapsedText = fmt(run.time)
+  if (elapsed.textContent !== elapsedText) elapsed.textContent = elapsedText
+  const picked = String(run.parts)
+  if (cargo.textContent !== picked) cargo.textContent = picked
+  progress.style.setProperty('--progress', `${Math.min(100, run.x / run.course.length * 100)}%`)
+  const currentZone = run.course.zones.findLast(([distance]) => distance <= run.x)?.[1]
+  if (zone.textContent !== currentZone) zone.textContent = currentZone
+  const remaining = jumpsLeft(run)
+  if (pips.dataset.remaining !== String(remaining)) pips.dataset.remaining = String(remaining)
+}
+
+function feedbackFor(event) {
+  const messages = { shortcut: '지름길 가속', hit: '충돌 · 감속', fall: '발판으로 복귀' }
+  if (messages[event]) {
+    session.cue.textContent = messages[event]
+    session.cue.dataset.effect = event
+    session.cueUntil = run.time + .82
+  }
+  track.burst(run, event)
+  playSound(event)
+}
+
+function drawLoop(now) {
+  const delta = Math.max(0, Math.min(.053, (now - session.previous) / 1000))
+  session.previous = now
+  if (!session.paused) {
+    if (session.countdown > 0) {
+      session.countdown -= delta
+      if (session.countdown <= 0) session.ready.hidden = true
+    } else {
+      session.budget += delta
+      while (session.budget >= step && !run.done) {
+        tickRun(run, step)
+        session.budget -= step
+      }
+      for (const event of run.events.splice(0)) feedbackFor(event)
+      if (run.time > session.cueUntil) session.cue.textContent = ''
+      updateHud()
+    }
+  }
+  track.draw(run, session.ghost)
+  if (run.done) showFinish()
+  else frame = requestAnimationFrame(drawLoop)
+}
+
+function startRun() {
+  closeScreen()
+  app.dataset.screen = 'race'
+  run = newRun(selected)
+  const prior = save.records[selected.id]
+  app.innerHTML = `
+    <section class="race" aria-label="${selected.title} 타임어택">
+      <div class="race-top">
+        <div class="race-track"><p data-zone>${selected.zones[0][1]}</p><h1 tabindex="-1">${selected.title}</h1></div>
+        <div class="race-values">
+          <span class="race-clock" data-time>00:00.00</span>
+          <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
+          <button type="button" class="utility pause" data-action="pause" aria-label="일시정지">Ⅱ</button>
+        </div>
+      </div>
+      <div class="race-progress" data-progress aria-hidden="true"></div>
+      <div class="track-frame">
+        <canvas class="track" aria-label="조선소 코스. 화면이나 점프 버튼을 눌러 뛰고, 공중에서 한 번 더 점프하세요."></canvas>
+        <div class="race-ready">준비</div>
+        <div class="race-cue" role="status"></div>
+        <div class="ghost-label">${prior ? `최고 기록 ${fmt(prior.time)}` : `목표 기록 ${fmt(selected.target)}`}</div>
+        <div class="pause-layer" hidden>
+          <h2>일시정지</h2>
+          <button type="button" class="primary" data-action="resume">이어 달리기</button>
+          <button type="button" class="utility" data-action="restart">다시 달리기</button>
+          <button type="button" class="utility" data-action="hub">부두로 돌아가기</button>
+        </div>
+      </div>
+      <div class="race-controls">
+        <div class="jump-instructions"><div class="jump-pips" data-remaining="2" aria-hidden="true"><i></i><i></i></div>
+          <span>공중에서 한 번 더</span></div>
+        <button class="jump" type="button" aria-label="점프. 스페이스 키로도 점프할 수 있습니다.">
+          <span aria-hidden="true">↑</span> 점프
+        </button>
+      </div>
+    </section>
+  `
+  const canvas = app.querySelector('.track')
+  const jumpButton = app.querySelector('.jump')
+  track = mountTrack(canvas, reduce)
+  session = {
+    ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
+    progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'),
+    pips: app.querySelector('.jump-pips'), ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
+    layer: app.querySelector('.pause-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
+    budget: 0, cueUntil: 0, paused: false,
+  }
+  for (const target of [canvas, jumpButton]) {
+    target.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0 || session?.paused) return
+      target.setPointerCapture(event.pointerId)
+      jumpDown()
+    })
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, jumpUp)
+  }
+  jumpButton.addEventListener('click', (event) => {
+    if (event.detail === 0) {
+      jumpDown()
+      jumpUp()
+    }
+  })
+  track.draw(run, session.ghost)
+  heading()
+  frame = requestAnimationFrame(drawLoop)
+}
+
+function jumpDown() {
+  if (!session || session.paused || session.countdown > 0) return
+  queueJump(run)
+  session.jumpButton.dataset.down = 'true'
+}
+
+function jumpUp() {
+  if (!session || !run) return
+  releaseJump(run)
+  delete session.jumpButton.dataset.down
+}
+
+function pause(paused) {
+  if (!session || run.done) return
+  session.paused = paused
+  session.layer.hidden = !paused
+  jumpUp()
+  if (paused) session.layer.querySelector('[data-action="resume"]').focus()
+  else session.jumpButton.focus({ preventScroll: true })
+}
+
+function showFinish() {
+  const course = run.course
+  const old = save.records[course.id]
+  const best = !old || run.time < old.time
+  const first = !old
+  const reachedNext = first && course.id === 'yard'
+  const targetBonus = run.time <= course.target && (!old || old.time > course.target) ? 8 : 0
+  const received = run.parts + (first ? 8 : 0) + targetBonus
+  if (best) save.records[course.id] = { time: run.time, ghost: run.ghost }
+  save.bolts += received
+  writeSave()
+  const clear = { time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size }
+  closeScreen()
+  run = null
+  app.dataset.screen = 'finish'
+  app.innerHTML = `
+    <section class="finish-card">
+      <div class="finish-photo"><div class="finish-copy"><p>${course.title}</p><h1 tabindex="-1">완주!</h1></div></div>
+      <div class="finish-body">
+        <div class="finish-time"><strong>${fmt(clear.time)}</strong><span>${best ? '최고 기록' : `최고 ${fmt(old.time)}`}</span></div>
+        <dl class="run-stats">
+          <div><dt>획득 부품</dt><dd>+${received}</dd></div>
+          <div><dt>지름길</dt><dd>${clear.shortcuts}곳</dd></div>
+          <div><dt>충돌 · 복귀</dt><dd>${clear.hits + clear.falls}회</dd></div>
+        </dl>
+        ${targetBonus ? '<p class="unlock">목표 기록 달성 · 보너스 부품 8개</p>' : ''}
+        ${reachedNext ? '<p class="unlock">저녁 의장 부두가 열렸어요</p>' : ''}
+        <div class="finish-actions">
+          <button class="primary" type="button" data-action="restart">다시 달리기 <span aria-hidden="true">↻</span></button>
+          <button class="utility" type="button" data-action="hub">부두로</button>
+          ${reachedNext ? '<button class="utility" type="button" data-action="next-course">의장 부두 달리기 →</button>' : ''}
+        </div>
+      </div>
+    </section>
+  `
+  heading()
+}
+
+app.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-action]')
+  if (!button || button.disabled) return
+  const { action, course } = button.dataset
+  if (action === 'start' || action === 'restart') startRun()
+  else if (action === 'course') {
+    selected = courses.find((candidate) => candidate.id === course && unlocked(candidate)) ?? selected
+    showHub('course')
+  } else if (action === 'build') {
+    const upgrade = shipParts[save.ship]
+    if (!upgrade || save.bolts < upgrade.cost) return
+    save.bolts -= upgrade.cost
+    save.ship += 1
+    writeSave()
+    showHub('build')
+  } else if (action === 'pause') pause(true)
+  else if (action === 'resume') pause(false)
+  else if (action === 'hub') showHub()
+  else if (action === 'next-course') {
+    selected = courses[1]
+    startRun()
+  }
+})
+
+document.addEventListener('keydown', (event) => {
+  if (!session) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    pause(!session.paused)
+  } else if (!session.paused && (event.code === 'Space' || event.key === 'ArrowUp')
+    && (!event.target.closest('button') || event.target === session.jumpButton)) {
+    event.preventDefault()
+    if (!event.repeat) jumpDown()
+  }
+})
+document.addEventListener('keyup', (event) => {
+  if (event.code === 'Space' || event.key === 'ArrowUp') jumpUp()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session) pause(true)
+})
+
+soundToggle.addEventListener('click', () => {
+  const Audio = window.AudioContext ?? window.webkitAudioContext
+  if (!Audio) return
+  sound = !sound
+  if (sound) {
+    audio ??= new Audio()
+    audio.resume().catch(() => {})
+  }
+  soundToggle.textContent = sound ? '효과음 켬' : '효과음 끔'
+  soundToggle.setAttribute('aria-pressed', String(sound))
+})
+if (!(window.AudioContext ?? window.webkitAudioContext)) soundToggle.hidden = true
+homeButton.addEventListener('click', () => session ? pause(true) : showHub())
+
+showHub()
