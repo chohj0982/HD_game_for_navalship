@@ -6,6 +6,12 @@ const jumpSpeed = 482
 const airJumpSpeed = 426
 const coyoteTime = .115
 const bufferTime = .12
+const tiredAt = 25
+
+export const breaks = {
+  lunch: { title: '점심시간', action: '점심 먹기', restore: 36, cost: 3.2 },
+  rest: { title: '휴게시간', action: '잠깐 쉬기', restore: 22, cost: 1.8 },
+}
 
 export function newRun(course) {
   return {
@@ -14,6 +20,7 @@ export function newRun(course) {
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
     stage: 0, gate: null, handedOff: [], corrections: 0,
+    energy: 100, breakType: null, breaksTaken: [],
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
   }
 }
@@ -27,7 +34,7 @@ export function obstacleBottom(obstacle, time) {
 }
 
 export function queueJump(run) {
-  if (run.done || run.gate !== null || run.recovery > 0) return
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0) return
   run.holding = true
   run.buffer = bufferTime
 }
@@ -101,9 +108,16 @@ function collide(run) {
     run.collisions += 1
     run.hurt = .78
     run.vx *= .62
+    spendEnergy(run, 11)
     run.events.push('hit')
     break
   }
+}
+
+function spendEnergy(run, amount) {
+  const wasTired = run.energy < tiredAt
+  run.energy = Math.max(0, run.energy - amount)
+  if (!wasTired && run.energy < tiredAt) run.events.push('fatigue')
 }
 
 function updateGhost(run) {
@@ -119,10 +133,33 @@ function handOff(run) {
     run.done = true
     run.events.push('finish')
   } else {
+    const completed = run.stage
     run.stage += 1
     run.safeX = run.x
     run.events.push('handoff')
+    if (completed === 1 || completed === 2) {
+      run.breakType = completed === 1 ? 'lunch' : 'rest'
+      run.holding = false
+      run.buffer = 0
+      run.events.push('break-stop')
+    }
   }
+}
+
+export function chooseBreak(run, take) {
+  const type = run.breakType
+  if (!type) return false
+  run.breakType = null
+  if (take) {
+    const { restore, cost } = breaks[type]
+    const gained = Math.min(restore, 100 - run.energy)
+    run.energy += gained
+    run.time += cost
+    run.breaksTaken.push({ type, gained, cost })
+    updateGhost(run)
+    run.events.push('recharged')
+  }
+  return true
 }
 
 export function answerGate(run, value) {
@@ -140,7 +177,7 @@ export function answerGate(run, value) {
 }
 
 export function tickRun(run, seconds) {
-  if (run.done || run.gate !== null) return
+  if (run.done || run.gate !== null || run.breakType) return
   run.time += seconds
   run.motionTime += seconds
   if (run.recovery > 0) {
@@ -163,7 +200,9 @@ export function tickRun(run, seconds) {
   run.buffer = Math.max(0, run.buffer - seconds)
   run.hurt = Math.max(0, run.hurt - seconds)
   const parcel = run.stage === 2 ? .96 : 1
-  const pace = run.course.speed * parcel * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
+  const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
+  const pace = run.course.speed * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
+  spendEnergy(run, seconds * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
   const previousY = run.y
@@ -183,6 +222,7 @@ export function tickRun(run, seconds) {
     run.recovery = .55
     run.buffer = 0
     run.holding = false
+    spendEnergy(run, 15)
     run.events.push('fall')
   }
   const stop = run.course.stops?.[run.stage]

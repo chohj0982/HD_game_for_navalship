@@ -159,6 +159,33 @@ h1[tabindex="-1"]:focus { outline: none; }
 }
 .race-cargo { display: flex; align-items: center; gap: .26rem; color: #ffd59a; font-weight: 860; font-size: .94rem; min-width: 2rem; }
 .pause { padding-inline: .58rem; min-width: 2.55rem; }
+.energy-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.2em;
+  gap: .46rem;
+  align-items: center;
+  padding: 0 .8rem .53rem;
+  color: #e7f3f1;
+  font-size: .76rem;
+  font-weight: 810;
+}
+.energy-row strong { font-variant-numeric: tabular-nums; text-align: right; }
+.energy-meter {
+  height: .73rem;
+  overflow: hidden;
+  border: 1px solid #6f8892;
+  border-radius: 1rem;
+  background: #102f42;
+}
+.energy-meter::after {
+  content: "";
+  display: block;
+  width: var(--stamina, 100%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #fff4bd, #ffb458);
+}
+.energy-meter[data-low="true"]::after { background: linear-gradient(180deg, #ffbd9b, #ed6954); }
 .race-progress { position: relative; height: .27rem; background: #365570; }
 .race-progress::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--progress, 0%); background: #7be1c8; }
 .track-frame { position: relative; overflow: hidden; }
@@ -252,6 +279,11 @@ h1[tabindex="-1"]:focus { outline: none; }
 .job-options button { flex: 1; }
 .job-card .gate-feedback { margin-top: .42rem; color: #ffd7a2; }
 .job-card .gate-feedback:empty { display: none; }
+.break-card { border-color: #c4a779; }
+.break-mark { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .66rem; background: #5b5550; font-size: 1.45rem; }
+.break-card .job-options button { display: grid; justify-items: start; align-content: center; gap: .14rem; text-align: left; }
+.break-card .job-options button:first-child { border-color: #e2bd83; background: #725638; color: #fff5d7; }
+.job-options small { color: inherit; font-size: .69rem; font-weight: 735; }
 
 .finish-card { max-width: 40rem; margin-inline: auto; padding: 0; overflow: hidden; }
 .finish-photo {
@@ -267,11 +299,12 @@ h1[tabindex="-1"]:focus { outline: none; }
 .finish-time { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; font-variant-numeric: tabular-nums; }
 .finish-time strong { font-size: clamp(2.35rem, 7vw, 3.5rem); letter-spacing: -.04em; }
 .finish-time span { color: #a3f0d9; font-size: .87rem; font-weight: 820; }
-.run-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .38rem; margin-block: .46rem .72rem; }
+.run-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; margin-block: .46rem .72rem; }
 .run-stats div { padding: .62rem; border: 1px solid #3e6377; border-radius: .53rem; background: #21465a; }
 .run-stats dt { color: #bed4de; font-size: .73rem; }
 .run-stats dd { color: #fff3c9; font-size: 1.05rem; font-weight: 890; margin-top: .16rem; }
 .unlock { color: #9bebd5; font-size: .86rem; font-weight: 820; margin-bottom: .56rem; }
+.record-note { margin-bottom: .38rem; color: #c5dbe4; font-size: .76rem; }
 .finish-actions { display: flex; flex-wrap: wrap; gap: .48rem; }
 .finish-actions .primary { flex: 1 1 10rem; }
 .work-log { display: grid; gap: .32rem; padding: 0; margin: .72rem 0; list-style: none; }
@@ -297,10 +330,12 @@ h1[tabindex="-1"]:focus { outline: none; }
   .route-card { grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: .47rem; }
   .route-art { width: 2.75rem; }
   .race-top, .race-controls { padding-inline: .48rem; }
+  .energy-row { padding-inline: .48rem; }
   .race-values { gap: .42rem; }
   .track { height: clamp(17rem, 46svh, 27rem); }
   .race-clock { font-size: 1.16rem; }
   .race-cargo { min-width: 1.65rem; }
+  .run-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-height: 550px) and (orientation: landscape) {
   .dock-nav { min-height: 2.8rem; }

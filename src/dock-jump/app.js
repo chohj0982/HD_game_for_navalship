@@ -1,7 +1,7 @@
 import './styles.css'
 import { courses, jobs, shipParts } from './courses.js'
 import { mountTrack, paintDock } from './art.js'
-import { answerGate, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+import { answerGate, breaks, chooseBreak, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
@@ -136,7 +136,7 @@ function showHub(focusAction = '') {
 }
 
 function updateHud() {
-  const { elapsed, cargo, progress, zone, goal, pips } = session
+  const { elapsed, cargo, progress, zone, goal, pips, energy, energyNumber } = session
   const elapsedText = fmt(run.time)
   if (elapsed.textContent !== elapsedText) elapsed.textContent = elapsedText
   const picked = String(run.parts)
@@ -146,14 +146,23 @@ function updateHud() {
   if (zone.textContent !== job.label) zone.textContent = job.label
   if (goal.textContent !== job.goal) goal.textContent = job.goal
   app.dataset.job = job.id
+  const stamina = Math.ceil(run.energy)
+  if (energy.getAttribute('aria-valuenow') !== String(stamina)) {
+    energy.setAttribute('aria-valuenow', String(stamina))
+    energyNumber.textContent = `${stamina}%`
+    energy.dataset.low = String(run.energy < 25)
+    energy.style.setProperty('--stamina', `${stamina}%`)
+  }
   const remaining = jumpsLeft(run)
   if (pips.dataset.remaining !== String(remaining)) pips.dataset.remaining = String(remaining)
 }
 
 function feedbackFor(event) {
-  const messages = { shortcut: '지름길 가속', hit: '충돌 · 감속', fall: '발판으로 복귀' }
+  const messages = { shortcut: '지름길 가속', hit: '충돌 · 체력 −11', fall: '발판 복귀 · 체력 −15', fatigue: '체력 부족 · 감속' }
   if (event === 'handoff') messages.handoff = jobs[run.handedOff.at(-1)].delivery
   if (event === 'gate') showGate()
+  if (event === 'break-stop') showBreak()
+  if (event === 'recharged') messages.recharged = `체력 +${Math.ceil(run.breaksTaken.at(-1).gained)}`
   if (messages[event]) {
     session.cue.textContent = messages[event]
     session.cue.dataset.effect = event
@@ -167,6 +176,7 @@ function showGate() {
   jumpUp()
   const detail = run.gate === 1
   session.gate.hidden = false
+  session.gate.dataset.mode = 'work'
   session.gate.innerHTML = `
     <div class="job-card">
       <p>${detail ? '상세설계 인계' : '시운전 보고'}</p>
@@ -184,6 +194,34 @@ function showGate() {
   session.gate.querySelector('button').focus({ preventScroll: true })
 }
 
+function showBreak() {
+  const type = run.breakType
+  if (!type || session.gate.dataset.mode === type && !session.gate.hidden) return
+  jumpUp()
+  const option = breaks[type]
+  const gain = Math.ceil(Math.min(option.restore, 100 - run.energy))
+  session.gate.hidden = false
+  session.gate.dataset.mode = type
+  session.gate.innerHTML = `
+    <div class="job-card break-card">
+      <span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>
+      <h2>${option.title}</h2>
+      <div class="job-evidence"><span>현재 체력</span><strong>${Math.ceil(run.energy)}%</strong></div>
+      <div class="job-options">
+        <button type="button" class="utility" data-action="rest" data-value="take">${option.action}<small>체력 +${gain} · 기록 +${option.cost}초</small></button>
+        <button type="button" class="utility" data-action="rest" data-value="skip">바로 달리기<small>기록 유지</small></button>
+      </div>
+    </div>`
+  session.gate.querySelector('button').focus({ preventScroll: true })
+}
+
+function dismissBreak(value) {
+  if (!session || !chooseBreak(run, value === 'take')) return
+  session.gate.hidden = true
+  session.jumpButton.focus({ preventScroll: true })
+  updateHud()
+}
+
 function respond(value) {
   if (!session || run.gate === null) return
   const detail = run.gate === 1
@@ -193,7 +231,8 @@ function respond(value) {
     return
   }
   session.gate.hidden = true
-  session.jumpButton.focus({ preventScroll: true })
+  if (run.breakType) showBreak()
+  else session.jumpButton.focus({ preventScroll: true })
   updateHud()
 }
 
@@ -206,11 +245,11 @@ function drawLoop(now) {
       if (session.countdown <= 0) session.ready.hidden = true
     } else {
       session.budget += delta
-      while (session.budget >= step && !run.done && run.gate === null) {
+      while (session.budget >= step && !run.done && run.gate === null && !run.breakType) {
         tickRun(run, step)
         session.budget -= step
       }
-      if (run.gate !== null) session.budget = 0
+      if (run.gate !== null || run.breakType) session.budget = 0
       for (const event of run.events.splice(0)) feedbackFor(event)
       if (run.time > session.cueUntil) session.cue.textContent = ''
       updateHud()
@@ -235,6 +274,9 @@ function startRun() {
           <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
           <button type="button" class="utility pause" data-action="pause" aria-label="일시정지">Ⅱ</button>
         </div>
+      </div>
+      <div class="energy-row">
+        <span>체력</span><div class="energy-meter" data-energy role="meter" aria-label="체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div><strong data-energy-number>100%</strong>
       </div>
       <div class="race-progress" data-progress aria-hidden="true"></div>
       <div class="track-frame">
@@ -265,6 +307,7 @@ function startRun() {
   session = {
     ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
     progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'), goal: app.querySelector('[data-goal]'),
+    energy: app.querySelector('[data-energy]'), energyNumber: app.querySelector('[data-energy-number]'),
     pips: app.querySelector('.jump-pips'), ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
     layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
     budget: 0, cueUntil: 0, paused: false,
@@ -290,7 +333,7 @@ function startRun() {
 }
 
 function jumpDown() {
-  if (!session || session.paused || session.countdown > 0 || run.gate !== null) return
+  if (!session || session.paused || session.countdown > 0 || run.gate !== null || run.breakType) return
   queueJump(run)
   session.jumpButton.dataset.down = 'true'
 }
@@ -302,7 +345,7 @@ function jumpUp() {
 }
 
 function pause(paused) {
-  if (!session || run.done || run.gate !== null) return
+  if (!session || run.done || run.gate !== null || run.breakType) return
   session.paused = paused
   session.layer.hidden = !paused
   jumpUp()
@@ -321,7 +364,10 @@ function showFinish() {
   if (best) save.records[course.id] = { time: run.time, ghost: run.ghost }
   save.bolts += received
   writeSave()
-  const clear = { time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size, work: [...run.handedOff] }
+  const clear = {
+    time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size, work: [...run.handedOff],
+    energy: Math.ceil(run.energy), recharge: run.breaksTaken.reduce((total, item) => total + item.cost, 0),
+  }
   closeScreen()
   run = null
   app.dataset.screen = 'finish'
@@ -334,7 +380,9 @@ function showFinish() {
           <div><dt>획득 부품</dt><dd>+${received}</dd></div>
           <div><dt>지름길</dt><dd>${clear.shortcuts}곳</dd></div>
           <div><dt>충돌 · 복귀</dt><dd>${clear.hits + clear.falls}회</dd></div>
+          <div><dt>남은 체력</dt><dd>${clear.energy}%</dd></div>
         </dl>
+        ${clear.recharge ? `<p class="record-note">점심·휴식 ${clear.recharge.toFixed(1)}초가 기록에 포함됐어요</p>` : ''}
         ${targetBonus ? '<p class="unlock">목표 기록 달성 · 보너스 부품 8개</p>' : ''}
         ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
         <ol class="work-log" aria-label="신입의 인계 기록">
@@ -367,6 +415,7 @@ app.addEventListener('click', (event) => {
     writeSave()
     showHub('build')
   } else if (action === 'answer') respond(value)
+  else if (action === 'rest') dismissBreak(value)
   else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
   else if (action === 'hub') showHub()
@@ -377,7 +426,7 @@ app.addEventListener('click', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (!session || run.gate !== null) return
+  if (!session || run.gate !== null || run.breakType) return
   if (event.key === 'Escape') {
     event.preventDefault()
     pause(!session.paused)

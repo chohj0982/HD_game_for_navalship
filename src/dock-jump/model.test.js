@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ghostPosition, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+import { answerGate, chooseBreak, ghostPosition, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
 
 const practice = { length: 3000, speed: 267, hazards: [], bolts: [], surfaces: [{ start: -200, end: 3000, height: 0 }] }
 
@@ -50,4 +50,35 @@ test('물에 떨어지면 통과한 발판에서 달리기를 이어가고 기�
   assert.equal(run.recovery, 0)
   assert.equal(run.x, safe)
   assert.ok(run.time > before + .4)
+})
+
+test('점심시간에는 기록과 체력이 멈추고, 회복을 고르면 정해진 비용이 한 번 적용된다', () => {
+  const run = newRun({ ...practice, stops: [150, 290, 620, 1000], voltage: 24, lampOn: true })
+  run.energy = 50
+  while (run.gate === null && run.time < 4) advance(run, 1)
+  assert.equal(run.gate, 1)
+  assert.equal(answerGate(run, '12'), false)
+  assert.equal(answerGate(run, '24'), true)
+  assert.equal(run.breakType, 'lunch')
+  const { energy, time, motionTime } = run
+  advance(run, 120)
+  assert.deepEqual([run.energy, run.time], [energy, time])
+  assert.equal(chooseBreak(run, true), true)
+  assert.equal(run.energy, energy + 36)
+  assert.equal(run.time, time + 3.2)
+  assert.equal(run.motionTime, motionTime)
+  assert.equal(chooseBreak(run, true), false)
+})
+
+test('체력이 낮으면 감속하고 휴식을 건너뛰면 시간과 체력이 그대로 이어진다', () => {
+  const tired = newRun(practice)
+  const fresh = newRun(practice)
+  tired.energy = 6
+  advance(tired, 196)
+  advance(fresh, 196)
+  assert.ok(tired.x + 24 < fresh.x)
+  tired.breakType = 'rest'
+  const { time, energy } = tired
+  assert.equal(chooseBreak(tired, false), true)
+  assert.deepEqual([tired.time, tired.energy, tired.breakType], [time, energy, null])
 })
