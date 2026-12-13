@@ -131,25 +131,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
     group.add(deck)
   }
   const prof = casingProfile(cls)
-  const dark = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.9, metalness: 0 })
-  const holeSlots = []
-  for (let s = prof.s0 + L * 0.08; s < prof.s1 - L * 0.07; s += 1.15) {
-    for (const side of [-1, 1]) holeSlots.push([s, side])
-  }
-  if (holeSlots.length) {
-    const slot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.22, 0.08), dark, holeSlots.length)
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    holeSlots.forEach(([s, side], i) => {
-      // 트렁크 옆벽 아래쪽(선체에 얹히는 곳 바로 위)에 침수구 줄
-      const y = hullRadius(cls, s) * 0.92 + prof.lift(s) * 0.35
-      const z = side * (prof.halfWidth(s) + 0.01)
-      q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), side > 0 ? 0 : Math.PI)
-      m.compose(new THREE.Vector3(sToX(cls, s), y, z), q, new THREE.Vector3(1, 1, 1))
-      slot.setMatrixAt(i, m)
-    })
-    group.add(slot)
-  }
+  // 서구권 잠수함 방식: 트렁크 옆벽에 침수구 줄을 두지 않고 매끈하게 둔다.
 
   // 함교탑
   const sailChord = cls.sail.chord * L

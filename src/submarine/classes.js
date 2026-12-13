@@ -27,7 +27,7 @@ export const SUB_CLASSES = {
     tail: 'x',
     propulsor: 'pumpjet',
     // 선체 형상(비율): 선수 길이, 선미 길이, 갑판 덮개 높이(지름 대비)
-    hull: { bow: 0.12, stern: 0.3, casing: 0.15, casingWidth: 0.27, casingStart: 0.05, casingEnd: 0.62 },
+    hull: { bow: 0.12, stern: 0.3, casing: 0.15, casingWidth: 0.27, casingStart: 0.05, casingEnd: 0.9 },
     sail: { at: 0.25, chord: 0.13, height: 0.44, thick: 0.23, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
@@ -58,7 +58,7 @@ export const SUB_CLASSES = {
     tubes: 6,
     tail: 'plus',
     propulsor: 'prop',
-    hull: { bow: 0.13, stern: 0.31, casing: 0.16, casingWidth: 0.26, casingStart: 0.04, casingEnd: 0.58 },
+    hull: { bow: 0.13, stern: 0.31, casing: 0.16, casingWidth: 0.26, casingStart: 0.04, casingEnd: 0.9 },
     sail: { at: 0.24, chord: 0.135, height: 0.42, thick: 0.25, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
