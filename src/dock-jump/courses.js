@@ -4,6 +4,13 @@ const crate = (x, width, height) => ({ x, width, height, bottom: 0, kind: 'crate
 const cart = (x, swing, period) => ({ x, width: 52, height: 32, bottom: 0, swing, period, kind: 'cart' })
 const load = (x, bottom, swing, period) => ({ x, width: 72, height: 35, bottom, swing, period, kind: 'load' })
 
+export const jobs = [
+  { id: 'basic', label: '기본설계', goal: '선주 요구서를 전달하세요', cargo: '요구서', delivery: '요구서 인계', lesson: '선주가 원하는 기능과 조건을 정리해 다음 설계의 기준으로 넘깁니다.' },
+  { id: 'detail', label: '상세설계', goal: '요구 조건에 맞는 작업도를 넘기세요', cargo: '작업도', delivery: '작업도 인계', lesson: '장비 사양을 확인하고 배치와 결선을 도면에 반영합니다.' },
+  { id: 'production', label: '생산설계', goal: '설비 블록을 조립대로 옮기세요', cargo: '설비 블록', delivery: '설비 블록 인계', lesson: '블록이 어떻게 만들어지고 이동하고 조립될지 작업 순서와 공간을 확인합니다.' },
+  { id: 'trial', label: '시운전', goal: '작업등 반응을 확인해 보고하세요', cargo: '관찰 기록', delivery: '시운전 기록 제출', lesson: '시험에서 확인한 장비 반응을 설계에서 기대한 동작과 비교해 보고합니다.' },
+]
+
 function trail(x, y, count, spacing, rise = 0, value = 1) {
   return Array.from({ length: count }, (_, index) => ({
     x: x + spacing * index, y: y + Math.sin(index / Math.max(1, count - 1) * Math.PI) * rise, value,
@@ -11,9 +18,9 @@ function trail(x, y, count, spacing, rise = 0, value = 1) {
 }
 
 const yard = {
-  id: 'yard', title: '블록 야적장', rank: '입문', length: 6900, speed: 267, target: 25.5,
-  summary: '적재함과 부두 틈을 넘어 갠트리 통로를 달려요.',
-  zones: [[0, '자재 반입로'], [1450, '블록 야적장'], [3030, '갠트리 통로'], [4920, '출하 안벽']],
+  id: 'yard', title: '신입의 주간 순회', rank: '입문', length: 6900, speed: 267, target: 29.5,
+  summary: '요구서에서 시운전 기록까지 네 부서를 달려요.',
+  stops: [1465, 2905, 4820, 6900], voltage: 24, lampOn: true,
   ground: [[-240, 1040], [1168, 2645], [2805, 4170], [4355, 5640], [5840, 7200]],
   decks: [
     slipway(1520, 1712, 53), shortcut(1727, 2390, 102), shortcut(2410, 2580, 87),
@@ -23,7 +30,7 @@ const yard = {
   hazards: [
     crate(425, 42, 32), crate(752, 46, 49), crate(1380, 44, 33),
     crate(1920, 54, 57), crate(2195, 46, 42), crate(2478, 57, 54),
-    cart(3040, 61, 2.65), crate(3600, 49, 52), crate(3975, 46, 40),
+    cart(3040, 61, 2.65), { ...load(3620, 66, 62, 3.2), lift: 20 }, crate(3975, 46, 40),
     crate(4600, 49, 44), cart(5000, 64, 2.55), crate(5490, 51, 55),
     crate(6115, 56, 44), crate(6430, 49, 57),
   ],
@@ -40,9 +47,9 @@ const yard = {
 }
 
 const quay = {
-  id: 'quay', title: '저녁 의장 부두', rank: '도전', length: 7720, speed: 293, target: 26.1,
-  summary: '움직이는 운반차와 높은 연결 통로 사이로 지름길을 노려요.',
-  zones: [[0, '의장 창고'], [1570, '연결 데크'], [3460, '도크 수문'], [5380, '등대 안벽']],
+  id: 'quay', title: '저녁 시운전', rank: '도전', length: 7720, speed: 293, target: 30.2,
+  summary: '다른 장비 조건과 시운전 결과를 맞춰요.',
+  stops: [1480, 3405, 5215, 7720], voltage: 12, lampOn: false,
   ground: [[-240, 1120], [1295, 2795], [3010, 4200], [4430, 5830], [6055, 7940]],
   decks: [
     slipway(680, 895, 50), shortcut(921, 1104, 107), shortcut(1229, 1455, 101),
@@ -52,8 +59,8 @@ const quay = {
   ],
   hazards: [
     cart(431, 48, 2.13), crate(736, 55, 46), crate(985, 45, 54),
-    crate(1520, 46, 48), cart(1847, 65, 2.33), load(2230, 72, 43, 2.62), crate(2605, 51, 57),
-    cart(3260, 66, 2.25), crate(3555, 61, 58), load(3920, 65, 49, 2.51), crate(4069, 44, 41),
+    crate(1520, 46, 48), cart(1847, 65, 2.33), crate(2230, 44, 46), crate(2605, 51, 57),
+    cart(3260, 66, 2.25), crate(3555, 61, 58), { ...load(3920, 65, 49, 2.51), lift: 21 }, crate(4069, 44, 41),
     crate(4685, 52, 46), cart(4970, 68, 2.6), crate(5460, 54, 55), crate(5680, 52, 43),
     load(6245, 61, 37, 2.2), cart(6510, 76, 2.65), crate(6820, 54, 56), crate(7110, 57, 42),
   ],
@@ -72,6 +79,13 @@ const quay = {
 export const courses = [yard, quay].map((course) => ({
   ...course,
   surfaces: [...course.ground.map(([start, end]) => slipway(start, end)), ...course.decks],
+  hazards: course.hazards.map((obstacle, index) => {
+    const stage = course.stops.findIndex((end) => obstacle.x < end)
+    if (stage === 0) return { ...obstacle, look: index % 2 ? 'plans' : 'files' }
+    if (stage === 1) return { ...obstacle, look: index % 2 ? 'reel' : 'spec', label: `${index % 3 ? course.voltage : 36 - course.voltage} V` }
+    if (stage === 3) return { ...obstacle, look: index % 2 ? 'test' : 'cable', label: index % 2 ? '판독' : '' }
+    return obstacle
+  }),
 }))
 
 export const shipParts = [

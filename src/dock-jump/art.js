@@ -1,4 +1,5 @@
-import { ghostPosition, obstacleX } from './model.js'
+import { ghostPosition, obstacleBottom, obstacleX } from './model.js'
+import { jobs } from './courses.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
@@ -181,11 +182,82 @@ function directionSign(ctx, x, height) {
   ctx.fillText('↑ 지름길', x, y + 15)
 }
 
-function obstacleArt(ctx, obstacle, x) {
-  const y = -obstacle.bottom
+function propLabel(ctx, text, x, y, color = '#f7ffe9', size = 12) {
+  ctx.font = `850 ${size}px system-ui, sans-serif`
+  ctx.textAlign = 'center'
+  ctx.fillStyle = color
+  ctx.fillText(text, x, y)
+}
+
+function designOffice(ctx, width, field, ground, camera, detailed) {
+  const paint = ctx.createLinearGradient(0, 0, 0, ground)
+  paint.addColorStop(0, detailed ? '#102f4a' : '#9fc9d0')
+  paint.addColorStop(1, detailed ? '#397b91' : '#eaf2db')
+  ctx.fillStyle = paint
+  ctx.fillRect(0, 0, width, field)
+  ctx.fillStyle = detailed ? '#133649' : '#617f87'
+  ctx.fillRect(0, ground - 14, width, field - ground + 14)
+  drawRange(camera, width, 233, .53, (x, index) => {
+    const top = ground - 213 + wrap(index, 2) * 21
+    round(ctx, x + 17, top, 183, 153, 9, detailed ? '#163851' : '#729ca7')
+    round(ctx, x + 23, top + 6, 171, 134, 5, detailed ? '#225371' : '#c4e6e2')
+    if (detailed) {
+      for (let line = 1; line <= 7; line += 1) {
+        stroke(ctx, [[x + 25 + line * 21, top + 8], [x + 25 + line * 21, top + 138]], '#75c6da40')
+      }
+      for (let line = 1; line <= 6; line += 1) {
+        stroke(ctx, [[x + 23, top + 7 + line * 19], [x + 193, top + 7 + line * 19]], '#75c6da40')
+      }
+      stroke(ctx, [[x + 44, top + 83], [x + 70, top + 44], [x + 153, top + 44], [x + 174, top + 77], [x + 84, top + 91], [x + 44, top + 83]], '#a2e3dc', 2)
+      stroke(ctx, [[x + 127, top + 49], [x + 127, top + 78], [x + 155, top + 78]], '#dcbe80', 2)
+      propLabel(ctx, '배치도', x + 110, top + 121, '#b8d8e3', 13)
+    } else {
+      polygon(ctx, [[x + 23, top + 124], [x + 58, top + 100], [x + 100, top + 111], [x + 139, top + 91], [x + 193, top + 108], [x + 193, top + 140], [x + 23, top + 140]], '#a2cccf')
+      stroke(ctx, [[x + 106, top + 7], [x + 106, top + 139]], '#668d9a', 3)
+      stroke(ctx, [[x + 24, top + 72], [x + 193, top + 72]], '#668d9a', 3)
+      ctx.fillStyle = '#c7ab84'
+      ctx.fillRect(x - 17, ground - 38, 176, 10)
+      ctx.fillStyle = '#536d7a'
+      ctx.fillRect(x + 7, ground - 30, 8, 22)
+      ctx.fillRect(x + 138, ground - 30, 8, 22)
+    }
+  })
+}
+
+function trialStation(ctx, x, lampOn) {
+  round(ctx, x - 54, -135, 108, 70, 7, '#16394d')
+  round(ctx, x - 49, -130, 98, 60, 5, '#244e61')
+  propLabel(ctx, '작업등 시험', x - 6, -110, '#d2e9e8')
+  oval(ctx, x + 33, -111, 8, 8, lampOn ? '#98f9b4' : '#a36764')
+  propLabel(ctx, lampOn ? '켜짐' : '꺼짐', x, -86, lampOn ? '#adf9ce' : '#ffbd9c', 18)
+  stroke(ctx, [[x - 31, -66], [x - 31, -18], [x + 31, -18], [x + 31, -66]], '#527482', 4)
+}
+
+function obstacleArt(ctx, obstacle, x, bottom) {
+  const y = -bottom
   const left = x - obstacle.width / 2
   const width = obstacle.width
   const height = obstacle.height
+  if (obstacle.look === 'files' || obstacle.look === 'plans') {
+    const top = y - height
+    round(ctx, left, top, width, height, 4, '#536e84')
+    round(ctx, left + 4, top + 3, width - 8, height - 7, 2, '#fff0ca')
+    for (let row = 8; row < height - 6; row += 7) {
+      stroke(ctx, [[left + 6, top + row], [left + width - 6, top + row]], '#b8c0aa', 1.5)
+    }
+    round(ctx, left + 8, top + 7, width - 16, height - 14, 2, obstacle.look === 'files' ? '#e3c48a' : '#6999b0')
+    propLabel(ctx, obstacle.look === 'files' ? '요구' : '도면', x, y - height / 2 + 4, obstacle.look === 'files' ? '#4c493d' : '#e9ffff')
+    return
+  }
+  if (obstacle.look === 'spec' || obstacle.look === 'reel') {
+    round(ctx, left, y - height, width, height, 4, '#20394f')
+    round(ctx, left + 4, y - height + 4, width - 8, height - 8, 3, '#3d6b7d')
+    if (obstacle.look === 'reel') {
+      oval(ctx, x, y - height * .46, width * .35, height * .32, '#e4bd82')
+      oval(ctx, x, y - height * .46, width * .2, height * .17, '#36556c')
+    } else propLabel(ctx, obstacle.label, x, y - height * .44, '#e2ffec')
+    return
+  }
   if (obstacle.kind === 'load') stroke(ctx, [[x - 15, y - 160], [x, y - height], [x + 16, y - 160]], '#2a4968ab', 2)
   const steel = obstacle.kind === 'cart' ? '#db8453' : '#385c75'
   round(ctx, left, y - height, width, height, 4, '#1a344c')
@@ -199,6 +271,12 @@ function obstacleArt(ctx, obstacle, x) {
     oval(ctx, x - width / 3, y - 5, 7, 7, '#0f2538')
     oval(ctx, x + width / 3, y - 5, 7, 7, '#0f2538')
     oval(ctx, x + width / 3, y - height + 11, 4, 3, '#fff1aa')
+  }
+  if (obstacle.look === 'test') {
+    round(ctx, left + 9, y - height + 8, width - 18, 13, 3, '#16384b')
+    propLabel(ctx, '시험', x, y - height + 18, '#c4f4df', 9)
+  } else if (obstacle.look === 'cable') {
+    stroke(ctx, [[x - 7, y - height * .55], [x, y - height * .65], [x + 7, y - height * .53]], '#bbedd9', 3)
   }
 }
 
@@ -239,6 +317,12 @@ function avatar(ctx, x, y, pose, ghost = false) {
   round(ctx, -8, -47, 22, 11, [6, 7, 1, 1], ghost ? '#99ffed' : '#ff9a39')
   round(ctx, -10, -38.5, 27, 3.7, 2, ghost ? '#d2ffed' : '#f6c367')
   stroke(ctx, [[6, -27], [12 + lead / 2, -21], [14 + lead / 2, -24 - kick]], glove, 6)
+  if (pose.cargo === 'production') {
+    round(ctx, -16, -30, 14, 17, 3, '#ae744d')
+    stroke(ctx, [[-11, -28], [-11, -15]], '#f5c681', 3)
+  } else if (pose.cargo) {
+    round(ctx, -14, -28, 9, 12, 1.6, pose.cargo === 'detail' ? '#91ddeb' : '#f2e4bb')
+  }
   ctx.restore()
 }
 
@@ -253,7 +337,7 @@ function finishGate(ctx, x) {
   ctx.fillStyle = '#f3fff4'
   ctx.textAlign = 'center'
   ctx.font = '900 14px system-ui, sans-serif'
-  ctx.fillText('도착', x, -124)
+  ctx.fillText('보고', x, -124)
 }
 
 export function mountTrack(canvas, reduce) {
@@ -291,7 +375,8 @@ export function mountTrack(canvas, reduce) {
       const ground = field * .73 + Math.max(0, run.y + 60 - field * .7) * .55
       const camera = run.x - worldWidth * .24
       ctx.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
-      drawHarbor(ctx, worldWidth, field, ground, camera, run.time, inks[run.course.id === 'quay' ? 'evening' : 'day'])
+      if (run.stage < 2) designOffice(ctx, worldWidth, field, ground, camera, run.stage === 1)
+      else drawHarbor(ctx, worldWidth, field, ground, camera, run.motionTime, inks[run.stage === 3 || run.course.id === 'quay' ? 'evening' : 'day'])
       ctx.save()
       ctx.translate(-camera, ground)
       for (const deck of run.course.surfaces) drawDeck(ctx, deck, camera, worldWidth)
@@ -299,21 +384,23 @@ export function mountTrack(canvas, reduce) {
         if (!deck.fast && Math.abs(deck.start - camera - worldWidth / 2) < worldWidth / 2) directionSign(ctx, deck.start + 32, deck.height)
       }
       for (const obstacle of run.course.hazards) {
-        const x = obstacleX(obstacle, run.time)
-        if (x > camera - 110 && x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, x)
+        const x = obstacleX(obstacle, run.motionTime)
+        if (x > camera - 110 && x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, x, obstacleBottom(obstacle, run.motionTime))
       }
       for (const [index, part] of run.course.bolts.entries()) {
         if (run.collected.has(index) || part.x < camera - 20 || part.x > camera + worldWidth + 20) continue
         nut(ctx, part, reduce ? 0 : run.time, index)
       }
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
+      const station = run.course.length - 395
+      if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
       const prior = ghostPosition(ghost, run.time)
       if (prior && prior.x > camera - 50 && prior.x < camera + worldWidth + 50 && prior.y > -60) {
         avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: run.time }, true)
       }
       if (run.recovery <= 0) {
         if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
-        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.time, hurt: run.hurt > 0 })
+        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0, cargo: jobs[run.stage].id })
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {

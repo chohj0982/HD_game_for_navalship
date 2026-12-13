@@ -1,13 +1,13 @@
 import './styles.css'
-import { courses, shipParts } from './courses.js'
+import { courses, jobs, shipParts } from './courses.js'
 import { mountTrack, paintDock } from './art.js'
-import { jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
+import { answerGate, jumpsLeft, newRun, queueJump, releaseJump, tickRun } from './model.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
 const homeButton = document.querySelector('#dock-home')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-const storageKey = 'dock-jump-save-v1'
+const storageKey = 'dock-jump-save-v2'
 const step = 1 / 120
 const emptySave = () => ({ bolts: 0, ship: 0, records: {} })
 function fmt(seconds) {
@@ -20,11 +20,12 @@ function fmt(seconds) {
 
 function readSave() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey))
+    const current = localStorage.getItem(storageKey)
+    const saved = JSON.parse(current ?? localStorage.getItem('dock-jump-save-v1'))
     if (Number.isInteger(saved?.bolts) && saved.bolts >= 0 && Number.isInteger(saved.ship) &&
       saved.ship >= 0 && saved.ship <= shipParts.length && saved.records && typeof saved.records === 'object') {
       const records = {}
-      for (const { id } of courses) {
+      for (const { id } of current ? courses : []) {
         const record = saved.records[id]
         if (Number.isFinite(record?.time) && record.time > 0 && Array.isArray(record.ghost)) records[id] = record
       }
@@ -94,9 +95,9 @@ function showHub(focusAction = '') {
   app.innerHTML = `
     <section class="cover">
       <div class="cover-copy">
-        <p class="genre">조선소 타임어택</p>
+        <p class="genre">함정사업부 · 신입의 첫 현장</p>
         <h1 tabindex="-1">도크 점프<span>.</span></h1>
-        <p class="pitch">두 번의 점프로 안벽까지.</p>
+        <p class="pitch">요구서를 받아 시운전까지 달려요.</p>
         <button class="primary start" data-action="start" type="button">달리기 시작 <span aria-hidden="true">→</span></button>
         <span class="selected-track">${selected.title}</span>
       </div>
@@ -109,7 +110,7 @@ function showHub(focusAction = '') {
             <button class="route-card" type="button" data-action="course" data-course="${course.id}"
               aria-pressed="${selected.id === course.id}" ${unlocked(course) ? '' : 'disabled'}>
               <span class="route-art" data-variant="${course.id}" aria-hidden="true"><i></i><i></i><b></b></span>
-              <span><strong>${course.title}</strong><small>${unlocked(course) ? course.summary : '블록 야적장 완주 후 열려요'}</small></span>
+              <span><strong>${course.title}</strong><small>${unlocked(course) ? course.summary : '주간 순회 완주 후 열려요'}</small></span>
               <span class="route-time">${save.records[course.id] ? fmt(save.records[course.id].time) : course.rank}</span>
             </button>
           `).join('')}
@@ -135,20 +136,24 @@ function showHub(focusAction = '') {
 }
 
 function updateHud() {
-  const { elapsed, cargo, progress, zone, pips } = session
+  const { elapsed, cargo, progress, zone, goal, pips } = session
   const elapsedText = fmt(run.time)
   if (elapsed.textContent !== elapsedText) elapsed.textContent = elapsedText
   const picked = String(run.parts)
   if (cargo.textContent !== picked) cargo.textContent = picked
   progress.style.setProperty('--progress', `${Math.min(100, run.x / run.course.length * 100)}%`)
-  const currentZone = run.course.zones.findLast(([distance]) => distance <= run.x)?.[1]
-  if (zone.textContent !== currentZone) zone.textContent = currentZone
+  const job = jobs[run.stage]
+  if (zone.textContent !== job.label) zone.textContent = job.label
+  if (goal.textContent !== job.goal) goal.textContent = job.goal
+  app.dataset.job = job.id
   const remaining = jumpsLeft(run)
   if (pips.dataset.remaining !== String(remaining)) pips.dataset.remaining = String(remaining)
 }
 
 function feedbackFor(event) {
   const messages = { shortcut: '지름길 가속', hit: '충돌 · 감속', fall: '발판으로 복귀' }
+  if (event === 'handoff') messages.handoff = jobs[run.handedOff.at(-1)].delivery
+  if (event === 'gate') showGate()
   if (messages[event]) {
     session.cue.textContent = messages[event]
     session.cue.dataset.effect = event
@@ -156,6 +161,40 @@ function feedbackFor(event) {
   }
   track.burst(run, event)
   playSound(event)
+}
+
+function showGate() {
+  jumpUp()
+  const detail = run.gate === 1
+  session.gate.hidden = false
+  session.gate.innerHTML = `
+    <div class="job-card">
+      <p>${detail ? '상세설계 인계' : '시운전 보고'}</p>
+      <h2>${detail ? '요구에 맞는 작업도를 골라요' : '작업등 반응을 보고해요'}</h2>
+      <div class="job-evidence">${detail
+        ? `<span>선주 요구서</span><strong>작업등 ${run.course.voltage} V</strong>`
+        : `<span>기대 · 켜짐</span><strong>실제 · ${run.course.lampOn ? '켜짐' : '꺼짐'}</strong>`
+      }</div>
+      <div class="job-options">${detail
+        ? '<button type="button" class="utility" data-action="answer" data-value="12">12 V 작업도</button><button type="button" class="utility" data-action="answer" data-value="24">24 V 작업도</button>'
+        : '<button type="button" class="utility" data-action="answer" data-value="normal">정상 보고</button><button type="button" class="utility" data-action="answer" data-value="different">이상 보고</button>'
+      }</div>
+      <p class="gate-feedback" role="status"></p>
+    </div>`
+  session.gate.querySelector('button').focus({ preventScroll: true })
+}
+
+function respond(value) {
+  if (!session || run.gate === null) return
+  const detail = run.gate === 1
+  if (!answerGate(run, value)) {
+    session.gate.querySelector('.gate-feedback').textContent = detail ? '요구서의 전압과 맞춰요 · 1.2초 추가' : '기대 동작과 실제 반응을 다시 비교해요 · 1.2초 추가'
+    updateHud()
+    return
+  }
+  session.gate.hidden = true
+  session.jumpButton.focus({ preventScroll: true })
+  updateHud()
 }
 
 function drawLoop(now) {
@@ -167,10 +206,11 @@ function drawLoop(now) {
       if (session.countdown <= 0) session.ready.hidden = true
     } else {
       session.budget += delta
-      while (session.budget >= step && !run.done) {
+      while (session.budget >= step && !run.done && run.gate === null) {
         tickRun(run, step)
         session.budget -= step
       }
+      if (run.gate !== null) session.budget = 0
       for (const event of run.events.splice(0)) feedbackFor(event)
       if (run.time > session.cueUntil) session.cue.textContent = ''
       updateHud()
@@ -189,7 +229,7 @@ function startRun() {
   app.innerHTML = `
     <section class="race" aria-label="${selected.title} 타임어택">
       <div class="race-top">
-        <div class="race-track"><p data-zone>${selected.zones[0][1]}</p><h1 tabindex="-1">${selected.title}</h1></div>
+        <div class="race-track"><p data-zone>${jobs[0].label}</p><h1 tabindex="-1" data-goal>${jobs[0].goal}</h1></div>
         <div class="race-values">
           <span class="race-clock" data-time>00:00.00</span>
           <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
@@ -202,6 +242,7 @@ function startRun() {
         <div class="race-ready">준비</div>
         <div class="race-cue" role="status"></div>
         <div class="ghost-label">${prior ? `최고 기록 ${fmt(prior.time)}` : `목표 기록 ${fmt(selected.target)}`}</div>
+        <div class="gate-layer" hidden></div>
         <div class="pause-layer" hidden>
           <h2>일시정지</h2>
           <button type="button" class="primary" data-action="resume">이어 달리기</button>
@@ -223,9 +264,9 @@ function startRun() {
   track = mountTrack(canvas, reduce)
   session = {
     ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
-    progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'),
+    progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'), goal: app.querySelector('[data-goal]'),
     pips: app.querySelector('.jump-pips'), ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
-    layer: app.querySelector('.pause-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
+    layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
     budget: 0, cueUntil: 0, paused: false,
   }
   for (const target of [canvas, jumpButton]) {
@@ -243,12 +284,13 @@ function startRun() {
     }
   })
   track.draw(run, session.ghost)
+  updateHud()
   heading()
   frame = requestAnimationFrame(drawLoop)
 }
 
 function jumpDown() {
-  if (!session || session.paused || session.countdown > 0) return
+  if (!session || session.paused || session.countdown > 0 || run.gate !== null) return
   queueJump(run)
   session.jumpButton.dataset.down = 'true'
 }
@@ -260,7 +302,7 @@ function jumpUp() {
 }
 
 function pause(paused) {
-  if (!session || run.done) return
+  if (!session || run.done || run.gate !== null) return
   session.paused = paused
   session.layer.hidden = !paused
   jumpUp()
@@ -279,7 +321,7 @@ function showFinish() {
   if (best) save.records[course.id] = { time: run.time, ghost: run.ghost }
   save.bolts += received
   writeSave()
-  const clear = { time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size }
+  const clear = { time: run.time, hits: run.collisions, falls: run.falls, shortcuts: run.shortcuts.size, work: [...run.handedOff] }
   closeScreen()
   run = null
   app.dataset.screen = 'finish'
@@ -294,11 +336,14 @@ function showFinish() {
           <div><dt>충돌 · 복귀</dt><dd>${clear.hits + clear.falls}회</dd></div>
         </dl>
         ${targetBonus ? '<p class="unlock">목표 기록 달성 · 보너스 부품 8개</p>' : ''}
-        ${reachedNext ? '<p class="unlock">저녁 의장 부두가 열렸어요</p>' : ''}
+        ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
+        <ol class="work-log" aria-label="신입의 인계 기록">
+          ${clear.work.map((index) => `<li><strong>${jobs[index].label} · ${jobs[index].delivery}</strong><p>${jobs[index].lesson}</p></li>`).join('')}
+        </ol>
         <div class="finish-actions">
           <button class="primary" type="button" data-action="restart">다시 달리기 <span aria-hidden="true">↻</span></button>
           <button class="utility" type="button" data-action="hub">부두로</button>
-          ${reachedNext ? '<button class="utility" type="button" data-action="next-course">의장 부두 달리기 →</button>' : ''}
+          ${reachedNext ? '<button class="utility" type="button" data-action="next-course">저녁 시운전 →</button>' : ''}
         </div>
       </div>
     </section>
@@ -309,7 +354,7 @@ function showFinish() {
 app.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]')
   if (!button || button.disabled) return
-  const { action, course } = button.dataset
+  const { action, course, value } = button.dataset
   if (action === 'start' || action === 'restart') startRun()
   else if (action === 'course') {
     selected = courses.find((candidate) => candidate.id === course && unlocked(candidate)) ?? selected
@@ -321,7 +366,8 @@ app.addEventListener('click', (event) => {
     save.ship += 1
     writeSave()
     showHub('build')
-  } else if (action === 'pause') pause(true)
+  } else if (action === 'answer') respond(value)
+  else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
   else if (action === 'hub') showHub()
   else if (action === 'next-course') {
@@ -331,7 +377,7 @@ app.addEventListener('click', (event) => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (!session) return
+  if (!session || run.gate !== null) return
   if (event.key === 'Escape') {
     event.preventDefault()
     pause(!session.paused)

@@ -9,10 +9,11 @@ const bufferTime = .12
 
 export function newRun(course) {
   return {
-    course, x: 72, y: 0, vx: course.speed * .7, vy: 0, time: 0,
+    course, x: 72, y: 0, vx: course.speed * .7, vy: 0, time: 0, motionTime: 0,
     floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
+    stage: 0, gate: null, handedOff: [], corrections: 0,
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
   }
 }
@@ -21,8 +22,12 @@ export function obstacleX(obstacle, time) {
   return obstacle.swing ? obstacle.x + Math.sin(time * 2 * Math.PI / obstacle.period) * obstacle.swing : obstacle.x
 }
 
+export function obstacleBottom(obstacle, time) {
+  return obstacle.bottom + (obstacle.lift ? Math.sin(time * 2 * Math.PI / obstacle.period + Math.PI / 3) * obstacle.lift : 0)
+}
+
 export function queueJump(run) {
-  if (run.done || run.recovery > 0) return
+  if (run.done || run.gate !== null || run.recovery > 0) return
   run.holding = true
   run.buffer = bufferTime
 }
@@ -71,7 +76,7 @@ function settle(run, floor, wasGrounded) {
     run.events.push('shortcut')
   }
   if (floor.height === 0 && run.x > floor.start + 25 && run.x + 125 < floor.end) {
-    const drivenOver = run.course.hazards.some((obstacle) => Math.abs(obstacleX(obstacle, run.time) - run.x) < 133)
+    const drivenOver = run.course.hazards.some((obstacle) => Math.abs(obstacleX(obstacle, run.motionTime) - run.x) < 133)
     if (!drivenOver) run.safeX = run.x
   }
 }
@@ -88,8 +93,9 @@ function collect(run) {
 function collide(run) {
   if (run.hurt > 0) return
   for (const [index, obstacle] of run.course.hazards.entries()) {
-    if (run.passed.has(index) || run.y + runnerBody.height < obstacle.bottom || run.y > obstacle.bottom + obstacle.height - 2) continue
-    const center = obstacleX(obstacle, run.time)
+    const bottom = obstacleBottom(obstacle, run.motionTime)
+    if (run.passed.has(index) || run.y + runnerBody.height < bottom || run.y > bottom + obstacle.height - 2) continue
+    const center = obstacleX(obstacle, run.motionTime)
     if (Math.abs(run.x - center) >= obstacle.width / 2 + hitRadius - 3) continue
     run.passed.add(index)
     run.collisions += 1
@@ -107,9 +113,36 @@ function updateGhost(run) {
   }
 }
 
+function handOff(run) {
+  run.handedOff.push(run.stage)
+  if (run.stage === run.course.stops.length - 1) {
+    run.done = true
+    run.events.push('finish')
+  } else {
+    run.stage += 1
+    run.safeX = run.x
+    run.events.push('handoff')
+  }
+}
+
+export function answerGate(run, value) {
+  if (run.gate === null || run.done) return false
+  const expected = run.gate === 1 ? String(run.course.voltage) : run.course.lampOn ? 'normal' : 'different'
+  if (value !== expected) {
+    run.corrections += 1
+    run.time += 1.2
+    updateGhost(run)
+    return false
+  }
+  run.gate = null
+  handOff(run)
+  return true
+}
+
 export function tickRun(run, seconds) {
-  if (run.done) return
+  if (run.done || run.gate !== null) return
   run.time += seconds
+  run.motionTime += seconds
   if (run.recovery > 0) {
     run.recovery = Math.max(0, run.recovery - seconds)
     if (run.recovery === 0) {
@@ -129,7 +162,8 @@ export function tickRun(run, seconds) {
   jump(run)
   run.buffer = Math.max(0, run.buffer - seconds)
   run.hurt = Math.max(0, run.hurt - seconds)
-  const pace = run.course.speed * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
+  const parcel = run.stage === 2 ? .96 : 1
+  const pace = run.course.speed * parcel * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1)
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
   const previousY = run.y
@@ -151,7 +185,16 @@ export function tickRun(run, seconds) {
     run.holding = false
     run.events.push('fall')
   }
-  if (run.x >= run.course.length) {
+  const stop = run.course.stops?.[run.stage]
+  if (stop !== undefined && run.x >= stop && run.recovery === 0) {
+    run.x = stop
+    if (run.stage === 1 || run.stage === 3) {
+      run.gate = run.stage
+      run.buffer = 0
+      run.holding = false
+      run.events.push('gate')
+    } else handOff(run)
+  } else if (!run.course.stops && run.x >= run.course.length) {
     run.done = true
     run.events.push('finish')
   }
