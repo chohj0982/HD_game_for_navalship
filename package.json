@@ -16,5 +16,8 @@
     "@anthropic-ai/claude-code": "2.1.337",
     "vite": "8.4.2",
     "vite-plugin-singlefile": "2.3.4"
+  },
+  "dependencies": {
+    "matter-js": "0.20.0"
   }
 }

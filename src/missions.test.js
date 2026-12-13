@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { conduitLevels, equipment, themes } from './missions.js'
 import { assemblyFor, reportIssues, reportMatches, reviewFan, reviewPipes, stageScore, traceConduit, trialFor } from './review.js'
-import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
+import { advanceCrane, advanceDrop, carriedPose, craneDock, craneLoads, createCrane, createYard, fastenLoad, releaseLoad, removeLooseLoad, steerCrane } from './crane-motion.js'
 
 function boardFor(cells) {
   const board = Array(15).fill(null)
@@ -41,35 +41,53 @@ test('조명과 문 열림 표시등은 각자의 트레이와 단자를 가진�
   assert.notEqual(equipment.lamp.terminal, equipment.indicator.terminal)
 })
 
-test('크레인은 적재대 위에서 집고 이동할 때 집게와 블록이 다르게 움직인다', () => {
-  const crane = createCrane()
-  assert.equal(canLift(crane), true)
-  steerCrane(crane, 1.5)
-  assert.equal(crane.target, .92)
-  const projected = advanceCrane(crane, .04, craneLoads[2], false)
-  assert.ok(projected < crane.trolley)
-  assert.equal(canLift(crane), false)
+test('설비는 무게중심에서 벗어나 집으면 기울고, 급히 이동하면 뒤로 흔들린다', () => {
+  const rig = createCrane()
+  const load = craneLoads[1]
+  rig.grip = -34
+  for (let frame = 0; frame < 110; frame += 1) advanceCrane(rig, 1 / 60, load, 'upper')
+  assert.ok(carriedPose(rig, load).angle > .35)
+  steerCrane(rig, 700)
+  advanceCrane(rig, 1 / 60, load, 'upper')
+  assert.ok(rig.sway < -20)
 })
 
-test('층이 올라갈수록 안착 범위가 좁아지고 상부 홈은 방향을 확인한다', () => {
-  const plan = assemblyFor({ theme: 'pipe', design: { side: 'lower' } })
-  const target = craneDock.target
-  assert.deepEqual(reviewCraneDrop(craneLoads[0], target + .05, 'upper', plan.side), { issue: null, precise: false })
-  assert.equal(reviewCraneDrop(craneLoads[1], target - .05, 'upper', plan.side).issue, 'left')
-  assert.equal(reviewCraneDrop(craneLoads[2], target + .05, 'lower', plan.side).issue, 'right')
-  assert.equal(reviewCraneDrop(craneLoads[2], target, 'upper', plan.side).issue, 'notch')
-  assert.deepEqual(reviewCraneDrop(craneLoads[2], target, 'lower', plan.side), { issue: null, precise: true })
-  assert.match(assemblyFor({ theme: 'noise', design: { part: 'mount', slot: 'B' } }).base, /받침/)
-})
-
-test('흔들림 안정화 시 상부 블록 정지 위치에서 안착 범위를 확보할 수 있다', () => {
-  const crane = createCrane()
-  steerCrane(crane, craneDock.target)
-  let settled
-  for (let frame = 0; frame < 300; frame += 1) {
-    settled = advanceCrane(crane, 1 / 60, craneLoads[2], true)
+function land(yard, load, x, vx = 0, side = 'upper', target = 'upper') {
+  releaseLoad(yard, load, { x, y: yard.support.y - 90, angle: 0 }, { x: vx, y: 0, angle: 0 }, side)
+  for (let frame = 0; frame < 260; frame += 1) {
+    const settled = advanceDrop(yard, 1 / 60, load, side, target)
+    if (settled) return settled
   }
-  assert.equal(reviewCraneDrop(craneLoads[2], settled, 'lower', 'lower').issue, null)
+  assert.fail('블록이 멈추지 않음')
+}
+
+test('같은 위치에서 놓아도 이동 중인 블록의 충돌과 최종 위치가 달라진다', () => {
+  const load = craneLoads[0]
+  const centered = land(createYard(), load, craneDock.bayX)
+  const moving = land(createYard(), load, craneDock.bayX, 490)
+  assert.equal(centered.issue, null)
+  assert.ok(centered.strike && moving.strike)
+  assert.ok(moving.issue)
+  assert.ok(moving.pose.x - centered.pose.x > 110)
+})
+
+test('다음 층은 실제로 안착한 위치를 받침으로 삼고, 틀린 홈은 같은 층만 다시 놓는다', () => {
+  const yard = createYard()
+  const plan = assemblyFor({ theme: 'pipe', design: { side: 'lower' } })
+  const [base, module, cap] = craneLoads
+  const footing = land(yard, base, craneDock.bayX + 34)
+  assert.equal(footing.issue, null)
+  assert.ok(footing.pose.x > craneDock.bayX + 24)
+  fastenLoad(yard, footing.pose, base, module)
+  assert.equal(yard.support.x, footing.pose.x)
+  const equipment = land(yard, module, yard.support.x)
+  assert.equal(equipment.issue, null)
+  fastenLoad(yard, equipment.pose, module, cap)
+  const support = yard.support
+  assert.equal(land(yard, cap, support.x, 0, 'upper', plan.side).issue, 'notch')
+  removeLooseLoad(yard)
+  assert.equal(yard.support, support)
+  assert.equal(land(yard, cap, support.x, 0, 'lower', plan.side).issue, null)
 })
 
 test('정상·이상은 설계 기록과 별도로 생성되며 보고에 두 실제 관찰과 판정이 필요하다', () => {

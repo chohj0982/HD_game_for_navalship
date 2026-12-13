@@ -1,24 +1,10 @@
-import { craneDock, craneLoads } from './crane-motion.js'
+import { ballastOf, craneDock, craneLoads } from './crane-motion.js'
 
-const trackY = .13
-export const craneLayerHeight = .111
-const deckY = .849
 const palette = [
   ['#67b6d3', '#254e69', '#b6e3f0'],
   ['#85d3bb', '#2e6c63', '#c1f5e3'],
   ['#ffd08a', '#946339', '#fff0cc'],
 ]
-const fitColor = {
-  precise: '#c6ffe5',
-  contact: '#91ebce',
-  missed: '#ff947b',
-  moving: '#ffce8d',
-}
-
-export const craneHoist = .34
-export const craneEmptyHook = .38
-export const craneHeight = (index) => deckY - (index + 1) * craneLayerHeight
-
 function polygon(context, points, color) {
   context.beginPath()
   points.forEach(([x, y], index) => {
@@ -56,57 +42,6 @@ export function setupCraneCanvas(canvas) {
   shade.addColorStop(.65, '#132c4160')
   shade.addColorStop(1, '#102a3be8')
   return { context, width, height, shade }
-}
-
-function drawDock({ context, width, height, shade }, rail, deck, pickup, center, ready) {
-  context.clearRect(0, 0, width, height)
-  context.fillStyle = shade
-  context.fillRect(0, 0, width, height)
-
-  const left = width * .043
-  const span = width - 2 * left
-  context.fillStyle = '#192b3c'
-  context.fillRect(left, rail, 6, deck - rail)
-  context.fillRect(width - left - 6, rail, 6, deck - rail)
-  context.fillStyle = '#536b7a'
-  context.fillRect(left, rail, 2, deck - rail)
-  context.fillRect(width - left - 6, rail, 2, deck - rail)
-
-  context.fillStyle = '#283e4f'
-  context.fillRect(left, rail - 13, span, 20)
-  context.fillStyle = '#95a5ab'
-  context.fillRect(left, rail - 13, span, 2)
-  context.fillStyle = '#bb9771'
-  context.fillRect(left, rail + 3, span, 4)
-  context.strokeStyle = '#76909e'
-  context.lineWidth = 1
-  context.beginPath()
-  for (let start = left + 7; start + 8 < width - left; start += 16) {
-    line(context, start, rail + 1, start + 8, rail - 9)
-  }
-  context.stroke()
-
-  context.fillStyle = '#152737'
-  context.fillRect(0, deck + 4, width, height - deck)
-  context.fillStyle = '#4d6673'
-  context.fillRect(0, deck, width, 6)
-  context.fillStyle = '#29404e'
-  context.fillRect(0, deck + 8, width, 2)
-  context.save()
-  context.strokeStyle = '#ba9262'
-  context.lineWidth = 2
-  context.setLineDash([7, 6])
-  context.beginPath()
-  line(context, left, deck + 11, width - left, deck + 11)
-  context.stroke()
-  context.restore()
-
-  context.fillStyle = ready ? '#7db9a7' : '#607f8f'
-  context.fillRect(pickup - width * .183, deck - 2, width * .366, 6)
-  context.fillStyle = '#a6cbd0'
-  context.fillRect(center - width * .206, deck - 2, width * .412, 6)
-  label(context, '적재대', pickup, deck + 26)
-  label(context, '조립대', center, deck + 26)
 }
 
 function drawSystem(context, x, y, width, height, scene) {
@@ -189,221 +124,202 @@ function drawBlock(context, x, y, width, height, layer, orientation, scene, dim 
 
 const notchX = (center, width, orientation) => center + (orientation === 'upper' ? -.28 : .28) * width
 
-function drawTarget(context, x, y, half, height, tolerance, color) {
-  context.save()
-  context.fillStyle = '#83c8e120'
-  context.fillRect(x - half, y, 2 * half, height)
-  context.strokeStyle = color
-  context.lineWidth = 1
-  context.setLineDash([4, 4])
-  context.strokeRect(x - half, y, 2 * half, height)
-  context.setLineDash([])
-  context.lineWidth = 2
-  context.beginPath()
-  for (const side of [-1, 1]) {
-    const edge = x + side * half
-    line(context, edge, y, edge - side * 10, y)
-    line(context, edge, y, edge, y + 7)
-    line(context, edge, y + height, edge - side * 10, y + height)
-    line(context, edge, y + height, edge, y + height - 7)
-  }
-  context.stroke()
-  context.fillStyle = '#a3d3e181'
-  context.fillRect(x - tolerance, y + height + 4, 2 * tolerance, 2)
-  context.fillStyle = '#d5f7f1'
-  context.fillRect(x - 1, y + height + 2, 2, 6)
-  context.restore()
-}
-
-function drawProjection(context, x, y, dockY, half, height, color, joint) {
-  context.save()
-  context.strokeStyle = color
-  context.globalAlpha = .55
-  context.lineWidth = 1.2
-  context.setLineDash([4, 5])
-  context.beginPath()
-  line(context, x - half, y + height, x - half, dockY)
-  line(context, x + half, y + height, x + half, dockY)
-  context.stroke()
-  context.setLineDash([])
-  context.globalAlpha = .17
-  context.fillStyle = color
-  context.fillRect(x - half, dockY, half * 2, height)
-  context.globalAlpha = .9
-  context.strokeRect(x - half, dockY, half * 2, height)
-  if (joint !== null) context.strokeRect(joint - 3, dockY + 3, 6, height - 6)
-  context.restore()
-}
-
-function drawMiss(context, failure, width, center, half, y, height, orientation) {
-  const missX = failure.position * width
-  const side = failure.issue === 'left' ? -1 : 1
-  const differentNotch = failure.issue === 'notch'
-  const intended = differentNotch ? notchX(center, half * 2, orientation) : center + side * half
-  const actualNotch = orientation === 'upper' ? 'lower' : 'upper'
-  const actual = differentNotch ? notchX(missX, half * 2, actualNotch) : missX + side * half
-  const visibleActual = Math.max(6, Math.min(width - 6, actual))
-  const seam = y + height + 5
-  context.strokeStyle = fitColor.missed
+function drawPlatform(context) {
+  const { width, height, rail, floor, rackX, bayX, supportY } = craneDock
+  context.fillStyle = '#283e4f'
+  context.fillRect(42, rail - 13, width - 84, 21)
+  context.fillStyle = '#95a5ab'
+  context.fillRect(42, rail - 13, width - 84, 2)
+  context.fillStyle = '#bb9771'
+  context.fillRect(42, rail + 4, width - 84, 4)
+  context.strokeStyle = '#76909e'
   context.lineWidth = 1.8
-  context.fillStyle = '#f1876746'
-  context.fillRect(missX - half, y, half * 2, height)
-  context.strokeRect(missX - half, y, half * 2, height)
-  if (differentNotch) context.strokeRect(visibleActual - 3, y + 3, 6, height - 6)
-  polygon(context, [[visibleActual - 4, seam + 6], [visibleActual + 4, seam + 6], [visibleActual, seam]], fitColor.missed)
   context.beginPath()
-  line(context, visibleActual, seam, intended, seam)
+  for (let x = 50; x < width - 56; x += 22) line(context, x, rail + 1, x + 12, rail - 9)
   context.stroke()
+
+  context.fillStyle = '#132a3c'
+  context.fillRect(0, floor, width, height - floor)
+  context.fillStyle = '#577e90'
+  context.fillRect(0, floor, width, 4)
+  context.strokeStyle = '#77969e59'
+  context.setLineDash([9, 9])
   context.beginPath()
-  context.arc(intended, seam, 3, 0, Math.PI * 2)
-  context.fillStyle = fitColor.missed
-  context.fill()
+  line(context, 24, floor + 11, width - 24, floor + 11)
+  context.stroke()
+  context.setLineDash([])
+
+  polygon(context, [[rackX - 185, supportY], [rackX + 185, supportY], [rackX + 163, floor], [rackX - 163, floor]], '#1c3b50')
+  context.fillStyle = '#91afba'
+  context.fillRect(rackX - 185, supportY, 370, 5)
+  polygon(context, [[bayX - 147, floor], [bayX - 118, supportY + 9], [bayX + 118, supportY + 9], [bayX + 147, floor]], '#254456')
+  context.fillStyle = '#608292'
+  context.fillRect(bayX - 120, supportY + 9, 240, 5)
 }
 
-function drawHoist(context, trolley, rail, x, y, holding, ready) {
-  context.strokeStyle = '#d6e2e7'
-  context.lineWidth = 1.2
-  context.beginPath()
-  line(context, trolley - 3, rail + 7, x - 3, y - 9)
-  line(context, trolley + 3, rail + 7, x + 3, y - 9)
-  context.stroke()
-  context.fillStyle = '#263543'
-  context.fillRect(trolley - 14, rail - 11, 28, 19)
-  context.fillStyle = '#ebac63'
-  context.fillRect(trolley - 12, rail - 9, 24, 12)
-  context.fillStyle = '#694d43'
-  context.fillRect(trolley - 7, rail - 6, 14, 6)
-  context.fillStyle = '#ffe3a4'
-  context.fillRect(trolley - 10, rail, 20, 2)
+function drawLoad(context, pose, load, layer, orientation, run, active = false) {
+  context.save()
+  context.translate(pose.x, pose.y)
+  context.rotate(pose.angle)
+  drawBlock(context, -load.width / 2, -load.height / 2, load.width, load.height, layer, orientation, run)
+  if (active) {
+    const x = ballastOf(load, orientation)
+    const y = -load.height / 2
+    polygon(context, [[x - 13, y - 3], [x, y - 15], [x + 13, y - 3], [x, y + 6]], '#ffeba7')
+    context.fillStyle = '#695833'
+    context.fillRect(x - 2, y - 5, 4, 4)
+  }
+  context.restore()
+}
 
-  const spread = holding ? 6 : 11
-  const metal = ready ? '#b2ebcc' : '#ffc881'
-  polygon(context, [[x - 9, y - 11], [x + 9, y - 11], [x + 6, y - 3], [x - 6, y - 3]], metal)
-  context.strokeStyle = metal
+function drawSupport(context, scene) {
+  const { support, load, pose, phase } = scene
+  if (!load) return
+  const holding = phase === 'carry'
+  const span = Math.cos(pose.angle) * load.width / 2
+  for (const x of support.positions) {
+    const covered = holding && Math.abs(pose.x - x) < span
+    context.fillStyle = covered ? '#a4f6d8' : '#d6ad76'
+    context.fillRect(x - craneDock.padWidth / 2, support.y, craneDock.padWidth, 5)
+    context.fillStyle = '#3d5d61'
+    context.fillRect(x - craneDock.padWidth / 2 + 3, support.y + 5, craneDock.padWidth - 6, 2)
+  }
+  if (load.part === 'cap') {
+    const joint = notchX(support.x, load.width, scene.targetOrientation)
+    context.fillStyle = '#f8e0a273'
+    context.fillRect(joint - 4, support.y - load.height + 7, 8, load.height - 14)
+  }
+  if (!holding) return
+  const mass = pose.x + Math.cos(pose.angle) * ballastOf(load, scene.orientation)
+  const base = pose.y + load.height / 2
+  context.strokeStyle = scene.centered ? '#adf1d1a8' : '#ddbb86aa'
+  context.lineWidth = 2
+  context.setLineDash([5, 6])
+  context.beginPath()
+  line(context, mass, base, mass, Math.min(craneDock.floor, support.y))
+  context.stroke()
+  context.setLineDash([])
+}
+
+function drawHoist(context, trolley, hook, holding) {
+  const rail = craneDock.rail
+  context.strokeStyle = '#c8dfed'
   context.lineWidth = 2.2
   context.beginPath()
+  line(context, trolley - 4, rail + 7, hook.x - 4, hook.y - 14)
+  line(context, trolley + 4, rail + 7, hook.x + 4, hook.y - 14)
+  context.stroke()
+  context.fillStyle = '#1a2c3a'
+  context.fillRect(trolley - 19, rail - 12, 38, 21)
+  context.fillStyle = '#e7ae69'
+  context.fillRect(trolley - 16, rail - 10, 32, 13)
+  context.fillStyle = '#765a49'
+  context.fillRect(trolley - 9, rail - 7, 18, 6)
+  context.fillStyle = '#ffe2a3'
+  context.fillRect(trolley - 11, rail, 22, 2)
+
+  const { x, y } = hook
+  const jaw = holding ? 8 : 15
+  const metal = holding ? '#c2f4db' : '#ffc98f'
+  polygon(context, [[x - 13, y - 16], [x + 13, y - 16], [x + 8, y - 6], [x - 8, y - 6]], metal)
+  context.strokeStyle = metal
+  context.lineWidth = 3.4
+  context.beginPath()
   for (const side of [-1, 1]) {
-    context.moveTo(x + side * 5, y - 5)
-    context.lineTo(x + side * spread, y + 1)
-    context.lineTo(x + side * (spread - 3), y + 2)
+    context.moveTo(x + side * 7, y - 8)
+    context.lineTo(x + side * jaw, y + 1)
+    context.lineTo(x + side * (jaw - 4), y + 3)
   }
   context.stroke()
 }
 
-function drawLanding(context, landing, width, height, blockHeight, reduce) {
-  const { kind, layer, position, progress } = landing
-  const color = fitColor[kind]
-  const span = craneLoads[layer].width * width
-  const x = position * width
-  const y = craneHeight(layer) * height + blockHeight + 1
+function drawStrike(context, strike, reduced) {
+  if (!strike || strike.age >= 1) return
+  const color = strike.kind === 'missed' ? '#ff9d81' : strike.kind === 'precise' ? '#d0ffe3' : '#ffe1a4'
+  const reach = reduced ? 12 : 6 + strike.age * 31
   context.save()
+  context.globalAlpha = 1 - strike.age
   context.strokeStyle = color
-  context.globalAlpha = 1 - progress
-  context.lineWidth = kind === 'precise' ? 3 : 2
+  context.lineWidth = 3
   context.beginPath()
-  line(context, x - span * .45, y, x + span * .45, y)
-  context.stroke()
-  if (!reduce && kind !== 'missed') {
-    context.lineWidth = 1.5
-    context.beginPath()
-    for (let spark = -3; spark <= 3; spark += 1) {
-      const start = x + spark * span / 7
-      const rise = (18 + (3 - Math.abs(spark)) * 5) * progress
-      line(context, start + spark * progress * 2.5, y - rise, start + spark * progress * 4, y - rise - 4)
+  line(context, strike.x - reach, strike.y, strike.x + reach, strike.y)
+  if (!reduced) {
+    for (let i = -2; i <= 2; i += 1) {
+      const x = strike.x + i * reach / 2
+      const y = strike.y - (19 - Math.abs(i) * 3) * strike.age
+      line(context, x, y, x + i * 3, y - 6)
     }
-    context.stroke()
   }
+  context.stroke()
   context.restore()
 }
 
-export function drawCrane(surface, scene) {
-  const { context, width, height } = surface
-  const rail = height * trackY
-  const deck = height * deckY
-  const center = width * craneDock.target
-  const pickup = width * craneDock.pickup
-  const blockHeight = height * craneLayerHeight - 3
-  const trolley = scene.trolley * width
-  const layer = scene.placed.length
-  const load = craneLoads[layer]
-  const x = scene.blockX * width
-  const y = scene.blockY * height
-  const parked = scene.phase === 'pickup' || scene.phase === 'complete'
-  const holding = !parked && scene.phase !== 'gripping'
+function drawFault(context, fault, support, load, orientation, target) {
+  if (!fault) return
+  const notch = fault.issue === 'notch'
+  const side = fault.issue === 'left' ? 1 : 0
+  const x = notch ? notchX(fault.pose.x, load.width, orientation) : fault.strike?.x ?? fault.pose.x
+  const y = notch ? fault.pose.y : fault.strike?.y ?? fault.pose.y + load.height / 2
+  const goal = notch ? notchX(support.x, load.width, target) : support.positions[side]
+  const goalY = notch ? y : support.y
+  context.strokeStyle = '#ff9d81'
+  context.lineWidth = 2.5
+  context.beginPath()
+  context.ellipse(x, y, 12, 8, 0, 0, 2 * Math.PI)
+  context.stroke()
+  context.setLineDash([6, 5])
+  context.beginPath()
+  line(context, x, y + 8, goal, goalY + 8)
+  context.stroke()
+  context.setLineDash([])
+  context.fillStyle = '#ff9d81'
+  context.fillRect(goal - 7, goalY - 3, 14, 6)
+}
 
-  drawDock(surface, rail, deck, pickup, center, scene.canLift && !holding)
-  scene.placed.forEach(({ orientation }, index) => {
-    const fitted = craneLoads[index]
-    drawBlock(context, center - fitted.width * width / 2, craneHeight(index) * height, fitted.width * width, blockHeight, index, orientation, scene)
-  })
-
-  if (load) {
-    const dockY = craneHeight(layer) * height
-    const half = load.width * width / 2
-    const fit = scene.judgement?.issue === null
-    const guide = scene.judgement?.precise ? fitColor.precise : fitColor.contact
-    drawTarget(context, center, dockY, half, blockHeight, load.tolerance * width, fit ? guide : scene.approaching ? fitColor.moving : '#94ccdf')
-    if (layer === 2) {
-      const joint = notchX(center, half * 2, scene.targetOrientation)
-      context.fillStyle = '#b9f6e780'
-      context.fillRect(joint - 4, dockY + 3, 8, blockHeight - 6)
-    }
-    if (scene.failure) drawMiss(context, scene.failure, width, center, half, dockY, blockHeight, scene.targetOrientation)
-    if (holding) {
-      if (scene.phase === 'carry' && !scene.failure) {
-        const joint = layer === 2 ? notchX(x, half * 2, scene.orientation) : null
-        drawProjection(context, x, y, dockY, half, blockHeight, fit ? guide : fitColor.moving, joint)
-      }
-      drawBlock(context, x - half, y, half * 2, blockHeight, layer, scene.orientation, scene)
-    } else {
-      const supplyY = craneHeight(0) * height
-      drawBlock(context, pickup - half, supplyY, half * 2, blockHeight, layer, scene.orientation, scene, !scene.canLift)
-      if (scene.canLift && scene.phase === 'pickup') {
-        context.strokeStyle = '#e0fff05c'
-        context.lineWidth = 1.4
-        context.strokeRect(pickup - half - 3, supplyY - 3, half * 2 + 6, blockHeight + 6)
-      }
-    }
+export function drawCrane({ context, width, height, shade }, scene) {
+  context.clearRect(0, 0, width, height)
+  context.fillStyle = shade
+  context.fillRect(0, 0, width, height)
+  context.save()
+  context.scale(width / craneDock.width, height / craneDock.height)
+  drawPlatform(context)
+  for (const [index, layer] of scene.placed.entries()) {
+    drawLoad(context, layer.pose, craneLoads[index], index, layer.orientation, scene.run)
   }
-
-  if (scene.landing) drawLanding(context, scene.landing, width, height, blockHeight, scene.reduce)
-  const recentRelease = parked && scene.landing && scene.landing.kind !== 'missed'
-  const restY = craneEmptyHook * height
-  const releasedY = recentRelease ? craneHeight(scene.landing.layer) * height : restY
-  const pulleyY = parked ? restY + (releasedY - restY) * (recentRelease ? (1 - scene.landing.progress) ** 2 : 0) : y
-  drawHoist(context, trolley, rail, parked ? trolley : x, pulleyY, holding, scene.canLift || scene.judgement?.issue === null)
+  drawSupport(context, scene)
+  if (scene.load) {
+    drawLoad(context, scene.pose, scene.load, scene.placed.length, scene.orientation, scene.run, scene.phase !== 'loose')
+    drawFault(context, scene.fault, scene.support, scene.load, scene.orientation, scene.targetOrientation)
+  }
+  drawHoist(context, scene.trolley, scene.hook, scene.phase === 'carry')
+  drawStrike(context, scene.strike, scene.reduced)
+  context.restore()
+  label(context, '적재대', width * craneDock.rackX / craneDock.width, height - 8)
+  label(context, '조립대', width * craneDock.bayX / craneDock.width, height - 8)
 }
 
 export function mountCompletedHull(canvas, run) {
   function paint() {
-    const { context, width, height } = setupCraneCanvas(canvas)
-    const water = height * .8
-    const center = width / 2
-    const scale = Math.min(width * 1.8, height * 4.5)
-    const tierHeight = height * .2
-    const backdrop = context.createLinearGradient(0, 0, 0, height)
-    backdrop.addColorStop(0, '#14324828')
-    backdrop.addColorStop(1, '#0c2638e6')
-    context.fillStyle = backdrop
+    const { context, width, height, shade } = setupCraneCanvas(canvas)
+    context.fillStyle = shade
     context.fillRect(0, 0, width, height)
-    context.fillStyle = '#61a3bd50'
-    context.fillRect(0, water - 1, width, 2)
+    const base = run.assembly.layers[0].pose
+    const water = height * .79
     context.strokeStyle = '#75bbcd60'
     context.beginPath()
-    for (let ripple = 1; ripple <= 3; ripple += 1) {
-      const spread = scale * (.19 + ripple * .038)
-      line(context, center - spread, water + ripple * 5, center + spread, water + ripple * 5)
+    for (let ripple = 0; ripple < 3; ripple += 1) {
+      const spread = width * (.29 + ripple * .046)
+      line(context, width / 2 - spread, water + ripple * 5, width / 2 + spread, water + ripple * 5)
     }
     context.stroke()
-    run.assembly.layers.forEach(({ orientation, precise }, index) => {
-      const span = craneLoads[index].width * scale
-      const top = water - (index + 1) * tierHeight
-      drawBlock(context, center - span / 2, top, span, tierHeight - 2, index, orientation, run)
-      if (precise) {
-        context.fillStyle = '#b9f9dd'
-        context.fillRect(center - span * .25, top + tierHeight - 2, span * .5, 1.5)
-      }
-    })
+    context.save()
+    context.translate(width / 2, water)
+    context.scale(width / 580, height / 180)
+    context.translate(-base.x, -base.y - craneLoads[0].height / 2)
+    for (const [index, layer] of run.assembly.layers.entries()) {
+      drawLoad(context, layer.pose, craneLoads[index], index, layer.orientation, run)
+    }
+    context.restore()
   }
   const observer = new ResizeObserver(paint)
   observer.observe(canvas)

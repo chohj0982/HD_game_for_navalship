@@ -128,7 +128,7 @@ function showStage() {
   app.dataset.screen = 'mission'
   const theme = themes[run.theme]
   const current = stages[stage]
-  const goals = ['요청 카드를 알맞은 칸에 놓으세요', theme.designTitle, '블록을 집어 조립대에 놓으세요', '두 단서를 모아 사수에게 보고하세요']
+  const goals = ['요청 카드를 알맞은 칸에 놓으세요', theme.designTitle, '두 접합판 위에 세 층을 쌓으세요', '두 단서를 모아 사수에게 보고하세요']
   app.innerHTML = `
     <div class="progress-wrap">${progressMarkup()}</div>
     <div class="mission-heading">
@@ -181,7 +181,7 @@ function showResult() {
   const lessons = [
     '선주의 요구를 검토해 충족할 기능과 협의가 더 필요한 조건을 정합니다.',
     themes[run.theme].lesson,
-    '작업 순서를 정하고, 실제로 조립할 때 부품이 서로 맞는지 확인합니다.',
+    '작업 순서를 정하고 하중의 균형, 받침 위치, 서로 맞닿는 접합부를 확인합니다.',
     trialFor(run).response,
   ]
   app.innerHTML = `

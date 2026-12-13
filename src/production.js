@@ -1,58 +1,59 @@
 import { assemblyFor } from './review.js'
-import { advanceCrane, canLift, craneDock, craneLoads, createCrane, reviewCraneDrop, steerCrane } from './crane-motion.js'
-import { craneEmptyHook, craneHeight, craneHoist, craneLayerHeight, drawCrane, setupCraneCanvas } from './crane-art.js'
+import {
+  advanceCrane, advanceDrop, carriedPose, craneDock, craneLoads, createCrane, createYard, fastenLoad,
+  gripOffset, gripPoint, loosePose, rackPose, releaseLoad, removeLooseLoad, steerCrane, takeHold, winchCrane,
+} from './crane-motion.js'
+import { drawCrane, setupCraneCanvas } from './crane-art.js'
 import { createCraneSound } from './crane-sound.js'
 import { onAction } from './ui.js'
 
-const dockHints = { left: '왼쪽 접합부 오차', right: '오른쪽 접합부 오차', notch: '접합 홈 방향 오차' }
-const layerNames = ['하부', '설비', '상부']
-const operationLabels = { pickup: '블록 집기', gripping: '집는 중', lifting: '인양 중', carry: '블록 놓기', dropping: '안착 중', complete: '안착 완료' }
-const feedbackTime = 460
-const overBerth = ({ x, y }) => Math.abs(x - craneDock.target) < .23 && y >= .55 && y <= .93
+const layers = ['하부', '설비', '상부']
+const faults = { left: '오른쪽 접합판을 놓침', right: '왼쪽 접합판을 놓침', tilt: '블록이 기울었어요', notch: '상부 홈 방향이 어긋남' }
+const arrows = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+const idle = (phase) => phase === 'pickup' || phase === 'retry'
 
 export function mountAssembly({ root, run, finish }) {
   const plan = assemblyFor(run)
-  const crane = createCrane()
+  const rig = createCrane()
+  const yard = createYard()
   const sound = createCraneSound()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const placed = []
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   let phase = 'pickup'
-  let steady = reduce
   let orientation = 'upper'
-  let blockX = crane.trolley
-  let blockY = craneHoist
-  let flight = null
-  let failure = null
+  let pose = rackPose(craneLoads[0])
+  let velocity = { x: 0, y: 0, angle: 0 }
+  let grip = null
+  let fault = null
   let impact = null
-  let revisions = 0
   let pointer = null
-  let pendingDrop = null
   let frameId
-  let previousTime = performance.now()
+  let corrections = 0
+  let finishAt = 0
+  let lastFrame = performance.now()
 
   root.innerHTML = `
     <section class="crane-bench" aria-label="크레인 조립대">
       <div class="crane-top">
         <div class="crane-load"><span class="load-swatch"></span><strong data-crane-load></strong><span class="crane-joint" hidden></span></div>
         <ol class="crane-steps" aria-label="안착 층" role="list">
-          ${layerNames.map((label, index) => `<li data-layer-index="${index}">${label}</li>`).join('')}
+          ${layers.map((label, index) => `<li data-layer-index="${index}">${label}</li>`).join('')}
         </ol>
       </div>
-      <canvas class="crane-canvas" tabindex="0" aria-label="크레인 조립대. 블록을 잡아 조립대로 끌어 놓으세요. 방향키로 이동하고, 스페이스로 집거나 놓을 수도 있습니다."></canvas>
+      <canvas class="crane-canvas" tabindex="0" aria-label="크레인 조립대. 블록을 잡아 끌고 손을 떼서 놓으세요. 방향키로 좌우와 높이를 조절하고 스페이스로 집거나 놓을 수 있습니다."></canvas>
       <div class="crane-status-bar">
         <span class="crane-alignment"><i aria-hidden="true"></i><span data-crane-alignment></span></span>
         <span class="crane-alert" role="status"></span>
         <button type="button" class="crane-sound" data-action="sound" aria-pressed="false" ${sound.available ? '' : 'hidden'}>효과음</button>
       </div>
       <div class="crane-controls">
-        <div class="crane-move-controls" role="group" aria-label="크레인 이동">
+        <div class="crane-move-controls" role="group" aria-label="크레인 좌우 이동과 높이">
           <button type="button" class="button crane-move" data-action="left" aria-label="크레인 왼쪽 이동">←</button>
           <button type="button" class="button crane-move" data-action="right" aria-label="크레인 오른쪽 이동">→</button>
+          <button type="button" class="button crane-move" data-action="up" aria-label="블록 올리기">↑</button>
+          <button type="button" class="button crane-move" data-action="down" aria-label="블록 내리기">↓</button>
         </div>
-        <div class="crane-aux-controls">
-          <button type="button" class="button crane-aux" data-action="steady" aria-pressed="false">안정화</button>
-          <button type="button" class="button crane-aux" data-action="flip" aria-label="블록 홈 방향 뒤집기" hidden>↻ 방향</button>
-        </div>
+        <button type="button" class="button crane-aux" data-action="flip" aria-label="상부 블록의 홈 방향 뒤집기" hidden>↔ 방향</button>
         <button type="button" class="button crane-operation" data-action="lift">블록 집기</button>
       </div>
     </section>`
@@ -62,36 +63,41 @@ export function mountAssembly({ root, run, finish }) {
   const jointLabel = root.querySelector('.crane-joint')
   const steps = [...root.querySelectorAll('[data-layer-index]')]
   const alert = root.querySelector('.crane-alert')
-  const alignmentLabel = root.querySelector('[data-crane-alignment]')
-  const operation = root.querySelector('[data-action="lift"]')
-  const stabilize = root.querySelector('[data-action="steady"]')
+  const status = root.querySelector('[data-crane-alignment]')
+  const operation = root.querySelector('.crane-operation')
   const flip = root.querySelector('[data-action="flip"]')
   const audioButton = root.querySelector('[data-action="sound"]')
-  const moveButtons = root.querySelectorAll('.crane-move')
+  const moveButtons = [...root.querySelectorAll('.crane-move')]
   let surface = setupCraneCanvas(canvas)
+
+  function currentLoad() {
+    return craneLoads[placed.length]
+  }
 
   function syncControls() {
     const index = placed.length
-    const load = craneLoads[index]
+    const load = currentLoad()
+    const moving = idle(phase) || phase === 'carry'
+    bench.dataset.phase = phase
+    bench.dataset.layers = String(index)
     loadLabel.textContent = load ? plan[load.part] : '선체 조립 완료'
     jointLabel.hidden = index !== 2
     jointLabel.textContent = plan.sides[plan.side]
-    steps.forEach((step, number) => {
+    for (const [number, step] of steps.entries()) {
       step.dataset.state = number < index ? 'placed' : number === index ? 'active' : 'waiting'
       if (number === index) step.setAttribute('aria-current', 'step')
       else step.removeAttribute('aria-current')
-    })
-    const moving = phase === 'pickup' || phase === 'carry'
-    bench.dataset.phase = phase
-    bench.dataset.layers = String(index)
+    }
     operation.dataset.action = phase === 'carry' ? 'drop' : 'lift'
-    operation.textContent = operationLabels[phase]
+    operation.textContent = { pickup: '블록 집기', gripping: '집는 중', carry: '블록 놓기', loose: '안착 확인 중', retry: '다시 집기', complete: '안착 완료' }[phase]
     operation.setAttribute('aria-disabled', String(!moving))
-    moveButtons.forEach((button) => { button.disabled = !moving })
-    stabilize.setAttribute('aria-pressed', String(steady))
-    stabilize.disabled = !moving
+    for (const button of moveButtons) {
+      const vertical = button.dataset.action === 'up' || button.dataset.action === 'down'
+      button.disabled = vertical ? phase !== 'carry' : !moving
+    }
     flip.hidden = index !== 2
-    flip.disabled = phase !== 'carry'
+    flip.disabled = !moving
+    flip.setAttribute('aria-pressed', String(orientation === 'lower'))
   }
 
   function announce(message, warn = false) {
@@ -99,113 +105,162 @@ export function mountAssembly({ root, run, finish }) {
     alert.dataset.warn = String(warn)
   }
 
-  function beginFlight(next, now, duration, fromX, toX, fromY, toY, judgement) {
-    phase = next
-    flight = { start: now, duration: reduce ? Math.round(duration * .45) : duration, fromX, toX, fromY, toY, judgement }
+  function nearLoad(x, load) {
+    return Math.abs(x - pose.x) < load.width * .43 + 12
+  }
+
+  function lowestHook(load) {
+    return yard.support.y - load.height - 13
+  }
+
+  function aim(x, y) {
+    const load = currentLoad()
+    if (grip) {
+      grip.aimX = x
+      grip.aimY = y
+      return
+    }
+    steerCrane(rig, x)
+    if (phase === 'carry') winchCrane(rig, y, lowestHook(load))
+  }
+
+  function pick(aimX, direct = false) {
+    if (!idle(phase)) return
+    const load = currentLoad()
+    if (!direct && !nearLoad(aimX, load)) {
+      announce('집게를 블록 위로', true)
+      return
+    }
+    const offset = gripOffset(pose, load, aimX)
+    const point = gripPoint(pose, load, offset)
+    grip = {
+      start: performance.now(), duration: reduced ? 100 : 165, offset, point,
+      fromX: rig.x, fromY: rig.y, aimX: point.x, aimY: craneDock.hoist,
+    }
+    phase = 'gripping'
+    fault = null
+    delete bench.dataset.fault
+    announce('')
     syncControls()
   }
 
-  function renderFrame(now) {
-    const delta = Math.max(0, Math.min(.045, (now - previousTime) / 1000))
-    previousTime = now
-    const load = craneLoads[placed.length]
-    const approaching = Boolean(pendingDrop || (pointer?.direct && overBerth(pointer.point)))
+  function unhook() {
+    if (phase !== 'carry') return
+    releaseLoad(yard, currentLoad(), pose, velocity, orientation)
+    phase = 'loose'
+    rig.targetY = craneDock.rest
+    impact = null
+    syncControls()
+  }
 
-    if (flight) {
-      const progress = Math.max(0, Math.min(1, (now - flight.start) / flight.duration))
-      const eased = phase === 'gripping' ? progress * progress * (3 - 2 * progress)
-        : phase === 'dropping' ? progress ** 1.65 : 1 - (1 - progress) ** 2
-      blockX = flight.fromX + (flight.toX - flight.fromX) * eased
-      blockY = flight.fromY + (flight.toY - flight.fromY) * eased
-      if (progress === 1) settleFlight(now)
+  function motion(now, seconds, load) {
+    if (grip) {
+      const progress = Math.min(1, Math.max(0, (now - grip.start) / grip.duration))
+      const eased = progress * progress * (3 - 2 * progress)
+      rig.x = grip.fromX + (grip.point.x - grip.fromX) * eased
+      rig.y = grip.fromY + (grip.point.y - grip.fromY) * eased
+      if (progress === 1) {
+        const held = grip
+        grip = null
+        removeLooseLoad(yard)
+        takeHold(rig, pose, load, held.offset)
+        phase = 'carry'
+        aim(held.aimX, held.aimY)
+        velocity = { x: 0, y: 0, angle: 0 }
+        sound.play('grip')
+        syncControls()
+      }
+      return
+    }
+
+    advanceCrane(rig, seconds, phase === 'carry' ? load : null, orientation, reduced)
+    if (phase === 'carry') {
+      const next = carriedPose(rig, load)
+      const halfSpan = Math.abs(Math.sin(next.angle)) * load.width / 2 + Math.cos(next.angle) * load.height / 2
+      const overSupport = Math.abs(next.x - yard.support.x) < load.width / 2 + load.spread + 14
+      if (overSupport && rig.targetY > craneDock.hoist) {
+        const correction = Math.max(0, next.y + halfSpan - yard.support.y + 8)
+        rig.y -= correction
+        next.y -= correction
+      }
+      if (seconds > 0) {
+        velocity = { x: (next.x - pose.x) / seconds, y: (next.y - pose.y) / seconds, angle: (next.angle - pose.angle) / seconds }
+      }
+      pose = next
+    } else if (phase === 'loose') {
+      const settled = advanceDrop(yard, seconds, load, orientation, plan.side)
+      pose = loosePose(yard)
+      const strike = yard.drop.strike
+      if (strike && (!impact || (strike.id > impact.id && now - impact.at > 170))) {
+        if (!impact) sound.play('strike')
+        impact = { ...strike, at: now, kind: strike.missed ? 'missed' : 'contact' }
+      }
+      if (settled) settle(now, settled)
+    }
+  }
+
+  function settle(now, { pose: landed, issue, precise, strike }) {
+    const load = currentLoad()
+    if (issue) {
+      corrections += 1
+      fault = { issue, pose: landed, strike }
+      bench.dataset.fault = issue
+      announce(faults[issue], true)
+      sound.play('missed')
+      phase = 'retry'
     } else {
-      blockX = advanceCrane(crane, delta, phase === 'carry' ? load : null, steady)
-      const controlledHeight = phase === 'carry' && approaching ? craneHeight(placed.length) - .065 : craneHoist
-      blockY += (controlledHeight - blockY) * (1 - Math.exp(-delta * 12))
-      if (phase === 'carry' && pendingDrop && (Math.abs(blockX - crane.target) < .02 || now >= pendingDrop.deadline)) {
-        activate('drop')
+      placed.push({ part: load.part, orientation, precise, pose: landed })
+      fastenLoad(yard, landed, load, currentLoad())
+      announce(`${layers[placed.length - 1]} ${precise ? '정밀 안착' : '안착'}`)
+      sound.play(precise ? 'precise' : 'contact')
+      if (placed.length === craneLoads.length) {
+        phase = 'complete'
+        finishAt = now + 380
+      } else {
+        phase = 'pickup'
+        pose = rackPose(currentLoad())
+        orientation = 'upper'
       }
     }
+    if (strike) impact = { ...strike, at: now, kind: issue ? 'missed' : precise ? 'precise' : 'contact' }
+    syncControls()
+  }
 
-    const judgement = phase === 'carry' ? reviewCraneDrop(load, blockX, orientation, plan.side) : flight?.judgement
-    const atPickup = phase === 'pickup' && canLift(crane)
-    const alignment = atPickup ? 'pickup' : judgement?.issue === null ? 'ready' : 'moving'
-    const label = atPickup ? '집기 범위'
-      : alignment === 'ready' && approaching && pointer?.direct ? '손 떼서 안착'
-      : judgement?.precise ? '정밀 안착 범위'
-      : alignment === 'ready' ? '안착 범위'
-      : judgement?.issue === 'notch' ? '홈 방향 확인'
-      : phase === 'complete' ? '3층 안착' : '크레인 이동'
-    if (bench.dataset.alignment !== alignment || alignmentLabel.textContent !== label) {
-      bench.dataset.alignment = alignment
-      alignmentLabel.textContent = label
-    }
-    if (impact && now - impact.at >= feedbackTime) impact = null
-    paint(judgement, impact && { ...impact, progress: (now - impact.at) / feedbackTime }, approaching)
-    if (phase !== 'complete' || impact) {
-      frameId = requestAnimationFrame(renderFrame)
-    } else {
+  function draw(now) {
+    const load = currentLoad()
+    const holding = phase === 'carry'
+    const hook = holding ? gripPoint(pose, load, rig.grip) : rig
+    const centered = holding && Math.abs(pose.x - yard.support.x) + load.spread < load.width / 2 - 5
+    const statusText = {
+      pickup: nearLoad(rig.x, load ?? craneLoads[0]) ? '집기 가능' : '집게 이동',
+      gripping: '집게 내리는 중',
+      carry: centered ? '두 접합판 위' : '운반 중',
+      loose: '충돌·균형 확인',
+      retry: '멈춘 블록 다시 집기',
+      complete: '3층 안착',
+    }[phase]
+    if (status.textContent !== statusText) status.textContent = statusText
+    const alignment = centered ? 'ready' : idle(phase) && load && nearLoad(rig.x, load) ? 'pickup' : 'moving'
+    if (bench.dataset.alignment !== alignment) bench.dataset.alignment = alignment
+    drawCrane(surface, {
+      run, phase, pose, placed, load, orientation, targetOrientation: plan.side, support: yard.support,
+      hook, trolley: rig.x, centered, fault, reduced, strike: impact && { ...impact, age: (now - impact.at) / 480 },
+    })
+  }
+
+  function renderFrame(now) {
+    const seconds = Math.max(0, Math.min(.045, (now - lastFrame) / 1000))
+    lastFrame = now
+    if (phase !== 'complete') motion(now, seconds, currentLoad())
+    draw(now)
+    if (phase === 'complete' && now >= finishAt) {
       finish({
         cards: placed.map(({ part }) => plan[part]),
         layers: placed.map((layer) => ({ ...layer })),
         orientation: plan.sides[orientation],
         precise: placed.filter((layer) => layer.precise).length,
-      }, revisions, { title: '선체 3층 안착' })
-    }
-  }
-
-  function paint(judgement, landing, approaching) {
-    drawCrane(surface, {
-      trolley: crane.trolley, blockX, blockY, placed, orientation, targetOrientation: plan.side,
-      canLift: canLift(crane), phase, failure, judgement, landing, reduce, approaching,
-      theme: run.theme, device: run.device, design: run.design,
-    })
-  }
-
-  function settleFlight(now) {
-    const finished = flight
-    flight = null
-    if (phase === 'gripping') {
-      sound.play('grip')
-      beginFlight('lifting', now, 225, finished.toX, crane.trolley, finished.toY, craneHoist)
-      return
-    }
-    if (phase === 'lifting') {
-      phase = 'carry'
-      syncControls()
-      return
-    }
-    const { issue, precise } = finished.judgement
-    const kind = issue ? 'missed' : precise ? 'precise' : 'contact'
-    impact = { kind, at: now, position: finished.toX, layer: placed.length }
-    sound.play(kind)
-    if (issue) {
-      failure = { issue, position: finished.toX }
-      revisions += 1
-      bench.dataset.fault = issue
-      announce(dockHints[issue], true)
-      beginFlight('lifting', now, 185, finished.toX, finished.toX, finished.toY, craneHoist)
-      return
-    }
-
-    failure = null
-    delete bench.dataset.fault
-    placed.push({ part: craneLoads[placed.length].part, orientation, precise })
-    announce(`${layerNames[placed.length - 1]} ${precise ? '정밀 안착' : '안착'}`)
-    phase = placed.length === craneLoads.length ? 'complete' : 'pickup'
-    orientation = phase === 'complete' ? orientation : 'upper'
-    syncControls()
-  }
-
-  function steer(position) {
-    if (phase !== 'pickup' && phase !== 'carry') return
-    pendingDrop = null
-    steerCrane(crane, position)
-    if (failure) {
-      failure = null
-      delete bench.dataset.fault
-      announce('')
-    }
+      }, corrections, { title: '선체 3층 안착' })
+    } else frameId = requestAnimationFrame(renderFrame)
   }
 
   function activate(action) {
@@ -213,93 +268,71 @@ export function mountAssembly({ root, run, finish }) {
       audioButton.setAttribute('aria-pressed', String(sound.toggle()))
       return
     }
-    if (phase !== 'pickup' && phase !== 'carry') return
-    if (action === 'left') steer(crane.target - .035)
-    if (action === 'right') steer(crane.target + .035)
-    if (action === 'steady') {
-      steady = !steady
-      stabilize.setAttribute('aria-pressed', String(steady))
-    }
-    if (action === 'flip' && phase === 'carry' && placed.length === 2) {
+    if (!idle(phase) && phase !== 'carry') return
+    if (action === 'lift') pick(rig.x)
+    else if (action === 'drop') unhook()
+    else if (action === 'flip' && placed.length === 2) {
       orientation = orientation === 'upper' ? 'lower' : 'upper'
-      failure = null
-      delete bench.dataset.fault
-      announce('')
-    }
-    if (action === 'lift' && phase === 'pickup') {
-      if (!canLift(crane)) {
-        announce('집게를 적재대 위로', true)
-        return
-      }
-      announce('')
-      beginFlight('gripping', performance.now(), 205, crane.trolley, craneDock.pickup, craneEmptyHook, craneHeight(0))
-    }
-    if (action === 'drop' && phase === 'carry') {
-      pendingDrop = null
-      const load = craneLoads[placed.length]
-      const judgement = reviewCraneDrop(load, blockX, orientation, plan.side)
-      const targetHeight = craneHeight(placed.length)
-      const duration = Math.max(120, 310 * (targetHeight - blockY) / (targetHeight - craneHoist))
-      beginFlight('dropping', performance.now(), duration, blockX, blockX, blockY, targetHeight, judgement)
+      syncControls()
+    } else if (action === 'left' || action === 'right') {
+      aim(rig.targetX + (action === 'left' ? -24 : 24), rig.targetY)
+    } else if (phase === 'carry' && (action === 'up' || action === 'down')) {
+      aim(rig.targetX, rig.targetY + (action === 'up' ? -26 : 26))
     }
   }
 
   function canvasPoint(event) {
     const bounds = canvas.getBoundingClientRect()
-    return { x: (event.clientX - bounds.left) / bounds.width, y: (event.clientY - bounds.top) / bounds.height }
+    return { x: (event.clientX - bounds.left) / bounds.width * craneDock.width,
+      y: (event.clientY - bounds.top) / bounds.height * craneDock.height }
   }
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0 || (phase !== 'carry' && phase !== 'pickup')) return
+    if (!event.isPrimary || event.button !== 0 || (!idle(phase) && phase !== 'carry')) return
     const point = canvasPoint(event)
-    const load = craneLoads[placed.length]
-    const loading = phase === 'pickup'
-    const center = loading ? craneDock.pickup : blockX
-    const top = loading ? craneHeight(0) : blockY
-    const onBlock = Math.abs(point.x - center) <= load.width / 2 && point.y >= top - .025 && point.y <= top + craneLayerHeight
-    const direct = onBlock && (!loading || canLift(crane))
-    pendingDrop = null
-    pointer = { id: event.pointerId, origin: point, point, direct, layer: placed.length, offset: direct ? point.x - center : 0 }
+    const load = currentLoad()
+    const angle = pose.angle
+    const dx = point.x - pose.x
+    const dy = point.y - pose.y
+    const onBlock = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) < load.width / 2 + 13
+      && Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) < load.height / 2 + 12
+    const loading = idle(phase)
+    if (loading && onBlock) pick(point.x, true)
+    pointer = { id: event.pointerId, start: point, direct: onBlock,
+      fromX: grip ? grip.aimX : onBlock ? rig.targetX : point.x,
+      fromY: grip ? grip.aimY : rig.targetY }
     canvas.setPointerCapture(event.pointerId)
     canvas.focus({ preventScroll: true })
-    if (direct && loading) activate('lift')
-    else if (!direct) steer(point.x)
+    if (!onBlock) aim(point.x, rig.targetY)
   })
   canvas.addEventListener('pointermove', (event) => {
     if (event.pointerId !== pointer?.id) return
-    pointer.point = canvasPoint(event)
-    const aim = pointer.point.x - pointer.offset
-    if (pointer.direct && flight && phase !== 'dropping') steerCrane(crane, aim)
-    else steer(aim)
+    const point = canvasPoint(event)
+    aim(pointer.fromX + point.x - pointer.start.x, pointer.fromY + point.y - pointer.start.y)
   })
   canvas.addEventListener('pointerup', (event) => {
     if (event.pointerId !== pointer?.id) return
-    const gesture = pointer
+    const { direct, start } = pointer
     pointer = null
     const point = canvasPoint(event)
-    const moved = Math.hypot(point.x - gesture.origin.x, point.y - gesture.origin.y) > .05
-    const holding = phase === 'carry' || phase === 'gripping' || phase === 'lifting'
-    if (!gesture.direct || !moved || !overBerth(point) || !holding || gesture.layer !== placed.length) return
-    steerCrane(crane, point.x - gesture.offset)
-    pendingDrop = { deadline: performance.now() + (phase === 'carry' ? 580 : 920) }
+    if (direct && Math.hypot(point.x - start.x, point.y - start.y) > 22) unhook()
   })
   for (const type of ['pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, (event) => { if (event.pointerId === pointer?.id) pointer = null })
   }
   canvas.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (arrows[event.key]) {
       event.preventDefault()
-      activate(event.key === 'ArrowLeft' ? 'left' : 'right')
+      activate(arrows[event.key])
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault()
       if (!event.repeat) activate(phase === 'carry' ? 'drop' : 'lift')
     }
   })
   const stopActions = onAction(root, ({ action }) => activate(action))
-
   const observer = new ResizeObserver(() => {
     surface = setupCraneCanvas(canvas)
-    if (phase === 'complete' && !impact) paint()
+    if (phase === 'complete') draw(performance.now())
   })
   observer.observe(canvas)
   syncControls()
