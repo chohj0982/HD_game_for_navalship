@@ -75,10 +75,12 @@ export function casingProfile(cls) {
   const s0 = cls.hull.casingStart * L
   const s1 = cls.hull.casingEnd * L
   const ramp = L * 0.07
-  const fade = (s) => smooth(s0, s0 + ramp, s) * (1 - smooth(s1 - ramp, s1, s))
+  // 앞쪽은 선수 곡면을 따라 짧게 올라오고, 뒤쪽은 길게 선체로 줄어든다.
+  const fade = (s) => smooth(s0, s0 + L * 0.07, s) * (1 - smooth(s1 - ramp, s1, s))
   const box = (s) => {
     const r = hullRadius(cls, s)
-    const f = fade(s)
+    // 선수 곡면에서는 트렁크 높이도 선체 반지름에 맞춰 함께 줄여 턱이 생기지 않게 한다.
+    const f = fade(s) * (s < L * 0.5 ? (r / R) ** 10 : 1)
     const top = r + c0 * f
     return { r, f, top, half: Math.min(a0, r * 0.78) * (0.55 + 0.45 * f) }
   }
@@ -99,12 +101,13 @@ export function casingProfile(cls) {
       if (inside(mid)) lo = mid
       else hi = mid
     }
-    return Math.max(r + 0.015, lo)
+    // 끝으로 갈수록 트렁크가 선체로 스며들도록 돌출량 자체를 줄인다.
+    return r + 0.015 + Math.max(0, lo - r) * Math.min(1, f * 1.4)
   }
   const deckHeight = (s) => box(s).top
   const halfWidth = (s) => box(s).half
   const phiFoot = Math.asin(Math.min(a0 / R, 0.95)) + 0.25
-  return { s0, s1, phiFoot, radiusAt, deckHeight, halfWidth, lift: (s) => c0 * fade(s), R }
+  return { s0, s1, phiFoot, radiusAt, deckHeight, halfWidth, lift: (s) => box(s).top - box(s).r, R }
 }
 
 export function casingGeometry(cls, { radial = 128, lengthwise = 200, span = null, lift = 0 } = {}) {

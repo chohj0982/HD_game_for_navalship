@@ -230,7 +230,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const perSide = Math.ceil(cls.tubes / 2)
   for (const side of [1, -1]) {
     for (let k = 0; k < perSide; k += 1) {
-      const s = L * 0.05 + (k % 2) * 0.9
+      const s = L * 0.032 + (k % 2) * 0.7
       const phi = side * (1.25 + k * 0.32)
       const { position, normal } = hullPoint(cls, s, phi, 0.02)
       const door = new THREE.Mesh(doorGeo, doorMat)
