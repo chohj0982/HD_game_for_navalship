@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { themes } from './missions.js'
+import { incidentFor, incidents, stories, themes } from './missions.js'
 import { assemblyFor, designSummary, reviewFrames, reviewTrim, trialFor } from './review.js'
 
 test('the five submarine design fields are offered in the user order', () => {
@@ -54,4 +54,11 @@ test('engineering, electric and habitability fields keep working trials', () => 
     assert.ok(trial.response)
   }
   assert.equal(noise.anomaly, true)
+})
+
+test('every field has an owner story and each incident has exactly one right answer', () => {
+  for (const key of Object.keys(themes)) assert.ok(stories[key]?.text)
+  for (const incident of incidents) assert.equal(incident.choices.filter(({ ok }) => ok).length, 1)
+  assert.equal(incidentFor('pipe', 1).id, 'leak')
+  assert.notEqual(incidentFor('pipe', 2).id, 'leak')
 })

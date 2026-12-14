@@ -1,5 +1,6 @@
 import { designSummary, reportIssues, trialFor } from './review.js'
 import { instrumentMarkup } from './trial-instruments.js'
+import { incidentFor } from './missions.js'
 import { onAction, placeByDrag, pulse, refresh } from '../ui.js'
 
 const statusNames = { departure: '출항 중', underway: '잠항 중', return: '부상·복귀 중', docked: '접안 완료' }
@@ -18,6 +19,12 @@ export function mountTrial({ root, run, finish }) {
   let phase = 'departure'
   let accepted = false
   let timer
+  // 돌발 상황: 두 구획 관찰을 마치고 복도로 나오면 발생한다.
+  const incident = incidentFor(run.theme, run.voyage)
+  const shift = run.voyage % incident.choices.length
+  const choiceOrder = incident.choices.map((_, i) => (i + shift) % incident.choices.length)
+  let incidentAnswer = null
+  let incidentSeen = false
 
   root.innerHTML = `
     <section class="bench trial-bench">
@@ -43,7 +50,29 @@ export function mountTrial({ root, run, finish }) {
     voyageStatus.textContent = statusNames[phase]
   }
 
+  function incidentMarkup() {
+    if (incidentAnswer === null) {
+      return `<div class="incident" role="alertdialog" aria-labelledby="incident-title">
+        <p class="incident-flag"><i aria-hidden="true"></i>돌발 상황 · 훈련</p>
+        <h4 id="incident-title">${incident.title}</h4>
+        <p>${incident.text}</p>
+        <div class="incident-choices" role="group" aria-label="대응 고르기">
+          ${choiceOrder.map((i) => `<button type="button" class="choice-button" data-action="incident" data-index="${i}" data-key="incident-${i}">${incident.choices[i].label}</button>`).join('')}
+        </div>
+      </div>`
+    }
+    const chosen = incident.choices[incidentAnswer]
+    return `<div class="incident" data-ok="${chosen.ok}">
+      <p class="incident-flag"><i aria-hidden="true"></i>${chosen.ok ? '침착한 대응 ✓' : '대응 검토 필요'}</p>
+      <h4>${incident.title}</h4>
+      <p class="incident-why">${chosen.why}</p>
+      ${chosen.ok ? '' : `<p class="incident-right">바른 대응: <strong>${incident.choices.find(({ ok }) => ok).label}</strong></p>`}
+      <div class="bench-actions"><button type="button" class="button primary" data-action="incident-done" data-key="incident-done">순회 계속</button></div>
+    </div>`
+  }
+
   function hallway() {
+    if (states.every((state) => state === 'logged') && !incidentSeen) return incidentMarkup()
     return `<div class="passage">
       <p class="passage-location">압력선체 안 통로</p>
       <div class="door-row" role="group" aria-label="이동할 선실">
@@ -171,6 +200,11 @@ export function mountTrial({ root, run, finish }) {
       submitReport()
       return
     }
+    if (action === 'incident' && incidentAnswer === null) {
+      incidentAnswer = Number(index)
+      run.incident = { id: incident.id, title: incident.title, ok: incident.choices[incidentAnswer].ok }
+    }
+    if (action === 'incident-done') incidentSeen = true
     if (action === 'enter') location = Number(value)
     if (action === 'hall') location = 'hall'
     if (action === 'probe' || action === 'sample') {
@@ -189,7 +223,8 @@ export function mountTrial({ root, run, finish }) {
     feedback.replaceChildren()
     paint()
     if (action === 'enter') scene.querySelector('button[data-action="probe"], button[data-action="hall"]')?.focus({ preventScroll: true })
-    if (action === 'hall') scene.querySelector('button[data-action="enter"]')?.focus({ preventScroll: true })
+    if (action === 'hall' || action === 'incident-done') scene.querySelector('button[data-action="enter"], button[data-action="incident"]')?.focus({ preventScroll: true })
+    if (action === 'incident') scene.querySelector('button[data-action="incident-done"]')?.focus({ preventScroll: true })
   })
 
   const stopDrag = placeByDrag(root, {

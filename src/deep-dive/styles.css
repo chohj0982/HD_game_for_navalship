@@ -136,3 +136,8 @@ body.deep-dive { background: radial-gradient(ellipse at 20% 0%, #1d4f6c, #08202f
   .ops-actions .primary { grid-column: 1 / -1; }
 }
 .hold-hint { font-size: .7rem; font-weight: 750; opacity: .75; }
+
+/* 함급 4척: 한 줄에 4개(좁은 화면은 2×2) */
+.fleet-lineup { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .fleet-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fleet-lineup .tile-name { white-space: nowrap; font-size: clamp(.74rem, 1.5vw, .96rem); }

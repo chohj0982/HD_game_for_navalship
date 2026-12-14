@@ -86,13 +86,13 @@ function render() {
       <div class="collections">
         <div class="collection"><h3>수상함 컬렉션 <small>${p.surface.have.length} / ${p.surface.total}</small></h3>${chips(p.surface.have, p.surface.total, '도크 점프에서 완성')}</div>
         <div class="collection"><h3>잠수함 컬렉션 <small>${p.subs.have.length} / ${p.subs.total}</small></h3>${chips(p.subs.have, p.subs.total, '딥 다이브에서 완성')}</div>
-        <div class="collection"><h3>잠수함 설계팀 <small>${p.team.have.length} / ${p.team.total} · ★${p.team.stars}</small></h3>${chips(p.team.have, p.team.total, '첫 잠항까지에서 합류')}</div>
+        <div class="collection"><h3>잠수함 설계팀 <small>${p.team.have.length} / ${p.team.total} · ★${p.team.stars}${p.team.calm ? ` · 🎖${p.team.calm}` : ''}</small></h3>${chips(p.team.have, p.team.total, '첫 잠항까지에서 합류')}</div>
       </div>
       <div class="records">
         <div><h3>도크 점프 최고 기록</h3><ul>${p.dockTimes.map(({ title, time, target }) => `<li><span>${title}</span><b class="${time !== null && time <= target ? 'beat' : ''}">${fmt(time)}</b></li>`).join('')}</ul></div>
         <div><h3>딥 다이브 최고 기록</h3><ul>${p.diveTimes.map(({ title, time, target }) => `<li><span>${title}</span><b class="${time !== null && time <= target ? 'beat' : ''}">${fmt(time)}</b></li>`).join('')}</ul></div>
       </div>
-      <p class="score-rule">컬렉션 1척·설계 분야 1개마다 2점, 코스 완주 1점, 목표 기록 달성 1점이 더해져요. 기록은 이 기기의 브라우저에만 저장돼요.</p>
+      <p class="score-rule">컬렉션 1척·설계 분야 1개마다 2점, 코스 완주 1점, 목표 기록 달성·침착한 대응 메달 1점이 더해져요. 기록은 이 기기의 브라우저에만 저장돼요.</p>
     </section>
     <footer class="hub-foot">채용·홍보용 가상 직무 체험 · 함명과 수치는 모두 게임용 가정이며 실제 함정 제원이 아니에요.</footer>
   `

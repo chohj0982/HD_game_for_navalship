@@ -1,6 +1,6 @@
 import '../styles.css'
 import './styles.css'
-import { equipment, stages, themes } from './missions.js'
+import { equipment, history, owner, stages, stories, themes } from './missions.js'
 import { designSummary, stageScore, trialFor } from './review.js'
 import { mountRequirements } from './workbenches.js'
 import { mountDesign } from './design.js'
@@ -162,6 +162,16 @@ function updateWorkCard(card) {
   card.querySelector('dl').innerHTML = entries.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')
 }
 
+function storyMarkup() {
+  const story = stories[run.theme]
+  return `<aside class="owner-letter" aria-label="선주 사연">
+    <span class="letter-stamp" aria-hidden="true">의뢰</span>
+    <div><p class="letter-from">${owner.name} · ${story.from}</p>
+      <p class="letter-text">“${story.text}”</p>
+      <p class="letter-ship">건조 대상: ${owner.ship}</p></div>
+  </aside>`
+}
+
 function showStage() {
   dispose()
   app.dataset.screen = 'mission'
@@ -177,6 +187,7 @@ function showStage() {
         <details class="work-card" hidden><summary>작업 카드</summary><dl></dl></details>
       </div>
     </div>
+    ${stage === 0 ? storyMarkup() : ''}
     <div id="work-area"></div><div id="completion" hidden></div>
   `
   const root = app.querySelector('#work-area')
@@ -197,12 +208,79 @@ function showStage() {
     const next = completion.querySelector('button')
     next.addEventListener('click', () => {
       stage += 1
-      if (stage < stages.length) showStage()
+      if (stage === 3 && !run.launched) showCeremony()
+      else if (stage < stages.length) showStage()
       else showResult()
     }, { once: true })
     next.focus()
   }
   dispose = modules[stage]({ root, run, finish }) ?? (() => {})
+  moveToTop()
+}
+
+// 생산설계와 시운전 사이의 진수식: 대모가 손도끼로 진수줄을 끊는 해군 전통을 짧게 체험한다.
+function showCeremony() {
+  dispose()
+  dispose = () => {}
+  app.dataset.screen = 'mission'
+  const fact = history[(run.voyage - 1) % history.length]
+  let cuts = 0
+  let timer = 0
+  app.innerHTML = `
+    <div class="progress-wrap">${progressMarkup()}</div>
+    <div class="mission-heading"><h1 id="stage-title" tabindex="-1">진수식 · 처음으로 물에 띄워요</h1>
+      <div class="mission-context"><span class="role-tag">${themeName()}</span></div></div>
+    <section class="bench launch-bench">
+      <div class="launch-stage" data-state="ready">
+        <div class="launch-sky" aria-hidden="true"></div>
+        <div class="launch-flags" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
+        <canvas class="launch-sub" width="1400" height="420" role="img" aria-label="${owner.ship}이 진수대 위에 놓여 있어요"></canvas>
+        <div class="launch-cradle" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="launch-rope" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="launch-water" aria-hidden="true"></div>
+        <div class="launch-splash" aria-hidden="true"></div>
+      </div>
+      <p class="launch-note" role="status">대모가 손도끼로 진수줄을 끊으면 함이 처음으로 물에 떠요. 아기의 탯줄을 끊듯 새 함에 생명을 불어넣는다는 뜻이에요. 줄은 세 가닥이에요.</p>
+      <div class="bench-actions launch-actions">
+        <button type="button" class="button primary" data-action="cut" data-key="cut">🪓 진수줄 끊기 <small>0 / 3</small></button>
+      </div>
+      <aside class="history-card" hidden>
+        <span class="history-year">${fact.year}</span>
+        <div><strong>알고 있나요? · 한국 잠수함 이야기</strong><p>${fact.text}</p>
+          <p class="history-next">진수는 끝이 아니라 시작이에요. 물에 뜬 뒤 시운전으로 성능을 확인하고, 해군이 인수하는 취역식을 거쳐야 정식 함정이 돼요.</p></div>
+      </aside>
+    </section>`
+  const stageEl = app.querySelector('.launch-stage')
+  const canvas = app.querySelector('.launch-sub')
+  const sprite = subSprite(SUB_CLASSES.k3000, { view: 'side', width: canvas.width, height: canvas.height })
+  if (sprite) canvas.getContext('2d').drawImage(sprite.canvas, 0, 0)
+  const actions = app.querySelector('.launch-actions')
+  const note = app.querySelector('.launch-note')
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const stop = onAction(actions, ({ action }) => {
+    if (action === 'cut' && cuts < 3) {
+      cuts += 1
+      stageEl.dataset.cuts = String(cuts)
+      actions.querySelector('small').textContent = `${cuts} / 3`
+      if (cuts < 3) {
+        note.textContent = cuts === 1 ? '첫 가닥이 끊어졌어요! 한 번 더.' : '마지막 한 가닥!'
+        return
+      }
+      stageEl.dataset.state = 'launching'
+      note.textContent = '진수줄이 끊어졌어요! 도크에 바닷물이 차오르며 함이 천천히 떠올라요…'
+      actions.innerHTML = ''
+      timer = setTimeout(() => {
+        stageEl.dataset.state = 'afloat'
+        run.launched = true
+        note.textContent = `진수 완료! ${owner.ship}이 처음으로 물에 떴어요. 이제 시운전에서 잠항 성능을 확인해요.`
+        app.querySelector('.history-card').hidden = false
+        actions.innerHTML = '<button type="button" class="button primary" data-action="next" data-key="next">시운전으로 <span aria-hidden="true">→</span></button>'
+        actions.querySelector('button').focus()
+      }, reduce ? 200 : 2600)
+    }
+    if (action === 'next') showStage()
+  })
+  dispose = () => { clearTimeout(timer); stop() }
   moveToTop()
 }
 
@@ -215,7 +293,9 @@ function showResult() {
   const rank = rankFor(stars)
   const before = badges[run.theme]
   const firstClear = !before
-  if (!before || stars > before.stars || (stars === before.stars && total > before.total)) badges[run.theme] = { stars, total, rank }
+  const calm = Boolean(run.incident?.ok) || Boolean(before?.calm)
+  if (!before || stars > before.stars || (stars === before.stars && total > before.total)) badges[run.theme] = { stars, total, rank, calm }
+  else badges[run.theme].calm = calm
   saveBadges()
   const teamDone = Object.keys(badges).length
   const teamComplete = teamDone === Object.keys(themes).length
@@ -240,7 +320,10 @@ function showResult() {
           <p>${themeName()} · ${Math.floor(seconds / 60)}분 ${seconds % 60}초</p></div>
         <div class="score-tile"><span>설계품질</span><strong>${total}<small>%</small></strong><em class="rank-stars" aria-label="별 ${stars}개 / 12">${'★'.repeat(stars)}${'☆'.repeat(12 - stars)}</em><b class="rank-title">${rank}</b></div>
       </div>
+      <div class="debrief-badges">
+      ${run.incident ? `<div class="incident-medal" data-ok="${run.incident.ok}"><b aria-hidden="true">${run.incident.ok ? '🎖' : '📋'}</b><span>${run.incident.ok ? '침착한 대응 메달' : '돌발 상황 복기'} · ${run.incident.title}</span></div>` : ''}
       <div class="team-banner" role="status">${firstClear ? `새 도감 등록 · ${themes[run.theme].role}설계` : '도감 기록 갱신 확인'} · 설계팀 ${teamDone} / ${Object.keys(themes).length}${teamComplete ? ' · <strong>잠수함 설계팀 완성!</strong>' : ''}</div>
+      </div>
       <canvas class="result-sub" width="1600" height="712" aria-hidden="true"></canvas>
       <canvas class="completed-hull" role="img" aria-label="직접 조립한 세 층의 완성 모형. ${run.assembly.orientation}."></canvas>
     </section>
