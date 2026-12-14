@@ -40,7 +40,8 @@ export function planSprite(sub, tail, width = 1280, height = 460) {
 }
 
 /** 모듈 자리를 도면 비율(0~1)로 돌려준다. */
-export function stationPoint(sub, station, tail) {
+export function stationPoint(sub, spot, tail) {
+  const station = { ...spot, ...(sub.spots?.[spot.id] ?? {}) }
   const sprite = planSprite(sub, tail)
   if (!sprite) return { x: station.s, y: .5 - station.h * .2 }
   const { cls } = sub

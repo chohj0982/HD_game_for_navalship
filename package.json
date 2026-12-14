@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build && vite build --config vite.dock-jump.config.js && vite build --config vite.deep-dive.config.js && vite build --config vite.fleet-ops.config.js",
+    "build": "vite build && vite build --config vite.dock-jump.config.js && vite build --config vite.submarine.config.js && vite build --config vite.deep-dive.config.js && vite build --config vite.sub-mission.config.js && vite build --config vite.fleet-ops.config.js && vite build --config vite.hub.config.js",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test"
   },
@@ -19,6 +19,6 @@
   },
   "dependencies": {
     "matter-js": "0.20.0",
-    "three": "^0.187.0"
+    "three": "0.187.0"
   }
 }

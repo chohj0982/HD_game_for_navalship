@@ -257,7 +257,7 @@ function showSelect() {
     const sub = findSub(tile.querySelector('input').value)
     const canvas = tile.querySelector('canvas')
     const ctx = canvas.getContext('2d')
-    drawSub(ctx, subSprite(sub.cls, { view: 'run', tail: save.tails[sub.id] ?? sub.cls.tail, width: 420, height: 130 }), canvas.width / 2, canvas.height * .55, canvas.width * .86 * sub.cls.length / 100)
+    drawSub(ctx, subSprite(sub.cls, { view: 'run', tail: save.tails[sub.id] ?? sub.cls.tail, width: 640, height: 198 }), canvas.width / 2, canvas.height * .55, canvas.width * .86 * sub.cls.length / 100)
   }
   form.addEventListener('change', show)
   form.addEventListener('submit', (event) => {
@@ -466,7 +466,7 @@ function startRun() {
   const riseButton = app.querySelector('.rise')
   const quietButton = app.querySelector('.quiet')
   const badge = app.querySelector('.sub-badge')
-  drawSub(badge.getContext('2d'), subSprite(sub.cls, { view: 'run', tail, width: 420, height: 130 }), 60, 48, 104)
+  drawSub(badge.getContext('2d'), subSprite(sub.cls, { view: 'run', tail, width: 640, height: 198 }), 60, 48, 104)
   track = mountTrack(canvas, { reduce, record: prior, sub, tail, ghostSub: prior ? findSub(prior.sub) : sub })
   session = {
     elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),

@@ -1,8 +1,8 @@
 // 함형 데이터로 잠수함 한 척을 조립한다.
 import * as THREE from 'three'
-import { bowDrop, hullRadius, tailAngles } from './classes.js'
-import { casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
-import { softDot, tileTextures } from './textures.js'
+import { bowDrop, hullRadius, sectionRadius, tailAngles } from './classes.js'
+import { blendedSailGeometry, stealthHullGeometry, casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
+import { draftMarkTexture, softDot, tileTextures } from './textures.js'
 
 let dotTex = null
 const bubbleTexture = () => (dotTex ||= softDot())
@@ -66,16 +66,20 @@ function tileMaterial(repeatX, repeatY, uniforms) {
     return c
   }
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x91969c,
+    color: 0x62676d,
     map: clone(set.map),
     roughnessMap: clone(set.roughnessMap),
     bumpMap: clone(set.bumpMap),
-    bumpScale: 0.5,
-    roughness: 0.82,
+    bumpScale: 0.6,
+    roughness: 0.7,
     metalness: 0.05,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.55,
-    envMapIntensity: 0.9,
+    // 젖은 고무 타일처럼 곡면을 따라 흐르는 은은한 반사
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.42,
+    sheen: 0.12,
+    sheenRoughness: 0.6,
+    sheenColor: new THREE.Color(0x9fb4c4),
+    envMapIntensity: 1.05,
   })
   addCaustics(m, uniforms)
   return m
@@ -115,10 +119,12 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
 
   // 선체
   const skin = tileMaterial(around, along, uniforms)
-  const hull = shadowed(new THREE.Mesh(hullGeometry(cls), skin))
+  const stealth = cls.hull.form === 'stealth'
+  const hull = shadowed(new THREE.Mesh(stealth ? stealthHullGeometry(cls) : hullGeometry(cls), skin))
   group.add(hull)
 
-  // 갑판 덮개와 침수구
+  // 갑판 덮개와 침수구(스텔스 선체는 트렁크 없이 매끈)
+  if (!stealth) {
   const casingSkin = tileMaterial(3, 3, uniforms)
   casingSkin.color.set(0x9a9fa5)
   const casing = shadowed(new THREE.Mesh(casingGeometry(cls), casingSkin))
@@ -130,7 +136,8 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     deck.receiveShadow = true
     group.add(deck)
   }
-  const prof = casingProfile(cls)
+  }
+  const prof = stealth ? { deckHeight: (s) => sectionRadius(cls, s, 0) + bowDrop(cls, s) } : casingProfile(cls)
   // 서구권 잠수함 방식: 트렁크 옆벽에 침수구 줄을 두지 않고 매끈하게 둔다.
 
   // 함교탑
@@ -141,10 +148,12 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const deckAtSail = prof.deckHeight(sailS + sailChord * 0.4)
   const sailMat = tileMaterial(1.2, 1.2, uniforms)
   sailMat.color.set(0x989da3)
-  const { geometry: sailGeo } = sailLoftGeometry(sailChord, sailThick, sailHeight, 1.6)
+  const blended = Boolean(cls.sail.blended)
+  const { geometry: sailGeo } = blended ? blendedSailGeometry(sailChord, sailThick, sailHeight, 1.6) : sailLoftGeometry(sailChord, sailThick, sailHeight, 1.6)
   const sail = shadowed(new THREE.Mesh(sailGeo, sailMat))
   sail.position.set(sToX(cls, sailS), deckAtSail - 0.05, 0)
   group.add(sail)
+  if (!blended) {
   // 세일 윗면 앞쪽 함교(브리지) 개구부와 바람막이
   const bridgeHole = new THREE.Mesh(new THREE.BoxGeometry(sailChord * 0.13, 0.5, sailThick * 0.42), new THREE.MeshStandardMaterial({ color: 0x07090b, roughness: 0.9 }))
   bridgeHole.position.set(sToX(cls, sailS) - sailChord * 0.2, deckAtSail + sailHeight + 0.05, 0)
@@ -160,6 +169,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     win.position.set(sToX(cls, sailS) - sailChord * 0.15, deckAtSail + sailHeight * 0.86, side * (0.93 * sailThick / 2 + 0.02))
     if (side < 0) win.rotation.y = Math.PI
     group.add(win)
+  }
   }
   const sailTop = deckAtSail + sailHeight + 0.15
   if (cls.sail.fillet) {
@@ -177,17 +187,25 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const mastMat = solid(0x2b2f33, { roughness: 0.5 }, uniforms)
   // 참고 단면도의 세일 위 마스트: 광학 마스트 2, 레이더, 통신, 위성통신, 스노클.
   // 도크에서는 올린 상태, 잠항 중에는 덮개 높이만 보인다.
-  const masts = [
-    [0.16, 0.26, 3.4, 'optronic'],
-    [0.27, 0.24, 3.9, 'optronic'],
-    [0.38, 0.22, 3.0, 'radar'],
-    [0.48, 0.2, 3.6, 'comms'],
-    [0.57, 0.3, 2.6, 'satcom'],
-    [0.7, 0.42, 3.3, 'snorkel'],
-  ]
+  const masts = blended
+    ? [
+        [0.56, 0.24, 3.4, 'optronic'],
+        [0.63, 0.22, 3.9, 'optronic'],
+        [0.7, 0.2, 3.0, 'radar'],
+        [0.77, 0.2, 3.6, 'comms'],
+        [0.84, 0.3, 2.6, 'satcom'],
+      ]
+    : [
+        [0.16, 0.26, 3.4, 'optronic'],
+        [0.27, 0.24, 3.9, 'optronic'],
+        [0.38, 0.22, 3.0, 'radar'],
+        [0.48, 0.2, 3.6, 'comms'],
+        [0.57, 0.3, 2.6, 'satcom'],
+        [0.7, 0.42, 3.3, 'snorkel'],
+      ]
   const headMat = solid(0x24282c, { roughness: 0.45 }, uniforms)
   for (const [f, r, up, kind] of masts) {
-    const h = mastsUp ? up : 0.35
+    const h = mastsUp ? up : blended ? 0.06 : 0.35
     const x = sToX(cls, sailS + sailChord * f)
     const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 24), mastMat))
     mast.position.set(x, sailTop + h / 2 - 0.1, 0)
@@ -215,7 +233,21 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
       group.add(fin)
     }
   }
-  if (cls.bowPlanes) {
+  if (cls.bowPlanes && typeof cls.bowPlanes === 'object') {
+    // 첨단 개념 그림: 함수 아래 옆구리의 작은 수평타
+    const s = L * cls.bowPlanes.at
+    for (const side of [1, -1]) {
+      const phi = side * THREE.MathUtils.degToRad(cls.bowPlanes.phi)
+      const r = sectionRadius(cls, s, phi)
+      const holder = new THREE.Group()
+      const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.26, tip: D * 0.17, span: D * 0.16, sweep: D * 0.08, rootDepth: r * 0.2 }), finMat))
+      fin.position.y = r - 0.05
+      holder.add(fin)
+      holder.rotation.x = phi
+      holder.position.set(sToX(cls, s), bowDrop(cls, s), 0)
+      group.add(holder)
+    }
+  } else if (cls.bowPlanes) {
     for (const side of [1, -1]) {
       const s = L * 0.115
       const r = hullRadius(cls, s)
@@ -249,6 +281,14 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 8, 40), seamMat)
     ring.rotation.x = Math.PI / 2
     ring.position.set(sToX(cls, s), y + 0.09, z)
+    if (stealth) {
+      // 매끈한 선체에 맞춘 평평한 덮개: 이음선만 보인다.
+      const flush = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.03, 6, 40), seamMat)
+      flush.rotation.x = Math.PI / 2
+      flush.position.set(sToX(cls, s), y - (z * z) / (2 * R) + 0.01, z)
+      group.add(flush)
+      continue
+    }
     group.add(seam, frame, lid, ring)
   }
   const vlsEnd = vlsStart + (cols - 1) * pitch
@@ -264,7 +304,20 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x0d0f11, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })
   const doorGeo = new THREE.RingGeometry(0.34, 0.4, 40)
   const perSide = Math.ceil(cls.tubes / 2)
-  for (const side of [1, -1]) {
+  if (stealth) {
+    // 평평한 함수 앞면에 2줄 × 3
+    const rN = hullRadius(cls, 0)
+    for (let k = 0; k < cls.tubes; k += 1) {
+      const col = k % 3
+      const row = Math.floor(k / 3)
+      const door = new THREE.Mesh(doorGeo, doorMat)
+      door.position.set(L / 2 + 0.02, bowDrop(cls, 0) - rN * 0.12 - row * rN * 0.42, (col - 1) * rN * 0.42)
+      door.rotation.y = Math.PI / 2
+      door.scale.setScalar(0.85)
+      group.add(door)
+    }
+  }
+  for (const side of stealth ? [] : [1, -1]) {
     for (let k = 0; k < perSide; k += 1) {
       // 함수 앞면 아래쪽에 두 줄
       const s = L * 0.018 + (k % 2) * 0.35
@@ -275,6 +328,32 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
       door.lookAt(position.clone().add(normal))
       door.scale.set(1.45, 1, 1)
       group.add(door)
+    }
+  }
+
+  // 흘수 표시: 용골에서 잰 높이(m)에 맞춰 선수·선미 양舷에 흰 숫자(도크 사진에서 흔히 보이는 표시)
+  {
+    const marks = [2, 4, 6, 8].filter((d) => d < D - 0.8)
+    const texCache = new Map()
+    for (const sFrac of [stealth ? 0.15 : 0.07, 0.86]) {
+      const s = L * sFrac
+      const r0 = hullRadius(cls, s)
+      const drop = bowDrop(cls, s)
+      for (const d of marks) {
+        const y = -R + d
+        if (Math.abs(y) > r0 * 0.92) continue
+        if (!texCache.has(d)) texCache.set(d, draftMarkTexture(`${d}M`))
+        const mat = new THREE.MeshBasicMaterial({ map: texCache.get(d), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, toneMapped: true })
+        for (const side of [1, -1]) {
+          const phi = side * Math.acos(y / r0)
+          const r = sectionRadius(cls, s, phi) + 0.03
+          const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.72), mat)
+          const pos = new THREE.Vector3(sToX(cls, s), r * Math.cos(phi) + drop, r * Math.sin(phi))
+          plate.position.copy(pos)
+          plate.lookAt(pos.clone().add(new THREE.Vector3(0, Math.cos(phi), Math.sin(phi))))
+          group.add(plate)
+        }
+      }
     }
   }
 
@@ -291,12 +370,14 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
 
   // 선미 타
   const tailMat = solid(0x30353a, { roughness: 0.68 }, uniforms)
-  const finS = L * 0.905
+  const finS = L * (cls.tailAt || 0.905)
   const rAt = hullRadius(cls, finS)
   const spanOut = tail === 'x' ? D * 0.38 : D * 0.32
   for (const deg of tailAngles(tail)) {
     // NACA 0018 안정판(앞 62%) + 타판(뒤 35%), 사이에 경첩 틈
-    const planform = { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95 }
+    const planform = stealth
+      ? { root: D * 0.46, tip: D * 0.3, span: D * 0.42, sweep: D * 0.2, rootDepth: rAt * 0.95 }
+      : { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95 }
     const holder = new THREE.Group()
     const fixed = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0, u1: 0.62 }), tailMat))
     const flap = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0.645, u1: 1 }), tailMat))
@@ -310,8 +391,10 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
 
   // 고정 수직안정판(X타 위쪽, 차세대 개념도)
   if (tail === 'x' && cls.fixedFin) {
-    const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.42, tip: D * 0.28, span: D * 0.36, sweep: D * 0.1, rootDepth: rAt * 0.95 }), tailMat))
-    fin.position.set(sToX(cls, finS) + D * 0.05, rAt, 0)
+    const ahead = (cls.dorsalAhead || 0) * L
+    const rFin = hullRadius(cls, finS - ahead)
+    const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.42, tip: D * 0.3, span: D * (stealth ? 0.3 : 0.36), sweep: D * 0.1, rootDepth: rFin * 0.95 }), tailMat))
+    fin.position.set(sToX(cls, finS - ahead) + D * 0.05, rFin, 0)
     group.add(fin)
   }
 

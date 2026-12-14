@@ -114,7 +114,7 @@ function title() {
         <span class="chip">캠페인 <b>${Object.keys(meta.campaign ?? {}).length}/${CAMPAIGN.length}장</b></span>
           <span class="chip">훈장 <b>${medalCount}/${MEDALS.length}</b></span>
           <button class="chip link" data-go="board">함장 순위 TOP 10</button>
-          <a class="chip link" href="./deep-dive.html">딥 다이브(잠수함 러너) →</a>
+          <a class="chip link" href="./hub.html">← 게임 센터</a>
         </div>
         <p class="fine">가상 함명과 게임용 능력치예요. 실제 전술·성능·배치 정보는 쓰지 않았어요.</p>
       </div>

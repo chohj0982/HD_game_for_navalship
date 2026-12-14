@@ -1,4 +1,4 @@
-// 나의 잠수함 디자인: 가상 함급 3척 × 모듈 9개.
+// 나의 잠수함 디자인: 가상 함급 4척 × 모듈 9개.
 // 함명은 모두 가상이다. 대형 두 척은 src/submarine/classes.js의 공개 수준 함형을 그대로 쓰고,
 // 중형 HDS-1800급은 게임용 가정(길이 65m·지름 6.3m, 수직발사관 없음)이다.
 import { SUB_CLASSES } from '../submarine/classes.js'
@@ -29,7 +29,7 @@ const medium = {
   ],
 }
 
-export const hullClasses = { m1800: medium, k3000: SUB_CLASSES.k3000, n: SUB_CLASSES.n }
+export const hullClasses = { m1800: medium, k3000: SUB_CLASSES.k3000, n: SUB_CLASSES.n, x: SUB_CLASSES.x }
 
 // 모듈 자리(s: 선수에서 잰 길이 비율, h: 축 기준 높이 비율(지름 단위, 위가 +)).
 export const assemblyAreas = [
@@ -88,12 +88,35 @@ const plans = [
     tuning: { drain: .72, pace: 1.04, rise: .88 },
     costs: [60, 74, 66, 56, 50, 58, 66, 72, 62],
   },
+  {
+    id: 'x', tint: '#c9a8ff',
+    summary: '미래 개념 그림을 따른 첨단 잠수함(가상)이에요. 각진 선체와 펌프제트로 소리를 줄였어요.',
+    base: { quiet: 3, sonar: 4, battery: 110, agility: 2 },
+    skill: '스텔스 선체', strength: '정숙 항주 소음이 작고 귀가 밝아요.', tradeoff: '부품이 가장 비싸요.',
+    tuning: { quietNoise: .4, pace: 1.02, rise: .95 },
+    costs: [66, 80, 72, 60, 56, 62, 70, 78, 68],
+    // 3D 함형(classes.js x)에 맞춰 수평타는 선수(bowPlanes), 추진기는 펌프제트다(개념 형상 가정).
+    spots: {
+      sail: { h: .62 },
+      planes: { s: .2, h: .3, label: '선수 양옆' },
+      mast: { h: .95 },
+    },
+    partText: {
+      planes: { name: '선수 수평타', role: '세일 대신 선수 양옆에 다는 날개로, 깊이를 정밀하게 바꿔요.', clue: '이 함은 세일이 낮아요. 선수 양옆을 찾으세요.' },
+      propulsor: { name: '펌프제트', role: '덮개(덕트) 안에서 날개가 돌아 물을 밀어요. 날개 끝 소음이 줄어 더 조용해요.', clue: '배를 앞으로 미는 장치는 맨 뒤 끝에 달아요.' },
+    },
+  },
 ]
+
+/** 함마다 다른 모듈 자리(높이·이름)를 반영한 장착 위치. */
+export function spotFor(sub, spot) {
+  return { ...spot, ...(sub.spots?.[spot.id] ?? {}) }
+}
 
 export const subPlans = plans.map((plan) => {
   const cls = hullClasses[plan.id]
   const parts = assemblyAreas.flatMap((area) => area.stations.map(({ id }) => ({ id, area: area.id, ...modules[id] })))
-    .map((part, index) => ({ ...part, cost: plan.costs[index] }))
+    .map((part, index) => ({ ...part, ...(plan.partText?.[part.id] ?? {}), cost: plan.costs[index] }))
   return { ...plan, cls, name: cls.name, short: cls.short, parts, total: plan.costs.reduce((a, b) => a + b, 0) }
 })
 

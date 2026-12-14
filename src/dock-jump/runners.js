@@ -28,7 +28,7 @@ export const runners = [
     tuning: { pace: 1.055, drain: 1.28 },
   },
   {
-    id: 'hin', name: '힌 인턴', feature: '중단발', skill: '체력 절약',
+    id: 'hin', name: '한 인턴', feature: '중단발', skill: '체력 절약',
     strength: '달릴 때 체력을 아껴요.', tradeoff: '달리는 속도가 조금 느려요.',
     tint: '#f5bbde', suit: '#b84b88', shade: '#73355d', helmet: '#b0a4e9', visor: '#8271bd',
     legLength: .94, build: .87, hair: 'bob', skin: '#f6c4a0',

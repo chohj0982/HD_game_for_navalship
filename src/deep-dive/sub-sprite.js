@@ -30,13 +30,15 @@ function setup() {
  * view: 'side'(정측면, 도면용) · 'hero'(비스듬한 3/4) · 'top'(위에서 내려다봄, 작전 지도용) · 'run'(러너용 살짝 내려다본 측면)
  * 반환: { canvas, bounds } — bounds는 캔버스 픽셀 기준 선수(bowX)·선미(sternX)·축 높이(axisY)
  */
-export function subSprite(cls, { view = 'side', tail = cls.tail, width = 640, height = 220, masts = false, tint = null } = {}) {
-  const key = `${cls.id}:${view}:${tail}:${width}x${height}:${masts}:${tint}`
+export function subSprite(cls, { view = 'side', tail = cls.tail, width = 640, height = 220, masts = false, tint = null, fov = 24 } = {}) {
+  const key = `${cls.id}:${view}:${tail}:${width}x${height}:${masts}:${tint}:${fov}`
   if (cache.has(key)) return cache.get(key)
   const gl = setup()
   if (!gl) return null
+  // 2배 크기로 렌더링한 뒤 줄여 그려 가장자리 계단 현상을 줄인다(슈퍼샘플링).
+  const ss = Math.min(2, Math.floor(8192 / Math.max(width, height))) || 1
   gl.setPixelRatio(1)
-  gl.setSize(width, height, false)
+  gl.setSize(width * ss, height * ss, false)
   const scene = new THREE.Scene()
   scene.environment = environment
   const sub = buildSubmarine(cls, { tail, uniforms, mastsUp: masts })
@@ -61,7 +63,7 @@ export function subSprite(cls, { view = 'side', tail = cls.tail, width = 640, he
   const aspect = width / height
   let camera
   if (view === 'hero') {
-    camera = new THREE.PerspectiveCamera(24, aspect, 1, 1000)
+    camera = new THREE.PerspectiveCamera(fov, aspect, 1, 1000)
     camera.position.set(L * 0.78, L * 0.16, L * 1.05)
     camera.lookAt(-L * 0.02, 1.6, 0)
   } else {
@@ -87,7 +89,10 @@ export function subSprite(cls, { view = 'side', tail = cls.tail, width = 640, he
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  canvas.getContext('2d').drawImage(gl.domElement, 0, 0)
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(gl.domElement, 0, 0, width, height)
   const project = (x, y) => {
     const v = new THREE.Vector3(x, y, 0).project(camera)
     return [(v.x + 1) / 2 * width, (1 - v.y) / 2 * height]

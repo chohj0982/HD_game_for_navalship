@@ -117,3 +117,70 @@ export function gridTexture(size = 1024) {
   t.anisotropy = 8
   return t
 }
+
+/** 건조 도크 바닥 콘크리트: 슬래브 이음, 얼룩, 물기 자국. 한 장이 8m 슬래브 4×4. */
+export function concreteTexture(size = 1024) {
+  const c = canvas(size)
+  const g = c.getContext('2d')
+  g.fillStyle = '#a3a5a4'
+  g.fillRect(0, 0, size, size)
+  let seed = 7
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  // 얼룩과 골재 점
+  for (let i = 0; i < 260; i += 1) {
+    const x = rand() * size
+    const y = rand() * size
+    const r = 20 + rand() * 120
+    const grad = g.createRadialGradient(x, y, 0, x, y, r)
+    const a = 0.03 + rand() * 0.06
+    const dark = rand() < 0.6
+    grad.addColorStop(0, dark ? `rgba(70,72,70,${a})` : `rgba(235,235,230,${a})`)
+    grad.addColorStop(1, 'rgba(0,0,0,0)')
+    g.fillStyle = grad
+    g.fillRect(x - r, y - r, r * 2, r * 2)
+  }
+  for (let i = 0; i < 9000; i += 1) {
+    const v = 120 + rand() * 90
+    g.fillStyle = `rgba(${v},${v},${v - 4},0.35)`
+    g.fillRect(rand() * size, rand() * size, 1.5, 1.5)
+  }
+  // 슬래브 이음(줄눈)
+  const step = size / 4
+  g.strokeStyle = 'rgba(55,58,60,0.32)'
+  g.lineWidth = 2
+  for (let i = 0; i <= 4; i += 1) {
+    g.beginPath()
+    g.moveTo(i * step, 0)
+    g.lineTo(i * step, size)
+    g.moveTo(0, i * step)
+    g.lineTo(size, i * step)
+    g.stroke()
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = THREE.RepeatWrapping
+  t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** 흘수 표시 한 칸: "4M" 같은 흰 숫자와 아래 눈금선. 투명 배경. */
+export function draftMarkTexture(label, w = 256, h = 192) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d')
+  g.fillStyle = 'rgba(236,238,236,0.94)'
+  g.font = `bold ${Math.round(h * 0.62)}px sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'alphabetic'
+  g.fillText(label, w / 2, h * 0.8)
+  g.fillRect(w * 0.12, h * 0.88, w * 0.76, h * 0.07)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}

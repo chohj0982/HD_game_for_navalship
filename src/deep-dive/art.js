@@ -11,7 +11,7 @@ const palettes = {
 
 function spriteFor(sub, tail) {
   if (!sub) return null
-  return subSprite(sub.cls, { view: 'run', tail, width: 420, height: 130 })
+  return subSprite(sub.cls, { view: 'run', tail, width: 640, height: 198 })
 }
 
 export function drawSub(ctx, sprite, x, y, length, angle = 0, alpha = 1) {
