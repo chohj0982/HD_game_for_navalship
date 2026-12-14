@@ -314,6 +314,62 @@ function boxFunnel(group, x, y, len, w, h, grey) {
   }
 }
 
+/** 근접 방어 유도탄 발사기(일반형): 받침대 + 회전대 + 원형 셀이 보이는 상자형 발사통. */
+function ramTexture() {
+  return canvasTexture(256, 160, (g, w, h) => {
+    g.fillStyle = '#d9dcde'
+    g.fillRect(0, 0, w, h)
+    for (let r = 0; r < 3; r += 1) for (let c = 0; c < 7; c += 1) {
+      g.beginPath()
+      g.arc(22 + c * 35, 30 + r * 50, 14, 0, Math.PI * 2)
+      g.fillStyle = '#41474d'
+      g.fill()
+      g.strokeStyle = '#8b939a'
+      g.lineWidth = 3
+      g.stroke()
+    }
+  })
+}
+function ramLauncher(group, x, y, white) {
+  const g = new THREE.Group()
+  add(g, new THREE.CylinderGeometry(1.5, 1.8, 1.0, 16), mat(white), 0, 0.5, 0)
+  add(g, new THREE.BoxGeometry(1.4, 1.8, 2.6), mat(white, { flatShading: true }), 0, 1.6, 0)
+  const box = new THREE.Group()
+  add(box, new THREE.BoxGeometry(3.0, 1.7, 2.5), mat(white, { flatShading: true }), 0, 0, 0)
+  const face = add(box, new THREE.PlaneGeometry(2.3, 1.45), new THREE.MeshStandardMaterial({ map: ramTexture(), roughness: 0.7 }), 1.51, 0, 0, false)
+  face.rotation.y = Math.PI / 2
+  box.position.set(0.2, 2.6, 0)
+  box.rotation.z = 0.32
+  g.add(box)
+  g.position.set(x, y, 0)
+  group.add(g)
+  return g
+}
+
+/** 1번함 계열 기둥형 마스트: 굵은 원기둥이 위로 좁아지고, 가로 활대 두 단과 작은 돔·안테나. */
+function poleMast(group, x, y, h, color) {
+  const g = new THREE.Group()
+  const m = mat(color)
+  const dark = mat('#3a4046')
+  add(g, new THREE.CylinderGeometry(0.55, 1.3, h * 0.62, 10), m, 0, h * 0.31, 0)
+  add(g, new THREE.CylinderGeometry(0.22, 0.5, h * 0.4, 8), m, 0, h * 0.8, 0)
+  for (const s of [-1, 1]) {
+    const strut = add(g, new THREE.CylinderGeometry(0.22, 0.32, h * 0.5, 6), m, -1.6, h * 0.24, s * 1.2)
+    strut.rotation.z = -0.18
+    strut.rotation.x = s * 0.1
+  }
+  for (const [t, span] of [[0.5, 12], [0.72, 8]]) {
+    add(g, new THREE.BoxGeometry(0.5, 0.4, span), dark, 0, t * h, 0)
+    add(g, new THREE.BoxGeometry(2.4, 0.3, 2.4), m, 0, t * h - 0.4, 0)
+    for (const s of [-1, 1]) add(g, new THREE.SphereGeometry(0.55, 12, 8), mat('#eceeef'), 0, t * h + 0.5, s * span * 0.42)
+  }
+  add(g, new THREE.CylinderGeometry(0.9, 0.9, 1.1, 14), mat('#eceeef'), 0.9, h * 0.6, 0)
+  add(g, new THREE.CylinderGeometry(0.05, 0.05, 4, 4), dark, 0, h + 1.6, 0)
+  g.position.set(x, y, 0)
+  group.add(g)
+  return g
+}
+
 function destroyer(up, team) {
   // 공개 개요: 길이 약 166m(후속형 170m), 폭 21m. 사진에서 읽은 배치를 단순화했다.
   const L = 166
@@ -329,13 +385,13 @@ function destroyer(up, team) {
   const gx = L / 2 - 30
   stealthGun(group, gx, y(gx), grey)
   const vlsLv = up.vls ?? 0
-  const fx = gx - 13
-  const fcols = 5 + vlsLv * 2
-  add(group, deckhouse({ len: fcols * 1.5 + 2.5, h: 1.4, w: B * 0.62, taper: 0.05, rakeF: 0.3, rakeA: 0.3, bevel: 0.2 }), mat(grey, { flatShading: true }), fx, y(fx), 0)
-  add(group, new THREE.BoxGeometry(fcols * 1.5, 0.3, B * 0.5), new THREE.MeshStandardMaterial({ map: vlsTexture(fcols, 7), roughness: 0.75 }), fx, y(fx) + 1.55, 0)
+  const fx = gx - 9.5
+  const fcols = 4 + vlsLv * 2
+  add(group, deckhouse({ len: fcols * 1.4 + 2, h: 1.4, w: B * 0.62, taper: 0.05, rakeF: 0.3, rakeA: 0.3, bevel: 0.2 }), mat(grey, { flatShading: true }), fx, y(fx), 0)
+  add(group, new THREE.BoxGeometry(fcols * 1.4, 0.3, B * 0.5), new THREE.MeshStandardMaterial({ map: vlsTexture(fcols, 7), roughness: 0.75 }), fx, y(fx) + 1.55, 0)
 
   // 함교에서 격납고까지 이어지는 긴 01갑판 상부 구조
-  const sFront = 33
+  const sFront = 36.5
   const sBack = -58
   const sLen = sFront - sBack
   const sx = (sFront + sBack) / 2
@@ -361,14 +417,14 @@ function destroyer(up, team) {
     octPanel(group, px, ry, pz, yaw, rs, team)
   }
   add(group, new THREE.BoxGeometry(9, 1.4, B * 0.36), mat(darker, { flatShading: true }), bx - 2, base0(bx) + h1 + h2 + 0.7, 0)
-  const mast = truss(group, bx - 4, base0(bx) + h1 + h2 + 1.2, 19, 2.6, grey)
+  const mast = poleMast(group, bx - 4, base0(bx) + h1 + h2 + 1.2, 19, grey)
   if (radarLv >= 2) {
     const head = add(mast, new THREE.BoxGeometry(0.8, 1.3, 7), mat(white, { flatShading: true }), 0, 20.5, 0)
     head.name = 'spin'
   }
-  // 함교 앞 근접 방어(사진: 함교 앞 단 위)
+  // 함포 뒤·함교 앞 단: 근접 방어 유도탄 발사기(사용자 지정, 기관포 대신)
   const ciwsLv = up.ciws ?? 0
-  ciws(group, sFront - 1.5, base0(sFront - 1.5), 0, white)
+  ramLauncher(group, sFront - 2, base0(sFront - 2), white)
 
   // 각진 연돌 2개(위 검은 격자)와 사이의 함대함 발사통·보트
   boxFunnel(group, -4, base0(-4), 11, B * 0.5, 8.5, darker)
