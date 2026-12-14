@@ -159,8 +159,24 @@ function extendCourse(course) {
   }
 }
 
+const chargeTrails = {
+  yard: [
+    [[230, 44], [552, 43], [835, 42], [1460, 63]],
+    [[2290, 43], [2560, 121], [2920, 43], [3540, 134], [4000, 44]],
+    [[4600, 41], [4845, 44], [5195, 121], [5560, 44], [6115, 132], [6880, 45]],
+    [[7350, 43], [7785, 123], [8460, 39], [9020, 119], [9740, 41]],
+  ],
+  quay: [
+    [[235, 44], [590, 44], [977, 42], [1510, 81]],
+    [[2280, 42], [2600, 124], [2815, 44], [3195, 44], [3855, 147], [4280, 122]],
+    [[5260, 42], [5490, 82], [5740, 130], [6025, 43], [6640, 141], [7370, 42]],
+    [[7925, 89], [8150, 151], [8765, 42], [9150, 83], [9750, 83], [10830, 43]],
+  ],
+}
+
 export const courses = [yard, quay].map(extendCourse).map((course) => ({
   ...course,
+  potions: chargeTrails[course.id].flatMap((trail, stage) => trail.map(([x, y]) => ({ x, y, stage }))),
   surfaces: [...course.ground.map(([start, end]) => slipway(start, end)), ...course.decks],
   hazards: course.hazards.map((obstacle, index) => {
     if (obstacle.kind === 'beam' || obstacle.kind === 'paper') return obstacle

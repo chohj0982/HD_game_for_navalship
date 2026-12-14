@@ -1,4 +1,4 @@
-import { assemblyAreas, collectedShips, findShip, installPart, planHeight, planWidth, shipPlans } from './fleet.js'
+import { collectedShips, equipShip, findShip, installPart, planHeight, planWidth, shipPlans } from './fleet.js'
 import { paintShipPart, paintShipPlan } from './fleet-art.js'
 
 export function mountFleetDesigner(app, save, onInstall, writeSave) {
@@ -20,7 +20,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
     const matches = station === part.id
     const shortfall = Math.max(0, part.cost - save.bolts)
     const ready = part.id === 'shell' || owned().includes('shell')
-    const area = assemblyAreas.find(({ id }) => id === part.area)
+    const area = ship.areas.find(({ id }) => id === part.area)
     const status = panel.querySelector('.fit-status')
     const board = panel.querySelector('.ship-plan')
     const buy = panel.querySelector('[data-fit]')
@@ -51,9 +51,10 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
   }
 
   function draw(focus = '') {
-    const area = assemblyAreas.find(({ id }) => id === part.area)
+    const area = ship.areas.find(({ id }) => id === part.area)
     const assembled = owned().includes(part.id)
     const completed = !nextPart()
+    const equipped = save.equippedShip === ship.id
     panel.style.setProperty('--ship-accent', ship.tint)
     panel.innerHTML = `
       <header class="fleet-header">
@@ -73,7 +74,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
             style="--tile-accent: ${candidate.tint}">
             <canvas width="280" height="92" aria-hidden="true"></canvas>
             <span class="tile-name">${candidate.name}</span>
-            <small>${count === candidate.parts.length ? '✓ 수집 완료' : `${count} / ${candidate.parts.length} 장착`}</small>
+            <small>${save.equippedShip === candidate.id ? '장착 중' : count === candidate.parts.length ? '✓ 수집 완료' : `${count} / ${candidate.parts.length} 조립`}</small>
           </button>`
         }).join('')}
       </div>
@@ -95,6 +96,12 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
             </div>
           </div>
           <div class="plan-legend"><span>선수</span><span>총 ${ship.total} 부품</span><span>선미</span></div>
+          <div class="ship-power">
+            <div><strong>${ship.ultimate.name}</strong><p>${ship.ultimate.description}</p></div>
+            <button type="button" class="utility" data-equip aria-pressed="${equipped}" ${completed ? '' : 'disabled'}>
+              ${equipped ? '장착 중' : completed ? '함정 장착' : '완성 후 장착'}
+            </button>
+          </div>
         </section>
         <section class="fit-panel" aria-labelledby="fit-name">
           <div class="fit-feature">
@@ -115,7 +122,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
       </div>
       <section class="parts-panel" aria-label="구성요소">
         <div class="area-tabs" role="group" aria-label="함정 구역">
-          ${assemblyAreas.map((candidate) => {
+          ${ship.areas.map((candidate) => {
             const count = candidate.stations.filter((spot) => owned().includes(spot.id)).length
             return `<button class="utility" type="button" data-area="${candidate.id}" aria-pressed="${candidate.id === area.id}">
               ${candidate.name} <small>${count} / ${candidate.stations.length}</small>
@@ -176,6 +183,11 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
       save.shipPlan = ship.id
       writeSave()
       choosePart(nextPart() ?? ship.parts[0], `[data-ship="${shipId}"]`)
+    } else if (button.hasAttribute('data-equip')) {
+      if (save.equippedShip !== ship.id && equipShip(save, ship.id)) {
+        writeSave()
+        draw('[data-equip]')
+      }
     } else if (area) {
       const matches = ship.parts.filter((candidate) => candidate.area === area)
       const candidate = matches.find((item) => !owned().includes(item.id)) ?? matches[0]

@@ -1,4 +1,6 @@
 import { drawQuizzes, quizBonus } from './quizzes.js'
+import { chargeCapacity, potionHeight } from './ultimates.js'
+import { starterShip } from './fleet.js'
 
 export const ghostInterval = .12
 export const runnerBody = { width: 23, height: 39 }
@@ -10,6 +12,7 @@ const coyoteTime = .115
 const bufferTime = .12
 const tiredAt = 25
 const paperFlight = { lead: 245, offset: 155, speed: 165, duration: 3.2 }
+const waterSurface = { height: 0, afloat: true }
 const standardTuning = {
   pace: 1, drain: 1, groundJump: 1, airJump: 1,
   slideTime: .48, slidePace: 1.05, slideCost: 2, reachX: 24, reachY: 27,
@@ -20,19 +23,44 @@ export const breaks = {
   rest: { title: '휴게시간', action: '잠깐 쉬기', restore: 22, cost: 1.8 },
 }
 
-export function newRun(course, runner = null, quizzes = drawQuizzes()) {
+export function newRun(course, runner = null, quizzes = drawQuizzes(), ship = starterShip) {
   const tuning = { ...standardTuning, ...runner?.tuning }
   return {
-    course, runner, tuning, x: 72, y: 0, vx: course.speed * tuning.pace * .7, vy: 0, time: 0, motionTime: 0,
+    course, runner, ship, tuning, x: 72, y: 0, vx: course.speed * tuning.pace * .7, vy: 0, time: 0, motionTime: 0,
     floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     paperStarts: new Map(),
+    charge: 0, potions: new Set(), ultimateUntil: 0, ultimateUses: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
     stage: 0, gate: null, handedOff: [], corrections: 0, quizzes, quizAnswers: [],
     energy: 100, breakType: null, breaksTaken: [],
     slide: 0, slideDelay: 0, slideBuffer: 0,
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
   }
+}
+
+export function activeUltimate(run) {
+  return run.ultimateUntil > run.motionTime ? run.ship.ultimate : null
+}
+
+export function useUltimate(run) {
+  if (run.charge < chargeCapacity || activeUltimate(run) || run.done || run.gate !== null || run.breakType || run.recovery > 0) return false
+  const power = run.ship.ultimate
+  run.charge = 0
+  run.ultimateUntil = run.motionTime + power.duration
+  run.ultimateUses += 1
+  if (power.restore) run.energy = Math.min(100, run.energy + power.restore)
+  if (power.impulse) {
+    run.vy = power.impulse
+    run.floor = null
+    run.jumps = 1
+    run.coyote = 0
+    run.buffer = 0
+    run.slide = 0
+    run.slideBuffer = 0
+  }
+  run.events.push('ultimate')
+  return true
 }
 
 export function obstacleX(obstacle, time) {
@@ -139,7 +167,7 @@ function settle(run, floor, wasGrounded) {
     run.shortcuts.add(floor)
     run.events.push('shortcut')
   }
-  if (floor.height === 0 && run.x > floor.start + 25 && run.x + 125 < floor.end) {
+  if (!floor.afloat && floor.height === 0 && run.x > floor.start + 25 && run.x + 125 < floor.end) {
     const drivenOver = run.course.hazards.some((obstacle) => {
       const position = obstaclePosition(run, obstacle)
       return position && Math.abs(position.x - run.x) < 133
@@ -158,7 +186,18 @@ function collect(run) {
   }
 }
 
-function collide(run) {
+function collectPotions(run) {
+  if (run.charge === chargeCapacity) return
+  for (const [index, potion] of (run.course.potions ?? []).entries()) {
+    if (run.potions.has(index) || Math.abs(run.x - potion.x) > 24 || Math.abs(run.y + 23 - potionHeight(potion, run.motionTime)) > 28) continue
+    run.potions.add(index)
+    run.charge += 1
+    run.events.push(run.charge === chargeCapacity ? 'charge-ready' : 'charge')
+    if (run.charge === chargeCapacity) return
+  }
+}
+
+function collide(run, power) {
   if (run.hurt > 0) return
   const height = isSliding(run) ? 17 : runnerBody.height
   for (const [index, obstacle] of run.course.hazards.entries()) {
@@ -167,6 +206,12 @@ function collide(run) {
     if (!position || run.y + height < position.bottom || run.y > position.bottom + obstacle.height - 2) continue
     if (Math.abs(run.x - position.x) >= obstacle.width / 2 + hitRadius - 3) continue
     run.passed.add(index)
+    if (power?.id === 'phase') continue
+    if (power?.id === 'guard') {
+      run.ultimateUntil = run.motionTime
+      run.events.push('ultimate-guard')
+      break
+    }
     run.collisions += 1
     run.hurt = .78
     run.vx *= .62
@@ -274,9 +319,11 @@ export function tickRun(run, seconds) {
   run.slide = Math.max(0, run.slide - seconds)
   run.slideDelay = Math.max(0, run.slideDelay - seconds)
   run.slideBuffer = Math.max(0, run.slideBuffer - seconds)
+  const power = activeUltimate(run)
   const parcel = run.stage === 2 ? .96 : 1
   const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
-  const pace = run.course.speed * run.tuning.pace * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1)
+  const pace = run.course.speed * run.tuning.pace * parcel * stamina * (run.floor?.fast ? 1.24 : 1)
+    * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1) * (power?.pace ?? 1)
   const drain = (run.course.staminaRate ?? 1) * run.tuning.drain
   spendEnergy(run, seconds * drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
@@ -286,7 +333,7 @@ export function tickRun(run, seconds) {
   const wasGrounded = Boolean(run.floor)
   run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds
   run.y += run.vy * seconds
-  const floor = hitSurface(run, previousY)
+  const floor = hitSurface(run, previousY) ?? (power?.id === 'dive' && run.y <= 0 ? waterSurface : null)
   if (floor) {
     settle(run, floor, wasGrounded)
     if (run.slideBuffer > 0) startSlide(run)
@@ -294,8 +341,9 @@ export function tickRun(run, seconds) {
     run.floor = null
     run.coyote = Math.max(0, run.coyote - seconds)
   }
-  collide(run)
+  collide(run, power)
   collect(run)
+  collectPotions(run)
   if (run.y < -92) {
     run.falls += 1
     run.recovery = .55

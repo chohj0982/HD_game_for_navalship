@@ -1,8 +1,10 @@
-import { ghostPosition, isSliding, obstaclePosition } from './model.js'
+import { activeUltimate, ghostPosition, isSliding, obstaclePosition } from './model.js'
 import { jobs } from './courses.js'
 import { findRunner } from './runners.js'
 import { oval, polygon, round, stroke } from './canvas-shapes.js'
 import { makeBlueprintSheets } from './blueprints.js'
+import { paintShipPlan } from './fleet-art.js'
+import { paintPotion, paintUltimateEffect } from './ultimate-art.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
@@ -398,6 +400,7 @@ function avatar(ctx, x, y, pose, runner) {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (pose.ghost) ctx.globalAlpha = .38
+  else if (pose.phase) ctx.globalAlpha = .58
   if (pose.slide) {
     limb(ctx, [[-2, -9], [-13, -5], [-21, -4]], runner.shade, 6)
     boot(ctx, -22, -2, '#9b6a50')
@@ -507,6 +510,7 @@ export function mountTrack(canvas, reduce, record) {
   let size
   let particles = []
   let blueprints
+  let supportShip
   let airRollStart = -Infinity
   const resize = () => {
     const bounds = canvas.getBoundingClientRect()
@@ -560,6 +564,10 @@ export function mountTrack(canvas, reduce, record) {
         if (run.collected.has(index) || part.x < camera - 20 || part.x > camera + worldWidth + 20) continue
         nut(ctx, part, reduce ? 0 : run.time, index)
       }
+      for (const [index, potion] of (run.course.potions ?? []).entries()) {
+        if (run.potions.has(index) || potion.x < camera - 25 || potion.x > camera + worldWidth + 25) continue
+        paintPotion(ctx, potion, run.motionTime, reduce)
+      }
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
       const handoff = run.course.stops[run.stage]
       if (run.quizzes[run.stage] && handoff > camera - 60 && handoff < camera + worldWidth + 60) handoffSign(ctx, handoff)
@@ -570,10 +578,21 @@ export function mountTrack(canvas, reduce, record) {
         avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: reduce ? 0 : run.time, slide: prior.slide, ghost: true }, ghostRunner)
       }
       if (run.recovery <= 0) {
-        if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
+        const power = activeUltimate(run)
+        if (run.floor && !run.floor.afloat) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
+        if (power) {
+          if (!supportShip && !reduce) {
+            supportShip = document.createElement('canvas')
+            supportShip.width = 280
+            supportShip.height = 97
+            paintShipPlan(supportShip, run.ship, { miniature: true })
+          }
+          paintUltimateEffect(ctx, run, power, supportShip, reduce)
+        }
         const progress = (run.motionTime - airRollStart) / airRollDuration
         const roll = !run.floor && run.jumps === 2 && progress < 1 ? progress : 0
-        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
+        avatar(ctx, run.x, -run.y + (run.floor?.afloat ? 8 : 0), {
+          air: !run.floor || run.floor.afloat, phase: power?.id === 'phase', fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
           cargo: jobs[run.stage].id, slide: isSliding(run), roll }, run.runner)
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)

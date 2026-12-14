@@ -5,6 +5,7 @@ const steel = '#9ebac5'
 const edge = '#cbdde3'
 const shadow = '#324c61'
 const profiles = {
+  ulsan: { bow: 69, stern: 505, roof: 94, upper: 144, lower: 258 },
   opv: { bow: 82, stern: 493, roof: 95, upper: 145, lower: 249 },
   frigate: { bow: 62, stern: 510, roof: 91, upper: 153, lower: 263 },
   destroyer: { bow: 37, stern: 529, roof: 78, upper: 152, lower: 284 },
@@ -66,7 +67,7 @@ function aft(ctx, ship) {
     polygon(ctx, [[385, 134], [455, 134], [470, 137], [459, 145], [398, 145]], '#dd8e52')
     round(ctx, 398, 127, 37, 8, 3, '#f6cf9d')
     stroke(ctx, [[480, 146], [478, 109], [441, 109], [437, 128]], steel, 4)
-  } else if (ship.id === 'frigate') {
+  } else if (ship.id === 'frigate' || ship.id === 'ulsan') {
     polygon(ctx, [[361, 142], [475, 142], [487, 154], [348, 154]], '#529487')
     stroke(ctx, [[378, 147], [464, 147]], '#d5f0dc', 1.8)
     stroke(ctx, [[414, 144], [414, 151], [428, 151], [428, 144]], '#fff0b0', 2)
@@ -100,12 +101,85 @@ function lights(ctx) {
   oval(ctx, 145, 98, 3.9, 3.9, '#ffb5a1')
 }
 
+const submarinePieces = {
+  shell(ctx, ship) {
+    const large = ship.id === 'hds3000'
+    const bow = large ? 51 : 86
+    const stern = large ? 505 : 474
+    const side = ctx.createLinearGradient(0, 127, 0, 210)
+    side.addColorStop(0, '#819eac')
+    side.addColorStop(.25, ship.hullColor)
+    side.addColorStop(1, '#192d49')
+    ctx.beginPath()
+    ctx.moveTo(bow, 167)
+    ctx.bezierCurveTo(bow + 3, 139, bow + 33, 130, bow + 70, 130)
+    ctx.lineTo(stern - 73, 130)
+    ctx.quadraticCurveTo(stern - 32, 132, stern, 160)
+    ctx.quadraticCurveTo(stern - 28, 196, stern - 85, 200)
+    ctx.lineTo(bow + 59, 200)
+    ctx.quadraticCurveTo(bow + 6, 200, bow, 167)
+    ctx.closePath()
+    ctx.fillStyle = side
+    ctx.fill()
+    ctx.strokeStyle = '#a4c9d0'
+    ctx.lineWidth = 2
+    ctx.stroke()
+    stroke(ctx, [[bow + 25, 151], [bow + 74, 145], [stern - 85, 145], [stern - 41, 150]], '#b6cdd66e', 2)
+    stroke(ctx, [[bow + 19, 182], [bow + 70, 189], [stern - 96, 189], [stern - 39, 176]], '#21354b', 3)
+    for (let x = bow + 80; x < stern - 90; x += 25) round(ctx, x, 139, 11, 2.5, 1, '#b3d0d698')
+  },
+  bulkheads,
+  drive(ctx, ship) {
+    const x = ship.id === 'hds3000' ? 514 : 482
+    stroke(ctx, [[x - 31, 161], [x, 162]], shadow, 10)
+    oval(ctx, x, 162, 10, 17, '#35526a')
+    oval(ctx, x + 2, 162, 5, 13, '#79a6b5')
+    stroke(ctx, [[x - 1, 150], [x + 3, 162], [x - 1, 173]], edge, 1.6)
+  },
+  bridge(ctx, ship) {
+    const roof = ship.id === 'hds3000' ? 77 : 92
+    polygon(ctx, [[192, 132], [215, roof + 2], [283, roof + 2], [301, 132]], shadow)
+    polygon(ctx, [[205, 128], [219, roof + 2], [278, roof + 2], [286, 128]], ship.hullColor)
+    stroke(ctx, [[219, roof + 3], [277, roof + 3], [286, 126]], steel, 2)
+    round(ctx, 222, roof + 13, 41, 6, 2, '#132c47')
+  },
+  exhaust(ctx) {
+    stroke(ctx, [[274, 110], [274, 63], [291, 63]], steel, 4.5)
+    stroke(ctx, [[273, 63], [289, 63]], edge, 2)
+  },
+  aft(ctx, ship) {
+    const x = ship.id === 'hds3000' ? 458 : 429
+    polygon(ctx, [[x - 29, 146], [x - 5, 116], [x + 12, 115], [x + 7, 151]], '#547085')
+    polygon(ctx, [[x - 10, 183], [x + 22, 207], [x + 33, 204], [x + 20, 177]], '#354e68')
+    stroke(ctx, [[x - 5, 116], [x + 12, 115]], steel, 2)
+  },
+  radar(ctx, ship) {
+    oval(ctx, 125, 158, 21, 15, '#193750')
+    oval(ctx, 125, 158, 13, 9, ship.tint)
+    stroke(ctx, [[116, 157], [125, 152], [135, 157]], '#e4f7f4', 1.4)
+  },
+  radio(ctx) {
+    stroke(ctx, [[263, 95], [263, 55], [269, 47]], edge, 3)
+    round(ctx, 254, 54, 19, 3, 1.5, '#8ab7c9')
+  },
+  lights(ctx) {
+    stroke(ctx, [[232, 101], [232, 67], [223, 67]], steel, 4)
+    oval(ctx, 221, 67, 4, 3, '#b3f8ec')
+  },
+}
+
 const pieces = { shell, bulkheads, drive, bridge, exhaust, aft, radar, radio, lights }
 const drawOrder = ['radar', 'radio', 'drive', 'exhaust', 'bridge', 'aft', 'shell', 'bulkheads', 'lights']
+const subOrder = ['radio', 'drive', 'exhaust', 'bridge', 'aft', 'shell', 'bulkheads', 'radar', 'lights']
 const partBounds = {
   shell: [34, 139, 500, 72], bulkheads: [187, 164, 195, 39], drive: [404, 186, 77, 43],
   bridge: [126, 73, 171, 83], exhaust: [279, 107, 63, 50], aft: [344, 103, 165, 56],
   radar: [216, 38, 79, 78], radio: [390, 53, 51, 87], lights: [119, 77, 50, 41],
+}
+const subBounds = {
+  shell: [47, 123, 466, 87], bulkheads: partBounds.bulkheads, drive: [450, 139, 80, 45],
+  bridge: [185, 72, 125, 68], exhaust: [262, 52, 41, 65], aft: [396, 109, 102, 105],
+  radar: [97, 136, 56, 45], radio: [246, 41, 35, 61], lights: [209, 58, 35, 49],
 }
 
 export function paintShipPlan(canvas, ship, { installed = ship.parts.map((part) => part.id), preview = '', miniature = false, cutaway = false } = {}) {
@@ -124,7 +198,8 @@ export function paintShipPlan(canvas, ship, { installed = ship.parts.map((part) 
     stroke(ctx, [[24, 208], [536, 208]], wake, 2)
     stroke(ctx, [[77, 230], [303, 230], [320, 225], [514, 225]], wake, 1)
   }
-  for (const id of drawOrder) {
+  const painters = ship.submarine ? submarinePieces : pieces
+  for (const id of ship.submarine ? subOrder : drawOrder) {
     if (id === 'bulkheads' && !cutaway) continue
     ctx.save()
     if (preview === id) {
@@ -132,7 +207,7 @@ export function paintShipPlan(canvas, ship, { installed = ship.parts.map((part) 
       ctx.shadowColor = ship.tint
       ctx.shadowBlur = 14
     } else if (!installed.includes(id)) ctx.globalAlpha = .18
-    pieces[id](ctx, ship)
+    painters[id](ctx, ship)
     ctx.restore()
   }
   ctx.restore()
@@ -140,7 +215,8 @@ export function paintShipPlan(canvas, ship, { installed = ship.parts.map((part) 
 
 export function paintShipPart(canvas, ship, id) {
   const ctx = canvas.getContext('2d')
-  const [x, y, w, h] = partBounds[id]
+  const [x, y, w, h] = (ship.submarine ? subBounds : partBounds)[id]
+  const painters = ship.submarine ? submarinePieces : pieces
   const scale = Math.min((canvas.width - 14) / w, (canvas.height - 14) / h)
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.save()
@@ -149,6 +225,6 @@ export function paintShipPart(canvas, ship, id) {
   ctx.translate(-x, -y)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  pieces[id](ctx, ship)
+  painters[id](ctx, ship)
   ctx.restore()
 }
