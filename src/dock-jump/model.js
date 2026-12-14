@@ -7,6 +7,7 @@ const airJumpSpeed = 426
 const coyoteTime = .115
 const bufferTime = .12
 const tiredAt = 25
+const paperFlight = { lead: 245, offset: 155, speed: 165, duration: 3.2 }
 const standardTuning = {
   pace: 1, drain: 1, groundJump: 1, airJump: 1,
   slideTime: .48, slidePace: 1.05, slideCost: 2, reachX: 24, reachY: 27,
@@ -23,6 +24,7 @@ export function newRun(course, runner = null) {
     course, runner, tuning, x: 72, y: 0, vx: course.speed * tuning.pace * .7, vy: 0, time: 0, motionTime: 0,
     floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
+    paperStarts: new Map(),
     hurt: 0, recovery: 0, safeX: 72, done: false,
     stage: 0, gate: null, handedOff: [], corrections: 0,
     energy: 100, breakType: null, breaksTaken: [],
@@ -37,6 +39,30 @@ export function obstacleX(obstacle, time) {
 
 export function obstacleBottom(obstacle, time) {
   return obstacle.bottom + (obstacle.lift ? Math.sin(time * 2 * Math.PI / obstacle.period + Math.PI / 3) * obstacle.lift : 0)
+}
+
+export function obstaclePosition(run, obstacle) {
+  if (obstacle.kind !== 'paper') {
+    return { x: obstacleX(obstacle, run.motionTime), bottom: obstacleBottom(obstacle, run.motionTime) }
+  }
+  const start = run.paperStarts.get(obstacle)
+  if (run.stage !== 0 || start === undefined) return null
+  const age = run.motionTime - start
+  if (age > paperFlight.duration) return null
+  return {
+    x: obstacle.x + paperFlight.offset - age * paperFlight.speed,
+    bottom: obstacle.bottom + Math.sin(age * 10) * 2.5,
+    age,
+  }
+}
+
+function releasePapers(run) {
+  if (run.stage !== 0) return
+  for (const obstacle of run.course.hazards) {
+    if (obstacle.kind === 'paper' && !run.paperStarts.has(obstacle) && run.x >= obstacle.x - paperFlight.lead) {
+      run.paperStarts.set(obstacle, run.motionTime)
+    }
+  }
 }
 
 export function queueJump(run) {
@@ -112,7 +138,10 @@ function settle(run, floor, wasGrounded) {
     run.events.push('shortcut')
   }
   if (floor.height === 0 && run.x > floor.start + 25 && run.x + 125 < floor.end) {
-    const drivenOver = run.course.hazards.some((obstacle) => Math.abs(obstacleX(obstacle, run.motionTime) - run.x) < 133)
+    const drivenOver = run.course.hazards.some((obstacle) => {
+      const position = obstaclePosition(run, obstacle)
+      return position && Math.abs(position.x - run.x) < 133
+    })
     if (!drivenOver) run.safeX = run.x
   }
 }
@@ -131,10 +160,10 @@ function collide(run) {
   if (run.hurt > 0) return
   const height = isSliding(run) ? 17 : runnerBody.height
   for (const [index, obstacle] of run.course.hazards.entries()) {
-    const bottom = obstacleBottom(obstacle, run.motionTime)
-    if (run.passed.has(index) || run.y + height < bottom || run.y > bottom + obstacle.height - 2) continue
-    const center = obstacleX(obstacle, run.motionTime)
-    if (Math.abs(run.x - center) >= obstacle.width / 2 + hitRadius - 3) continue
+    if (run.passed.has(index)) continue
+    const position = obstaclePosition(run, obstacle)
+    if (!position || run.y + height < position.bottom || run.y > position.bottom + obstacle.height - 2) continue
+    if (Math.abs(run.x - position.x) >= obstacle.width / 2 + hitRadius - 3) continue
     run.passed.add(index)
     run.collisions += 1
     run.hurt = .78
@@ -240,6 +269,7 @@ export function tickRun(run, seconds) {
   spendEnergy(run, seconds * run.tuning.drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
+  releasePapers(run)
   const previousY = run.y
   const wasGrounded = Boolean(run.floor)
   run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds

@@ -1,7 +1,8 @@
-import { ghostPosition, isSliding, obstacleBottom, obstacleX } from './model.js'
+import { ghostPosition, isSliding, obstaclePosition } from './model.js'
 import { jobs } from './courses.js'
 import { findRunner } from './runners.js'
 import { oval, polygon, round, stroke } from './canvas-shapes.js'
+import { makeBlueprintSheets } from './blueprints.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
@@ -150,38 +151,68 @@ function propLabel(ctx, text, x, y, color = '#f7ffe9', size = 12) {
   ctx.fillText(text, x, y)
 }
 
-function designOffice(ctx, width, field, ground, camera, detailed) {
+function requirementsOffice(ctx, width, field, ground, camera) {
   const paint = ctx.createLinearGradient(0, 0, 0, ground)
-  paint.addColorStop(0, detailed ? '#102f4a' : '#9fc9d0')
-  paint.addColorStop(1, detailed ? '#397b91' : '#eaf2db')
+  paint.addColorStop(0, '#52788e')
+  paint.addColorStop(.62, '#92bdbd')
+  paint.addColorStop(1, '#c8dbc6')
   ctx.fillStyle = paint
   ctx.fillRect(0, 0, width, field)
-  ctx.fillStyle = detailed ? '#133649' : '#617f87'
-  ctx.fillRect(0, ground - 14, width, field - ground + 14)
-  drawRange(camera, width, 233, .53, (x, index) => {
-    const top = ground - 213 + wrap(index, 2) * 21
-    round(ctx, x + 17, top, 183, 153, 9, detailed ? '#163851' : '#729ca7')
-    round(ctx, x + 23, top + 6, 171, 134, 5, detailed ? '#225371' : '#c4e6e2')
-    if (detailed) {
-      for (let line = 1; line <= 7; line += 1) {
-        stroke(ctx, [[x + 25 + line * 21, top + 8], [x + 25 + line * 21, top + 138]], '#75c6da40')
+  ctx.fillStyle = '#668591'
+  ctx.fillRect(0, ground - 13, width, field - ground + 13)
+  drawRange(camera, width, 342, .39, (x, index) => {
+    const top = ground - 227
+    round(ctx, x + 12, top + 4, 314, 151, 7, '#29475e52')
+    round(ctx, x + 8, top, 314, 148, 7, '#3c6072')
+    if (wrap(index, 2) === 0) {
+      round(ctx, x + 14, top + 6, 302, 135, 4, '#dae4d3')
+      round(ctx, x + 25, top + 16, 137, 24, 4, '#557d79')
+      propLabel(ctx, '선주 요구 검토', x + 93, top + 32, '#f4f4d9', 13)
+      for (const [i, label] of ['POR', 'POS', 'BS', '계약서'].entries()) {
+        const left = x + 25 + i * 69
+        round(ctx, left, top + 52, 57, 36, 3, ['#d8ba89', '#acc8c7', '#c0d19e', '#dbc1af'][i])
+        stroke(ctx, [[left + 10, top + 79], [left + 44, top + 79]], '#63817e9c', 1)
+        propLabel(ctx, label, left + 28, top + 72, '#365660', 12)
       }
-      for (let line = 1; line <= 6; line += 1) {
-        stroke(ctx, [[x + 23, top + 7 + line * 19], [x + 193, top + 7 + line * 19]], '#75c6da40')
-      }
-      stroke(ctx, [[x + 44, top + 83], [x + 70, top + 44], [x + 153, top + 44], [x + 174, top + 77], [x + 84, top + 91], [x + 44, top + 83]], '#a2e3dc', 2)
-      stroke(ctx, [[x + 127, top + 49], [x + 127, top + 78], [x + 155, top + 78]], '#dcbe80', 2)
-      propLabel(ctx, '배치도', x + 110, top + 121, '#b8d8e3', 13)
+      stroke(ctx, [[x + 33, top + 101], [x + 83, top + 109], [x + 279, top + 109], [x + 267, top + 124],
+        [x + 60, top + 124], [x + 33, top + 101]], '#648e8d', 2)
+      stroke(ctx, [[x + 102, top + 108], [x + 116, top + 96], [x + 173, top + 96], [x + 189, top + 108]], '#648e8d', 1.4)
+      stroke(ctx, [[x + 41, top + 119], [x + 285, top + 119]], '#7da5a19c', 1)
     } else {
-      polygon(ctx, [[x + 23, top + 124], [x + 58, top + 100], [x + 100, top + 111], [x + 139, top + 91], [x + 193, top + 108], [x + 193, top + 140], [x + 23, top + 140]], '#a2cccf')
-      stroke(ctx, [[x + 106, top + 7], [x + 106, top + 139]], '#668d9a', 3)
-      stroke(ctx, [[x + 24, top + 72], [x + 193, top + 72]], '#668d9a', 3)
-      ctx.fillStyle = '#c7ab84'
-      ctx.fillRect(x - 17, ground - 38, 176, 10)
-      ctx.fillStyle = '#536d7a'
-      ctx.fillRect(x + 7, ground - 30, 8, 22)
-      ctx.fillRect(x + 138, ground - 30, 8, 22)
+      round(ctx, x + 14, top + 6, 302, 135, 4, '#b5d4d4')
+      polygon(ctx, [[x + 15, top + 109], [x + 81, top + 78], [x + 142, top + 105],
+        [x + 231, top + 75], [x + 315, top + 98], [x + 315, top + 140], [x + 15, top + 140]], '#83b0b9')
+      polygon(ctx, [[x + 183, top + 6], [x + 222, top + 6], [x + 140, top + 140], [x + 101, top + 140]], '#d8ebe551')
+      stroke(ctx, [[x + 113, top + 7], [x + 113, top + 139]], '#507683', 4)
+      stroke(ctx, [[x + 218, top + 7], [x + 218, top + 139]], '#507683', 4)
+      stroke(ctx, [[x + 16, top + 65], [x + 314, top + 65]], '#507683', 4)
     }
+    const desk = ground - 51
+    polygon(ctx, [[x + 34, desk], [x + 304, desk], [x + 324, desk + 13], [x + 18, desk + 13]], '#ad987f')
+    round(ctx, x + 24, desk + 11, 292, 8, 2, '#73818a')
+    stroke(ctx, [[x + 47, desk + 18], [x + 47, ground - 9], [x + 288, ground - 9], [x + 288, desk + 18]], '#536e7f', 5)
+    polygon(ctx, [[x + 130, desk - 4], [x + 218, desk - 4], [x + 230, desk + 6], [x + 117, desk + 6]], '#d9e1ce')
+    round(ctx, x + 268, desk - 20, 20, 22, 3, '#4d7886')
+    round(ctx, x + 288, desk - 16, 13, 18, 3, '#7d9997')
+    stroke(ctx, [[x + 89, desk], [x + 89, desk - 31], [x + 110, desk - 43], [x + 128, desk - 31]], '#617c84', 3)
+    stroke(ctx, [[x + 119, desk - 31], [x + 138, desk - 31]], '#f0c38b', 5)
+  })
+}
+
+function detailedOffice(ctx, width, field, ground, camera, sheets) {
+  const wall = ctx.createLinearGradient(0, 0, 0, ground)
+  wall.addColorStop(0, '#102b44')
+  wall.addColorStop(1, '#3c7886')
+  ctx.fillStyle = wall
+  ctx.fillRect(0, 0, width, field)
+  ctx.fillStyle = '#233f52'
+  ctx.fillRect(0, ground - 19, width, field - ground + 19)
+  drawRange(camera, width, 386, .58, (x, index) => {
+    const y = ground - 226 + wrap(index, 2) * 6
+    round(ctx, x + 21, y + 6, 354, 202, 7, '#0e263d9c')
+    ctx.drawImage(sheets[wrap(index, sheets.length)], x + 16, y, 354, 202)
+    round(ctx, x + 158, y - 2, 71, 5, 2, '#84a9b6')
+    stroke(ctx, [[x + 8, ground - 18], [x + 376, ground - 18]], '#81a5ae', 2)
   })
 }
 
@@ -203,7 +234,31 @@ function trialBridge(ctx, width, ground, camera) {
   })
 }
 
-function obstacleArt(ctx, obstacle, x, bottom) {
+function flyingPaper(ctx, obstacle, position, reduce) {
+  const { x, bottom, age } = position
+  const { width, height, overhead, label } = obstacle
+  const y = -bottom - height / 2
+  const accent = overhead ? '#a0e7d9' : '#ffd196'
+  stroke(ctx, [[x + width / 2 + 8, y - 5], [x + width / 2 + 47, y - 5]], '#f4ffff9c', 2.2)
+  stroke(ctx, [[x + width / 2 + 5, y + 4], [x + width / 2 + 34, y + 4]], '#cdeaeeb8', 1.5)
+  ctx.save()
+  ctx.translate(x, y)
+  if (!reduce) ctx.rotate(.08 * Math.sin(age * 12) + .035)
+  round(ctx, -width / 2 - 2, -height / 2 - 1, width + 4, height + 3, 4, '#233e53')
+  round(ctx, -width / 2, -height / 2, width, height, 3, '#fff6dc')
+  round(ctx, -width / 2 + 2, -height / 2 + 2, 14, height - 4, 2, accent)
+  polygon(ctx, [[width / 2 - 8, -height / 2], [width / 2, -height / 2 + 7], [width / 2 - 8, -height / 2 + 7]], '#b7ccc2')
+  propLabel(ctx, overhead ? '↓' : '↑', -width / 2 + 9, 4.5, '#28414f', 13)
+  propLabel(ctx, label, 7.8, 4, '#243b4d', label === '계약서' ? 11.5 : 15)
+  ctx.restore()
+}
+
+function obstacleArt(ctx, obstacle, position, reduce) {
+  const { x, bottom } = position
+  if (obstacle.kind === 'paper') {
+    flyingPaper(ctx, obstacle, position, reduce)
+    return
+  }
   const y = -bottom
   const left = x - obstacle.width / 2
   const width = obstacle.width
@@ -213,17 +268,6 @@ function obstacleArt(ctx, obstacle, x, bottom) {
     round(ctx, left, y - height, width, height, 4, '#213c50')
     stroke(ctx, [[left + 3, y - 4], [left + width - 3, y - 4]], '#ffc175', 4)
     propLabel(ctx, '↓ 슬라이드', x, y - 10, '#fff0c2', 10)
-    return
-  }
-  if (obstacle.look === 'files' || obstacle.look === 'plans') {
-    const top = y - height
-    round(ctx, left, top, width, height, 4, '#536e84')
-    round(ctx, left + 4, top + 3, width - 8, height - 7, 2, '#fff0ca')
-    for (let row = 8; row < height - 6; row += 7) {
-      stroke(ctx, [[left + 6, top + row], [left + width - 6, top + row]], '#b8c0aa', 1.5)
-    }
-    round(ctx, left + 8, top + 7, width - 16, height - 14, 2, obstacle.look === 'files' ? '#e3c48a' : '#6999b0')
-    propLabel(ctx, obstacle.look === 'files' ? '요구' : '도면', x, y - height / 2 + 4, obstacle.look === 'files' ? '#4c493d' : '#e9ffff')
     return
   }
   if (obstacle.look === 'spec' || obstacle.look === 'reel') {
@@ -456,6 +500,7 @@ export function mountTrack(canvas, reduce, record) {
   const ghostRunner = findRunner(record?.runner)
   let size
   let particles = []
+  let blueprints
   let airRollStart = -Infinity
   const resize = () => {
     const bounds = canvas.getBoundingClientRect()
@@ -491,7 +536,8 @@ export function mountTrack(canvas, reduce, record) {
       const ground = field * .73 + Math.max(0, run.y + 60 - field * .7) * .55
       const camera = run.x - worldWidth * .24
       ctx.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
-      if (run.stage < 2) designOffice(ctx, worldWidth, field, ground, camera, run.stage === 1)
+      if (run.stage === 0) requirementsOffice(ctx, worldWidth, field, ground, camera)
+      else if (run.stage === 1) detailedOffice(ctx, worldWidth, field, ground, camera, blueprints ??= makeBlueprintSheets())
       else drawHarbor(ctx, worldWidth, field, ground, camera, run.motionTime, inks[run.stage === 3 || run.course.id === 'quay' ? 'evening' : 'day'])
       if (run.stage === 3) trialBridge(ctx, worldWidth, ground, camera)
       ctx.save()
@@ -501,8 +547,8 @@ export function mountTrack(canvas, reduce, record) {
         if (!deck.fast && Math.abs(deck.start - camera - worldWidth / 2) < worldWidth / 2) directionSign(ctx, deck.start + 32, deck.height)
       }
       for (const obstacle of run.course.hazards) {
-        const x = obstacleX(obstacle, run.motionTime)
-        if (x > camera - 110 && x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, x, obstacleBottom(obstacle, run.motionTime))
+        const position = obstaclePosition(run, obstacle)
+        if (position && position.x > camera - 110 && position.x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, position, reduce)
       }
       for (const [index, part] of run.course.bolts.entries()) {
         if (run.collected.has(index) || part.x < camera - 20 || part.x > camera + worldWidth + 20) continue
