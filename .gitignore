@@ -5,3 +5,4 @@ dist/*
 !dist/deep-dive.html
 .env*
 .claude/settings.local.json
+!dist/fleet-ops.html

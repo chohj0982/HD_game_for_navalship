@@ -1,0 +1,255 @@
+// 함대 작전 시뮬레이터 데이터. 모든 함명은 가상이고, 능력치는 게임용 추상값이다(실제 성능·전술 아님).
+// 함형 길이·폭 등 외형 비율만 공개 개요 수준을 참고했다(잠수함은 src/submarine/classes.js 출처 참고).
+
+export const BUDGET = 100
+export const MAX_SHIPS = 4
+
+export const STAT_INFO = {
+  hp: ['내구', '무력화 판정까지 버티는 피해량'],
+  move: ['기동', '한 턴에 움직이는 칸 수'],
+  radar: ['레이더', '수상 표적을 찾는 거리(칸)'],
+  sonar: ['소나', '잠수함을 찾는 거리(칸). 수상 표적도 이만큼 들려요'],
+  stealth: ['정숙', '상대가 나를 찾는 거리를 이만큼 줄여요'],
+  atkS: ['대함', '수상 표적에 주는 피해'],
+  atkU: ['대잠', '잠수함에 주는 피해'],
+  range: ['사거리', '대함 공격이 닿는 거리(칸)'],
+  def: ['방어', '수상함이 쏜 대함 공격 피해를 줄여요(어뢰는 못 막음)'],
+}
+
+export const HULLS = {
+  ddg: {
+    id: 'ddg', kind: 'surface', name: '구축함 HDX-8200급', short: 'HDX-8200', role: '방공·지휘', cost: 30,
+    blurb: '긴 레이더 시야와 두꺼운 방어로 함대의 우산이 돼요. 잠수함 상대는 서툴러요.',
+    base: { hp: 10, move: 3, radar: 5, sonar: 2, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 },
+    slots: ['radar', 'vls', 'ciws', 'asw', 'engine'], tint: '#5fb3ff',
+    look: { length: 15.5, beam: 2.0 },
+  },
+  ffg: {
+    id: 'ffg', kind: 'surface', name: '호위함 HFF-3500급', short: 'HFF-3500', role: '대잠·호위', cost: 20,
+    blurb: '소나와 헬기로 숨은 잠수함을 찾아내요. 값이 싸서 수를 늘리기 좋아요.',
+    base: { hp: 8, move: 3, radar: 4, sonar: 4, stealth: 0, atkS: 4, atkU: 4, range: 3, rangeU: 2, def: 1 },
+    slots: ['radar', 'vls', 'ciws', 'asw', 'engine'], tint: '#7fe3c7',
+    look: { length: 12.2, beam: 1.6 },
+  },
+  ss: {
+    id: 'ss', kind: 'sub', name: '잠수함 HDS-3000급', short: 'HDS-3000', role: '은밀 타격', cost: 26, subClass: 'k3000',
+    blurb: '보이지 않는 곳에서 다가가 어뢰로 방어를 무시하고 때려요. 쏘면 위치가 드러나요.',
+    base: { hp: 7, move: 2, radar: 0, sonar: 4, stealth: 1, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 },
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#ffd166', tails: true,
+  },
+  ssn: {
+    id: 'ssn', kind: 'sub', name: '차세대 잠수함 HDS-N급', short: 'HDS-N', role: '장거리 은밀', cost: 34, subClass: 'n',
+    blurb: '더 큰 선체에 더 좋은 소나와 기동력. 차세대 개념을 가정한 가상 함이에요.',
+    base: { hp: 8, move: 3, radar: 0, sonar: 5, stealth: 1, atkS: 5, atkU: 4, range: 2, rangeU: 2, def: 0 },
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#c59bff', tails: true,
+  },
+}
+
+// 업그레이드: Lv.1 4점, Lv.2 +5점. 효과는 레벨별 누적.
+export const UPGRADE_COST = [0, 4, 9]
+export const UPGRADES = {
+  radar: { name: '다기능 레이더', area: '마스트', lv: [{ radar: 1 }, { radar: 2 }], note: '면 배열 레이더를 키워 더 멀리 봐요' },
+  vls: { name: '수직발사관', area: '앞 갑판', lv: [{ atkS: 1 }, { atkS: 2, range: 1 }], note: '발사관 셀을 늘려 대함 화력·사거리 증가' },
+  ciws: { name: '근접 방어', area: '상부 구조', lv: [{ def: 1 }, { def: 2 }], note: '근접 방어 체계를 늘려 대함 피해 감소' },
+  asw: { name: '소나·헬기', area: '선수·비행갑판', lv: [{ sonar: 1, atkU: 1 }, { sonar: 2, atkU: 2 }], note: '선수 소나와 함재 헬기로 대잠 능력 증가' },
+  engine: { name: '추진·발전', area: '기관실', lv: [{ hp: 1 }, { hp: 2, move: 1 }], note: '구획 보강(내구)과 Lv.2에서 기동 +1' },
+  tiles: { name: '흡음 타일', area: '선체 외판', lv: [{ stealth: 1 }, { stealth: 2 }], note: '선체를 덮어 상대 소나 탐지 거리 감소' },
+  bowSonar: { name: '선수 소나', area: '선수', lv: [{ sonar: 1 }, { sonar: 2 }], note: '더 멀리서 듣고 먼저 찾아요' },
+  torpedo: { name: '어뢰 체계', area: '어뢰실', lv: [{ atkS: 1, atkU: 1 }, { atkS: 2, atkU: 1, range: 1 }], note: '피해 증가, Lv.2에서 사거리 +1' },
+  battery: { name: '축전지·동력', area: '배터리실', lv: [{ hp: 1 }, { hp: 1, move: 1 }], note: '오래 잠항, Lv.2에서 기동 +1' },
+}
+
+// 잠수함 선미 타 형식(설계 선택, 업그레이드 아님): 十자타는 정숙 +1, X타는 기동 +1(딥 다이브와 같은 가정).
+export const TAILS = {
+  plus: { name: '十자타', mod: { stealth: 1 }, note: '단순한 구조, 조용함 +1' },
+  x: { name: 'X타', mod: { move: 1 }, note: '조종면 4개 협조, 기동 +1' },
+}
+
+export function shipCost(ship) {
+  const hull = HULLS[ship.hull]
+  return hull.cost + Object.values(ship.up ?? {}).reduce((sum, lv) => sum + UPGRADE_COST[lv], 0)
+}
+
+export function fleetCost(fleet) {
+  return fleet.reduce((sum, ship) => sum + shipCost(ship), 0)
+}
+
+function addMods(stats, mod) {
+  for (const [k, v] of Object.entries(mod)) stats[k] = (stats[k] ?? 0) + v
+}
+
+/** 설계 → 능력치. withUpgrades=false면 선체·타 형식만(업그레이드 효과를 따로 세기 위해). */
+export function shipStats(ship, withUpgrades = true) {
+  const hull = HULLS[ship.hull]
+  const stats = { ...hull.base }
+  if (hull.tails) addMods(stats, TAILS[ship.tail ?? (hull.subClass === 'n' ? 'x' : 'plus')].mod)
+  if (withUpgrades) {
+    for (const [slot, lv] of Object.entries(ship.up ?? {})) if (lv > 0) addMods(stats, UPGRADES[slot].lv[lv - 1])
+  }
+  return stats
+}
+
+export const DEFAULT_FLEET = [
+  { hull: 'ddg', up: { radar: 1 }, name: '한빛' },
+  { hull: 'ffg', up: { asw: 1 }, name: '누리' },
+  { hull: 'ss', up: { tiles: 1 }, tail: 'plus', name: '해솔' },
+]
+
+export const SHIP_NAMES = ['한빛', '누리', '해솔', '가람', '온새', '다솜', '마루', '아라']
+
+// 대항군(훈련용 가상 적). 같은 선체 모델을 붉은 표식으로 쓴다.
+const RED = {
+  rdd: { hull: 'ddg', name: '대항 구축함', stats: { hp: 10, move: 3, radar: 5, sonar: 3, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 } },
+  rff: { hull: 'ffg', name: '대항 호위함', stats: { hp: 8, move: 3, radar: 4, sonar: 5, stealth: 0, atkS: 4, atkU: 3, range: 3, rangeU: 2, def: 1 } },
+  rpc: { hull: 'ffg', name: '대항 초계함', stats: { hp: 6, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 3, atkU: 2, range: 3, rangeU: 2, def: 0 } },
+  rss: { hull: 'ss', name: '대항 잠수함', stats: { hp: 7, move: 2, radar: 0, sonar: 4, stealth: 2, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 } },
+}
+
+export const MISSIONS = [
+  {
+    id: 'buoys', title: '해역 거점 확보 훈련', rank: '기본', rounds: 8, cols: 13, rows: 9,
+    brief: '부표 세 곳(A·B·C) 옆 1칸 안에 우리 함만 있으면 턴이 끝날 때 1점. 8턴 뒤 점수가 높거나 대항군을 모두 무력화하면 승리예요.',
+    land: ['4,3', '5,3', '4,4', '8,5', '8,6', '7,6', '2,7', '10,1', '3,0', '9,8', '11,4'],
+    buoys: [{ c: 6, r: 1, label: 'A' }, { c: 6, r: 4, label: 'B' }, { c: 6, r: 7, label: 'C' }],
+    spawns: [{ c: 0, r: 3 }, { c: 1, r: 5 }, { c: 0, r: 1 }, { c: 0, r: 7 }],
+    red: [
+      { type: 'rdd', at: { c: 12, r: 3 } },
+      { type: 'rff', at: { c: 11, r: 6 } },
+      { type: 'rss', at: { c: 12, r: 5 } },
+    ],
+  },
+  {
+    id: 'escort', title: '해협 호송 훈련', rank: '도전', rounds: 10, cols: 13, rows: 9,
+    brief: '화물선 두 척이 해협을 지나 동쪽 항구(★)로 가요. 10턴 안에 한 척 이상 도착시키면 성공, 두 척 다 도착하면 완벽해요.',
+    land: ['4,0', '5,0', '4,1', '5,2', '7,5', '7,6', '8,6', '6,7', '7,8', '9,1', '10,1', '2,6', '11,7'],
+    buoys: [],
+    port: { c: 12, r: 4 },
+    convoy: [
+      { name: '화물선 1호', at: { c: 0, r: 4 } },
+      { name: '화물선 2호', at: { c: 0, r: 3 } },
+    ],
+    spawns: [{ c: 1, r: 5 }, { c: 1, r: 2 }, { c: 0, r: 6 }, { c: 0, r: 1 }],
+    red: [
+      { type: 'rff', at: { c: 12, r: 1 } },
+      { type: 'rff', at: { c: 11, r: 8 } },
+      { type: 'rss', at: { c: 10, r: 3 } },
+    ],
+  },
+]
+
+// 캠페인 전용 작전(가상 해역 '청해'). 실제 국가·분쟁과 무관한 연합 훈련 설정이다.
+MISSIONS.push(
+  {
+    id: 'rescue', title: '폭풍 속 구조 작전', rank: '도전', rounds: 8, cols: 13, rows: 9,
+    brief: '조난 신호 세 곳(1·2·3)에 우리 함이 붙어 턴을 마치면 구조 완료. 두 곳 이상 구조하면 성공이에요. 3턴부터 폭풍으로 레이더가 약해져요.',
+    land: ['3,2', '4,2', '3,6', '6,4', '7,4', '9,1', '9,7', '10,6', '1,4'],
+    buoys: [],
+    rescue: [{ c: 5, r: 0, label: '1' }, { c: 11, r: 4, label: '2' }, { c: 6, r: 8, label: '3' }],
+    spawns: [{ c: 0, r: 3 }, { c: 0, r: 5 }, { c: 1, r: 2 }, { c: 1, r: 6 }],
+    red: [
+      { type: 'rff', at: { c: 12, r: 2 } },
+      { type: 'rpc', at: { c: 11, r: 7 } },
+      { type: 'rdd', at: { c: 8, r: 0 } },
+    ],
+    events: [
+      { round: 1, type: 'radio', who: 'ctrl', text: '청해 관제: 연합 훈련 중단! 폭풍 전선에서 조난 신호 세 건. 가장 가까운 함대가 구조를 맡는다.' },
+      { round: 3, type: 'storm', amount: 2, until: 6, who: 'xo', text: '폭풍 진입. 파도에 레이더가 묻혀요. 3턴간 모든 함의 레이더 -2!' },
+      { round: 6, type: 'radio', who: 'xo', text: '폭풍이 걷혔습니다. 레이더 정상화.' },
+    ],
+  },
+  {
+    id: 'hunt', title: '그림자 사냥', rank: '도전', rounds: 9, cols: 13, rows: 9,
+    brief: '해협 어딘가에 대항군 잠수함 세 척이 숨어 있어요. 소나와 헬기로 찾아 9턴 안에 모두 무력화하세요.',
+    land: ['3,0', '3,1', '6,3', '6,4', '7,5', '2,7', '10,2', '10,3', '11,8', '9,8'],
+    buoys: [],
+    spawns: [{ c: 0, r: 4 }, { c: 1, r: 3 }, { c: 1, r: 5 }, { c: 0, r: 2 }],
+    red: [
+      { type: 'rss', at: { c: 8, r: 1 } },
+      { type: 'rss', at: { c: 9, r: 5 } },
+      { type: 'rss', at: { c: 12, r: 6 } },
+      { type: 'rpc', at: { c: 12, r: 1 } },
+    ],
+    events: [
+      { round: 1, type: 'radio', who: 'yoon', text: '윤 팀장: 이번엔 눈이 아니라 귀로 싸우는 판이에요. 호위함 소나와 헬기를 믿어요.' },
+      { round: 2, type: 'reveal', who: 'ctrl', text: '청해 관제: 해상초계기가 잠수함 한 척의 위치를 잠깐 잡았습니다!' },
+    ],
+  },
+  {
+    id: 'finale', title: '청해 결전', rank: '최종', rounds: 10, cols: 13, rows: 9,
+    brief: '흑조 함대 주력이 거점 세 곳을 노려요. 10턴 뒤 점수가 높거나 전원 무력화하면 승리. 3턴에 연합 호위함이 합류해요.',
+    land: ['4,2', '4,3', '8,5', '8,6', '6,0', '2,7', '10,1', '11,4', '5,7'],
+    buoys: [{ c: 6, r: 1, label: 'A' }, { c: 6, r: 4, label: 'B' }, { c: 7, r: 7, label: 'C' }],
+    spawns: [{ c: 0, r: 3 }, { c: 1, r: 5 }, { c: 0, r: 1 }, { c: 0, r: 7 }],
+    red: [
+      { type: 'rdd', at: { c: 12, r: 3 } },
+      { type: 'rdd', at: { c: 12, r: 6 } },
+      { type: 'rff', at: { c: 11, r: 1 } },
+      { type: 'rss', at: { c: 10, r: 5 } },
+    ],
+    events: [
+      { round: 1, type: 'radio', who: 'xo', text: '부함장: 흑조 함대 주력 확인. 이번 훈련의 마지막 판입니다, 함장님.' },
+      { round: 3, type: 'reinforce', side: 'blue', ship: { hull: 'ffg', up: { asw: 1 }, name: '연합 호위함' }, at: { c: 0, r: 4 }, who: 'ctrl', text: '청해 관제: 연합 호위함 1척 합류. 지휘권을 넘깁니다.' },
+      { round: 5, type: 'reinforce', side: 'red', type2: 'rff', at: { c: 12, r: 8 }, who: 'xo', text: '부함장: 남동쪽에 흑조 증원 호위함! 거점 C를 조심하세요.' },
+    ],
+  },
+)
+
+export const CAMPAIGN = [
+  {
+    mission: 'buoys', chapter: '1장', name: '첫 출항', budget: 90,
+    intro: [
+      ['yoon', '함장님, 우리 조선소에서 막 인도한 신조 함대입니다. 설계부터 시운전까지 저희 팀이 같이 만들었어요.'],
+      ['xo', '첫 임무는 청해 연합 훈련. 흑조 함대(대항군)와 부표 세 곳을 두고 겨룹니다.'],
+      ['yoon', '예산은 90점. 무엇을 키울지가 곧 함대의 성격이 돼요.'],
+    ],
+    win: [['xo', '첫 판 승리! 승조원들 사기가 하늘을 찌릅니다.']],
+    lose: [['yoon', '괜찮아요. 시운전에서 고칠 점을 찾는 것도 설계의 일이에요. 다시 해 봐요.']],
+  },
+  {
+    mission: 'escort', chapter: '2장', name: '바닷길', budget: 100,
+    intro: [
+      ['ctrl', '청해 관제: 훈련 시나리오 2단계. 화물선 두 척을 동쪽 항구까지 호위하라.'],
+      ['xo', '흑조 잠수함이 해협 중간에 숨어 있을 겁니다. 대잠 능력을 챙기세요.'],
+    ],
+    win: [['ctrl', '청해 관제: 화물선 입항 확인. 바닷길이 열렸다.']],
+    lose: [['xo', '화물선을 잃었습니다. 호위함을 화물선 가까이 붙여 보죠.']],
+  },
+  {
+    mission: 'rescue', chapter: '3장', name: '폭풍의 밤', budget: 100,
+    intro: [
+      ['ctrl', '청해 관제: 긴급! 폭풍 전선에서 조난 신호. 훈련 대항군도 해역에 남아 있다.'],
+      ['yoon', '폭풍이 오면 레이더가 약해져요. 소나나 기동력이 빛날 때예요.'],
+    ],
+    win: [['xo', '조난자 전원 무사합니다. 오늘 밤은 진짜 바다 사나이들이네요.']],
+    lose: [['ctrl', '청해 관제: 구조가 늦었다. 다른 경로로 다시 시도하라.']],
+  },
+  {
+    mission: 'hunt', chapter: '4장', name: '그림자 사냥', budget: 105,
+    intro: [
+      ['xo', '흑조 잠수함 세 척이 해협에 잠입했습니다. 보이지 않는 적이에요.'],
+      ['yoon', '호위함 소나·헬기 업그레이드, 그리고 지휘 스킬 \'헬기 탐색\'을 아끼지 마세요.'],
+    ],
+    win: [['yoon', '소리로 싸워 이겼네요. 흡음 타일 하나, 소나 하나가 이렇게 커요.']],
+    lose: [['xo', '그림자를 놓쳤습니다. 탐지 거리부터 다시 설계하죠.']],
+  },
+  {
+    mission: 'finale', chapter: '5장', name: '청해 결전', budget: 115,
+    intro: [
+      ['ctrl', '청해 관제: 최종 단계. 흑조 함대 주력이 거점을 노린다.'],
+      ['xo', '함장님, 지금까지 배운 걸 전부 쏟아부을 시간입니다.'],
+      ['yoon', '설계실에서 만든 함대가 바다에서 답을 할 거예요.'],
+    ],
+    win: [['ctrl', '청해 관제: 연합 훈련 종료. 최우수 함대로 선정되었다.'], ['yoon', '설계 → 생산 → 시운전 → 운용. 이 모든 걸 함께할 동료를 기다려요!']],
+    lose: [['xo', '아쉽습니다. 함대 구성을 바꿔 다시 도전하죠.']],
+  },
+]
+
+export const SPEAKERS = {
+  xo: { name: '한 소령', role: '부함장', color: '#5fc3ff', mark: '한' },
+  yoon: { name: '윤 팀장', role: '조선소 설계팀', color: '#7fe3c7', mark: '윤' },
+  ctrl: { name: '청해 관제', role: '연합 훈련 통제', color: '#ffd166', mark: '관' },
+}
+
+export const RED_TYPES = RED
+
+export const CONVOY_STATS = { hp: 9, move: 1, radar: 3, sonar: 0, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }

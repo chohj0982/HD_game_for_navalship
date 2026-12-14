@@ -1,0 +1,969 @@
+// 오션 커맨드: 함대 설계 → 작전 선택 → 육각 격자 턴제 해전 → 결과(훈장·계급·순위).
+import './styles.css'
+import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats } from './data.js'
+import { key, same } from './hex.js'
+import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
+import { alive, attack, canUseSkill, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+import * as simAll from './sim.js'
+import { distance as hexDistance } from './hex.js'
+const sim = { ...simAll, __d: hexDistance }
+import { sfx, setSound, soundOn } from './sound.js'
+import { HEX, World, wait } from './world.js'
+
+const ui = document.getElementById('ui')
+const canvas = document.getElementById('stage-canvas')
+const overlay = document.getElementById('stage-overlay')
+const meta = loadMeta()
+let fleet = sanitizeFleet(meta.fleet) ?? structuredClone(DEFAULT_FLEET)
+let world = null
+let battle = null
+let campaign = null // 진행 중인 캠페인 장 번호(자유 작전이면 null)
+const budget = () => (campaign == null ? BUDGET : CAMPAIGN[campaign].budget)
+
+function sanitizeFleet(saved) {
+  if (!Array.isArray(saved) || !saved.length) return null
+  const ok = saved.filter((s) => HULLS[s.hull] && (s.hull !== 'ssn' || meta.unlocked.ssn)).slice(0, MAX_SHIPS)
+  return ok.length && fleetCost(ok) <= BUDGET ? ok : null
+}
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+function ensureWorld() {
+  if (world) return world
+  try {
+    world = new World(canvas, overlay, { onPick: (cell) => battle?.pick(cell), onHover: (cell) => battle?.hover(cell) })
+  } catch (err) {
+    console.error(err)
+    document.body.classList.add('no-webgl')
+  }
+  return world
+}
+
+function setScreen(name) {
+  document.body.dataset.screen = name
+  ui.scrollTop = 0
+}
+
+// ── 쇼케이스(타이틀·설계실 배경) ───────────────────────────
+function showcase(units, view) {
+  const w = ensureWorld()
+  if (!w) return
+  w.mission = null
+  w.bounds = null
+  w.mapGroup.clear()
+  w.layers = null
+  w.buoys = null
+  w.ocean.uniforms.uShoreRect.value.set(1e5, 1e5, 1, 1)
+  for (const name of ['fog', 'threat', 'fill', 'ring']) w.layers?.[name] && (w.layers[name].count = 0)
+  w.clearUnits()
+  w.noLabels = true
+  w.rescueMarks = null
+  w.setStorm(false)
+  w.threatAt = null
+  w.setViewShift(0)
+  w.showcase = true
+  w.syncUnits({ units })
+  w.target.set(view.x ?? 0, 0, view.z ?? 0)
+  Object.assign(w.view, view)
+  w.userZoomed = false
+}
+
+function fakeUnit(ship, i, pos = { c: 0, r: 0 }) {
+  const hull = HULLS[ship.hull]
+  const stats = shipStats(ship)
+  return { id: `p${i}-${ship.hull}-${JSON.stringify(ship.up)}-${ship.tail ?? ''}`, side: 'blue', hull: ship.hull, kind: hull.kind, name: ship.name, design: ship, stats, hp: stats.hp, pos, revealed: 0 }
+}
+
+// ── 타이틀 ───────────────────────────────────────────────
+function title() {
+  battle = null
+  setScreen('title')
+  const formation = [
+    { hull: 'ddg', up: { radar: 2, vls: 2, ciws: 2, asw: 1 }, name: '한빛' },
+    { hull: 'ffg', up: { asw: 2 }, name: '누리' },
+    { hull: 'ss', up: {}, tail: 'plus', name: '해솔' },
+    { hull: 'ffg', up: { asw: 1 }, name: '가람' },
+  ]
+  const spots = [{ c: 0, r: 0 }, { c: -1, r: 1 }, { c: 1, r: 1 }, { c: -2, r: 0 }]
+  const w = ensureWorld()
+  showcase(formation.map((s, i) => fakeUnit(s, i, spots[i])), { dist: 74, tilt: 0.24, yaw: 0, x: 0, z: 8 })
+  if (w) {
+    // 대형: 칸 좌표 대신 직접 배치
+    const place = [[18, 0, -4], [-2, 0, -16], [-6, 0, 14], [-26, 0, 0]]
+    ;[...w.units.values()].forEach((entry, i) => {
+      entry.holder.position.set(...place[i])
+      entry.holder.rotation.y = 0.35
+    })
+    w.target.set(-2, 0, 0)
+  }
+  const rank = rankOf(meta.xp)
+  const medalCount = Object.keys(meta.medals).length
+  ui.innerHTML = `
+    <section class="title-screen">
+      <div class="title-copy">
+        <p class="eyebrow">함정사업부 홍보관 · 전략 시뮬레이션</p>
+        <h1>OCEAN<br><span>COMMAND</span></h1>
+        <p class="tagline">내가 설계한 함대로 훈련 해역을 지켜요.<br>레이더 하나, 흡음 타일 한 장이 전투를 바꿉니다.</p>
+        <div class="title-actions">
+          <button class="primary big" data-go="campaign">캠페인 · 청해 연합 훈련</button>
+          <button class="ghost" data-go="yard">자유 작전</button>
+          <button class="ghost" data-go="quick">추천 함대로 바로 출격</button>
+        </div>
+        <div class="title-meta">
+          <span class="chip">계급 <b>${rank.name}</b></span>
+        <span class="chip">캠페인 <b>${Object.keys(meta.campaign ?? {}).length}/${CAMPAIGN.length}장</b></span>
+          <span class="chip">훈장 <b>${medalCount}/${MEDALS.length}</b></span>
+          <button class="chip link" data-go="board">함장 순위 TOP 10</button>
+        </div>
+        <p class="fine">가상 함명과 게임용 능력치예요. 실제 전술·성능·배치 정보는 쓰지 않았어요.</p>
+      </div>
+    </section>`
+  ui.querySelector('[data-go="campaign"]').onclick = () => { sfx('ui'); campaignMenu() }
+  ui.querySelector('[data-go="yard"]').onclick = () => { sfx('ui'); campaign = null; yard() }
+  ui.querySelector('[data-go="quick"]').onclick = () => {
+    sfx('ui')
+    campaign = null
+    if (fleetCost(fleet) > BUDGET) fleet = structuredClone(DEFAULT_FLEET)
+    missionSelect()
+  }
+  ui.querySelector('[data-go="board"]').onclick = () => { sfx('ui'); boardModal() }
+}
+
+function boardModal() {
+  const modal = document.createElement('div')
+  modal.className = 'modal'
+  modal.innerHTML = `<div class="modal-card" role="dialog" aria-label="함장 순위">
+    <h2>오늘의 함장 TOP 10</h2>
+    ${boardHtml()}
+    <h3>훈장</h3>
+    <ul class="medal-grid">${MEDALS.map((m) => `<li data-got="${Boolean(meta.medals[m.id])}"><b>${m.name}</b><small>${m.text}</small></li>`).join('')}</ul>
+    <div class="row-end"><button class="ghost" data-reset>기록 지우기(부스 운영용)</button><button class="primary" data-close>닫기</button></div>
+  </div>`
+  document.body.appendChild(modal)
+  modal.querySelector('[data-close]').onclick = () => modal.remove()
+  modal.querySelector('[data-reset]').onclick = () => {
+    if (!modal.dataset.armed) {
+      modal.dataset.armed = '1'
+      modal.querySelector('[data-reset]').textContent = '한 번 더 누르면 모두 지워요'
+      return
+    }
+    Object.assign(meta, { xp: 0, wins: 0, plays: 0, medals: {}, unlocked: {}, board: [], fleet: null })
+    saveMeta(meta)
+    fleet = structuredClone(DEFAULT_FLEET)
+    modal.remove()
+    title()
+  }
+}
+
+function boardHtml(highlightAt) {
+  if (!meta.board.length) return '<p class="muted">아직 기록이 없어요. 첫 번째 함장이 되어 보세요.</p>'
+  return `<ol class="board">${meta.board.map((e, i) => `<li data-me="${e.at === highlightAt}"><span>${i + 1}</span><b>${esc(e.name)}</b><em>${e.letter}</em><small>${esc(e.mission)}</small><strong>${e.points}</strong></li>`).join('')}</ol>`
+}
+
+// ── 캠페인 ───────────────────────────────────────────────
+function campaignMenu() {
+  setScreen('brief')
+  const cleared = meta.campaign ?? {}
+  ui.innerHTML = `
+    <section class="brief campaign">
+      <header class="bar">
+        <button class="ghost small" data-act="home">← 처음</button>
+        <div class="bar-title"><small>가상 해역 '청해' · 연합 훈련</small><b>캠페인</b></div>
+      </header>
+      <p class="campaign-intro">조선소에서 갓 인도한 신조 함대의 함장이 되어, 연합 훈련에서 대항군 '흑조 함대'와 겨루고 폭풍 속 구조까지 해내세요. 모든 국가·함대·인물은 가상이에요.</p>
+      <ol class="chapters">
+        ${CAMPAIGN.map((c, i) => {
+          const m = MISSIONS.find((x) => x.id === c.mission)
+          const open = i === 0 || cleared[CAMPAIGN[i - 1].mission]
+          return `<li><button class="chapter" data-ch="${i}" ${open ? '' : 'disabled'} data-done="${Boolean(cleared[c.mission])}">
+            <span class="ch-num">${c.chapter}</span>
+            <span class="ch-body"><b>${c.name}</b><small>${m.title} · 예산 ${c.budget}점 · ${m.rounds}턴</small></span>
+            <em>${cleared[c.mission] ? cleared[c.mission] : open ? '▶' : '🔒'}</em>
+          </button></li>`
+        }).join('')}
+      </ol>
+    </section>`
+  ui.querySelector('[data-act="home"]').onclick = () => { sfx('ui'); title() }
+  ui.querySelectorAll('[data-ch]').forEach((b) => (b.onclick = async () => {
+    sfx('ui')
+    campaign = Number(b.dataset.ch)
+    const ch = CAMPAIGN[campaign]
+    await dialog(ch.intro, `${ch.chapter} · ${ch.name}`)
+    if (fleetCost(fleet) > ch.budget) fleet = structuredClone(DEFAULT_FLEET)
+    yard()
+  }))
+}
+
+/** 대화 장면. 눌러서 넘긴다. */
+function dialog(lines, heading = '') {
+  return new Promise((resolve) => {
+    const modal = document.createElement('div')
+    modal.className = 'modal story'
+    document.body.appendChild(modal)
+    let i = 0
+    const draw = () => {
+      const [who, text] = lines[i]
+      const sp = SPEAKERS[who]
+      modal.innerHTML = `<div class="story-card" style="--sp:${sp.color}" role="dialog" aria-live="polite">
+        ${heading ? `<p class="story-head">${heading}</p>` : ''}
+        <div class="story-line"><span class="portrait">${sp.mark}</span><div><b>${sp.name}</b><small>${sp.role}</small><p>${esc(text)}</p></div></div>
+        <div class="row-end"><button class="ghost small" data-skip>건너뛰기</button><button class="primary" data-next>${i < lines.length - 1 ? '다음' : '확인'} (${i + 1}/${lines.length})</button></div>
+      </div>`
+      modal.querySelector('[data-next]').focus()
+    }
+    const close = () => {
+      modal.remove()
+      resolve()
+    }
+    modal.onclick = (e) => {
+      if (e.target.closest('[data-skip]')) return close()
+      sfx('ui')
+      i += 1
+      if (i >= lines.length) close()
+      else draw()
+    }
+    draw()
+  })
+}
+
+// ── 설계실 ───────────────────────────────────────────────
+let yardSel = 0
+
+function yard() {
+  battle = null
+  setScreen('yard')
+  if (yardSel >= fleet.length) yardSel = 0
+  renderYard()
+}
+
+function previewSelected() {
+  const ship = fleet[yardSel]
+  if (!ship) return showcase([], { dist: 40, tilt: 0.3 })
+  const sub = HULLS[ship.hull].kind === 'sub'
+  const keepYaw = world?.view.yaw ?? 0.6
+  showcase([fakeUnit(ship, yardSel)], { dist: sub ? 26 : 30, tilt: sub ? 0.42 : 0.3, yaw: keepYaw, x: 0, z: 0 })
+  if (world) {
+    world.showcase = 'spin'
+    world.setViewShift(innerWidth <= 760 ? 0.3 : 0)
+  }
+}
+
+function renderYard() {
+  const used = fleetCost(fleet)
+  const left = budget() - used
+  const chapter = campaign != null ? CAMPAIGN[campaign] : null
+  const ship = fleet[yardSel]
+  const hull = ship && HULLS[ship.hull]
+  const stats = ship && shipStats(ship)
+  const base = ship && shipStats(ship, false)
+  const skill = ship && skillOf({ hull: ship.hull })
+  ui.innerHTML = `
+    <section class="yard">
+      <header class="bar">
+        <button class="ghost small" data-act="home">← 처음</button>
+        <div class="bar-title"><small>${chapter ? `${chapter.chapter} ${chapter.name}` : '1단계'}</small><b>함대 설계실</b></div>
+        <div class="budget" style="--used:${Math.min(1, used / budget())}" data-over="${left < 0}"><span>설계 예산</span><b>${used} / ${budget()}</b><i></i></div>
+        <button class="primary" data-act="launch" ${fleet.length && left >= 0 ? '' : 'disabled'}>${chapter ? '출격 ▶' : '작전 선택 →'}</button>
+      </header>
+      <aside class="panel fleet-panel">
+        <h2>내 함대 <small>${fleet.length}/${MAX_SHIPS}척</small></h2>
+        <ul class="fleet-list">
+          ${fleet.map((s, i) => `<li><button class="ship-card" data-sel="${i}" aria-pressed="${i === yardSel}" style="--accent:${HULLS[s.hull].tint}">
+            <span class="ship-kind">${HULLS[s.hull].kind === 'sub' ? '잠수함' : '수상함'} · ${HULLS[s.hull].role}</span>
+            <b>${esc(s.name)}</b><small>${HULLS[s.hull].short}${s.tail ? ` · ${TAILS[s.tail].name}` : ''}</small>
+            <em>${shipCost(s)}점</em><span class="lv-dots">${Object.values(s.up).reduce((a, b) => a + b, 0)} 업그레이드</span>
+          </button>${fleet.length > 1 ? `<button class="remove" data-del="${i}" aria-label="${esc(s.name)} 빼기">×</button>` : ''}</li>`).join('')}
+        </ul>
+        <h3>함정 추가</h3>
+        <div class="add-grid">
+          ${Object.values(HULLS).map((h) => {
+            const locked = h.id === 'ssn' && !meta.unlocked.ssn
+            const cant = fleet.length >= MAX_SHIPS || h.cost > left
+            return `<button class="add-hull" data-add="${h.id}" ${locked || cant ? 'disabled' : ''} style="--accent:${h.tint}">
+              <b>${h.short}</b><small>${locked ? '🔒 첫 승리 시 해금' : h.role}</small><em>${h.cost}점</em></button>`
+          }).join('')}
+        </div>
+        <p class="tip">팁: 함을 늘릴지, 적은 함을 업그레이드할지가 핵심이에요. 잠수함은 숨어서 다가가 방어를 무시하는 어뢰를 쏘고, 호위함은 잠수함을 찾아요.</p>
+      </aside>
+      ${left < 0 ? `<p class="over-note">예산을 ${-left}점 넘었어요. 업그레이드를 낮추거나 함을 빼세요.</p>` : ''}
+      <div class="viewport-hint">${ship ? `<b>${esc(ship.name)}</b> ${hull.name}<small>${hull.blurb}</small>` : ''}</div>
+      ${ship ? `<aside class="panel up-panel">
+        <h2>${hull.short} 설계 <small>${shipCost(ship)}점</small></h2>
+        ${hull.tails ? `<div class="tail-pick"><span>선미 타</span>${Object.entries(TAILS).map(([id, t]) => `<button data-tail="${id}" aria-pressed="${(ship.tail ?? 'plus') === id}"><b>${t.name}</b><small>${t.note}</small></button>`).join('')}</div>` : ''}
+        <ul class="slots">
+          ${hull.slots.map((slot) => {
+            const u = UPGRADES[slot]
+            const lv = ship.up[slot] ?? 0
+            return `<li><div><b>${u.name}</b><small>${u.area} · ${u.note}</small></div>
+              <div class="lv" role="group" aria-label="${u.name} 단계">${[0, 1, 2].map((n) => {
+                const extra = UPGRADE_COST[n] - UPGRADE_COST[lv]
+                const cant = extra > left
+                return `<button data-slot="${slot}" data-lv="${n}" aria-pressed="${n === lv}" ${cant && n !== lv ? 'disabled' : ''}>${n === 0 ? '기본' : `Lv.${n}`}<small>${n === 0 ? '0' : `+${UPGRADE_COST[n]}`}</small></button>`
+              }).join('')}</div></li>`
+          }).join('')}
+        </ul>
+        <div class="stat-table">
+          ${['hp', 'move', 'radar', 'sonar', 'stealth', 'atkS', 'atkU', 'range', 'def'].map((k) => {
+            const d = stats[k] - base[k]
+            return `<div title="${STAT_INFO[k][1]}"><span>${STAT_INFO[k][0]}</span><i style="--v:${Math.min(1, stats[k] / 10)}"></i><b>${stats[k]}${d ? `<em>+${d}</em>` : ''}</b></div>`
+          }).join('')}
+        </div>
+        ${skill ? `<p class="skill-note"><b>함장 지휘 · ${skill.name}</b> ${skill.text} (한 판 1회)</p>` : ''}
+      </aside>` : ''}
+    </section>`
+  previewSelected()
+  ui.querySelector('[data-act="home"]').onclick = () => { sfx('ui'); title() }
+  ui.querySelector('[data-act="launch"]').onclick = () => {
+    sfx('launch')
+    persistFleet()
+    if (chapter) startBattle(MISSIONS.find((m) => m.id === chapter.mission))
+    else missionSelect()
+  }
+  ui.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { sfx('ui'); yardSel = Number(b.dataset.sel); renderYard() }))
+  ui.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
+    sfx('ui')
+    fleet.splice(Number(b.dataset.del), 1)
+    yardSel = Math.min(yardSel, fleet.length - 1)
+    renderYard()
+  }))
+  ui.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => {
+    sfx('build')
+    const h = HULLS[b.dataset.add]
+    const name = SHIP_NAMES.find((n) => !fleet.some((s) => s.name === n)) ?? h.short
+    fleet.push({ hull: h.id, up: {}, ...(h.tails ? { tail: h.subClass === 'n' ? 'x' : 'plus' } : {}), name })
+    yardSel = fleet.length - 1
+    renderYard()
+  }))
+  ui.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => {
+    sfx('build')
+    ship.up[b.dataset.slot] = Number(b.dataset.lv)
+    if (!ship.up[b.dataset.slot]) delete ship.up[b.dataset.slot]
+    renderYard()
+  }))
+  ui.querySelectorAll('[data-tail]').forEach((b) => (b.onclick = () => { sfx('build'); ship.tail = b.dataset.tail; renderYard() }))
+}
+
+function persistFleet() {
+  meta.fleet = fleet
+  saveMeta(meta)
+}
+
+// ── 작전 선택 ─────────────────────────────────────────────
+function missionSelect() {
+  setScreen('brief')
+  persistFleet()
+  ui.innerHTML = `
+    <section class="brief">
+      <header class="bar">
+        <button class="ghost small" data-act="yard">← 설계실</button>
+        <div class="bar-title"><small>2단계</small><b>작전 선택</b></div>
+      </header>
+      <div class="brief-fleet">${fleet.map((s) => `<span style="--accent:${HULLS[s.hull].tint}"><b>${esc(s.name)}</b> ${HULLS[s.hull].short}</span>`).join('')}<em>${fleetCost(fleet)} / ${BUDGET}점</em></div>
+      <p class="brief-note">자유 작전은 캠페인 작전도 모두 고를 수 있어요.</p>
+      <div class="mission-grid">
+        ${MISSIONS.map((m) => `<button class="mission-card" data-mission="${m.id}">
+          <span class="rank">${m.rank}</span>
+          <h2>${m.title}</h2>
+          <p>${m.brief}</p>
+          <ul><li>${m.rounds}턴</li><li>대항군 ${m.red.length}척</li>${m.convoy ? '<li>화물선 2척 호위</li>' : '<li>부표 3곳</li>'}</ul>
+          <b class="go">출격 ▶</b>
+        </button>`).join('')}
+      </div>
+      <div class="howto">
+        <h3>조작</h3>
+        <ol>
+          <li><b>함 선택</b> 우리 함(파란 고리)을 눌러요.</li>
+          <li><b>이동</b> 파란 칸을 누르면 움직여요. 지도는 끌어서 옮기고 두 손가락·휠로 확대해요.</li>
+          <li><b>공격</b> 붉은 고리 적을 한 번 누르면 예상 피해, 한 번 더 누르면 발사해요.</li>
+          <li><b>지휘</b> 함마다 한 판에 한 번 쓰는 함장 스킬이 있어요.</li>
+          <li><b>위협 예고</b> 붉은 칸은 다음 턴 보이는 적이 닿을 수 있는 곳이에요. 숨은 잠수함은 표시되지 않아요.</li>
+        </ol>
+      </div>
+    </section>`
+  ui.querySelector('[data-act="yard"]').onclick = () => { sfx('ui'); yard() }
+  ui.querySelectorAll('[data-mission]').forEach((b) => (b.onclick = () => { sfx('launch'); startBattle(MISSIONS.find((m) => m.id === b.dataset.mission)) }))
+}
+
+// ── 전투 ─────────────────────────────────────────────────
+function startBattle(mission) {
+  const w = ensureWorld()
+  setScreen('battle')
+  if (!w) {
+    ui.innerHTML = '<p class="panel">이 기기에서 3D 그래픽(WebGL)을 쓸 수 없어요.</p>'
+    return
+  }
+  w.showcase = false
+  w.noLabels = false
+  w.clearUnits()
+  w.view.yaw = 0
+  w.userZoomed = false
+  w.setViewShift(innerWidth <= 760 ? 0.1 : 0.04)
+  w.setStorm(false)
+  w.setMission(mission)
+  battle = new Battle(mission, w)
+}
+
+class Battle {
+  constructor(mission, w) {
+    this.mission = mission
+    this.w = w
+    this.state = newBattle(mission, structuredClone(fleet))
+    this.fleetDesign = structuredClone(fleet)
+    this.sel = null
+    this.pending = null
+    this.busy = false
+    this.showThreat = false
+    w.threatAt = (u) => (u.side === 'blue' && !u.disabled && !u.arrived && this.state.phase === 'blue' && visibleTo(this.state, 'red', u) ? this.threats?.get(key(u.pos)) ?? 0 : 0)
+    this.render()
+    this.refresh()
+    this.banner(`${mission.title}`, '1턴 · 우리 턴').then(() => this.playStory(this.state.opening ?? []))
+    const first = combatants(this.state, 'blue')[0]
+    if (first) this.select(first.id, false)
+    if (innerWidth <= 760 && first) {
+      w.userZoomed = true
+      w.focusOn(first.pos, 175)
+    }
+  }
+
+  visibleIds() {
+    const ids = new Set()
+    for (const u of this.state.units) {
+      if (u.side === 'blue' || visibleTo(this.state, 'blue', u)) ids.add(u.id)
+      if (u.disabled) ids.add(u.id)
+    }
+    return ids
+  }
+
+  render() {
+    ui.innerHTML = `
+      <section class="battle-ui">
+        <header class="hud">
+          <button class="ghost small" data-act="menu" aria-label="메뉴">☰</button>
+          <div class="hud-title"><small>${this.mission.title}</small><b class="round"></b></div>
+          <div class="hud-score"></div>
+          <button class="ghost small toggle" data-act="threat" aria-pressed="false" title="보이는 적 전체의 다음 턴 사정권 표시">위협</button>
+          <button class="ghost small toggle" data-act="sound" aria-pressed="${soundOn()}">소리</button>
+        </header>
+        <div class="banner" hidden></div>
+        <footer class="dock">
+          <div class="unit-card"></div>
+          <div class="actions">
+            <button class="ghost" data-act="next">다음 함</button>
+            <button class="ghost" data-act="skill" disabled>지휘</button>
+            <button class="ghost" data-act="wait" disabled>대기</button>
+            <button class="primary" data-act="end">턴 종료 ▶</button>
+          </div>
+          <p class="hint"></p>
+          <ol class="log"></ol>
+        </footer>
+      </section>`
+    const $ = (s) => ui.querySelector(s)
+    this.el = { round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]') }
+    $('[data-act="end"]').onclick = () => this.endTurn()
+    $('[data-act="wait"]').onclick = () => {
+      if (!this.sel || this.busy) return
+      waitUnit(this.state, this.sel)
+      sfx('ui')
+      this.nextUnit()
+    }
+    $('[data-act="skill"]').onclick = () => this.skill()
+    $('[data-act="next"]').onclick = () => { sfx('ui'); this.nextUnit(true) }
+    $('[data-act="threat"]').onclick = (e) => {
+      this.showThreat = !this.showThreat
+      e.currentTarget.setAttribute('aria-pressed', String(this.showThreat))
+      this.refresh()
+    }
+    $('[data-act="sound"]').onclick = (e) => {
+      setSound(!soundOn())
+      e.currentTarget.setAttribute('aria-pressed', String(soundOn()))
+    }
+    $('[data-act="menu"]').onclick = () => this.menu()
+    this.keys = (e) => {
+      if (document.body.dataset.screen !== 'battle' || this.busy) return
+      if (e.key === 'Enter' || e.key === 'e' || e.key === 'E') this.endTurn()
+      else if (e.key === 'Tab' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault()
+        this.nextUnit(true)
+      } else if (e.key === 'q' || e.key === 'Q') this.skill()
+      else if (e.key === ' ') {
+        e.preventDefault()
+        if (this.sel) {
+          waitUnit(this.state, this.sel)
+          this.nextUnit()
+        }
+      } else if (e.key === 'Escape') this.select(null)
+    }
+    addEventListener('keydown', this.keys)
+  }
+
+  menu() {
+    const modal = document.createElement('div')
+    modal.className = 'modal'
+    modal.innerHTML = `<div class="modal-card small"><h2>작전 일시정지</h2>
+      <button class="primary" data-m="resume">계속하기</button>
+      <button class="ghost" data-m="restart">처음부터 다시</button>
+      <button class="ghost" data-m="yard">설계실로</button>
+      <button class="ghost" data-m="title">타이틀로</button></div>`
+    document.body.appendChild(modal)
+    modal.onclick = (e) => {
+      const m = e.target.dataset?.m
+      if (!m && e.target !== modal) return
+      modal.remove()
+      if (m === 'restart') this.leave(() => startBattle(this.mission))
+      if (m === 'yard') this.leave(yard)
+      if (m === 'title') this.leave(title)
+    }
+  }
+
+  leave(next) {
+    removeEventListener('keydown', this.keys)
+    battle = null
+    next()
+  }
+
+  unit(id) {
+    return unitById(this.state, id)
+  }
+
+  select(id, focus = true) {
+    this.sel = id
+    this.pending = null
+    const u = id && this.unit(id)
+    if (u && focus) this.w.focusOn(u.pos)
+    this.refresh()
+  }
+
+  nextUnit(force = false) {
+    const list = combatants(this.state, 'blue').filter((u) => !u.acted)
+    if (!list.length) {
+      this.select(null)
+      return
+    }
+    const idx = list.findIndex((u) => u.id === this.sel)
+    const next = force ? list[(idx + 1) % list.length] : list.find((u) => u.id !== this.sel) ?? list[0]
+    this.select(next.id)
+  }
+
+  hover() {}
+
+  async pick(cell) {
+    if (this.busy || this.state.over || this.state.phase !== 'blue') return
+    const st = this.state
+    const occupant = unitAt(st, cell)
+    const visible = occupant && (occupant.side === 'blue' || visibleTo(st, 'blue', occupant))
+    const sel = this.sel && this.unit(this.sel)
+    if (visible && occupant.side === 'blue' && !occupant.convoy) {
+      sfx('ui')
+      this.select(occupant.id, false)
+      return
+    }
+    if (visible && occupant.side === 'red') {
+      if (sel && !sel.acted && targetsFrom(st, sel).includes(occupant)) {
+        if (this.pending === occupant.id) {
+          await this.fire(sel, occupant)
+        } else {
+          this.pending = occupant.id
+          sfx('lock')
+          this.refresh()
+        }
+        return
+      }
+      this.inspect = occupant.id
+      this.refresh()
+      return
+    }
+    if (sel && !sel.moved && !sel.acted) {
+      const opt = reachable(st, sel).get(key(cell))
+      if (opt && opt.steps > 0) {
+        this.busy = true
+        const ev = moveUnit(st, sel.id, cell)
+        this.refresh()
+        sfx('move')
+        await this.w.animateMove(sel.id, ev.path)
+        this.busy = false
+        this.pending = null
+        // 이동 뒤 쏠 표적이 없으면 행동 끝
+        if (!targetsFrom(st, sel).length) {
+          waitUnit(st, sel.id)
+          this.refresh()
+          await wait(150)
+          this.nextUnit()
+        } else this.refresh()
+        return
+      }
+    }
+    this.inspect = null
+    this.pending = null
+    this.refresh()
+  }
+
+  async fire(sel, target) {
+    this.busy = true
+    const ev = attack(this.state, sel.id, target.id)
+    this.pending = null
+    this.refresh()
+    sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
+    await this.w.animateAttack(ev)
+    sfx(ev.killed ? 'kill' : 'hit')
+    this.busy = false
+    this.refresh()
+    if (this.state.over) return this.finish()
+    this.nextUnit()
+  }
+
+  async skill() {
+    if (!this.sel || this.busy) return
+    const ev = useSkill(this.state, this.sel)
+    if (!ev) return
+    sfx('skill')
+    const u = this.unit(this.sel)
+    const name = skillOf(u).name
+    this.toast(`${u.name} · ${name}`)
+    if (ev.skill === 'aegis') for (const id of ev.affected) this.w.flash(this.w.worldPos(id, 3), '#7fd3ff', 14)
+    if (ev.skill === 'helo') {
+      this.w.flash(this.w.worldPos(u.id, 4), '#9ff2ff', 10)
+      for (const id of ev.affected) this.w.floatText(this.w.worldPos(id, 2), '잠수함 발견!', 'spot')
+      if (!ev.affected.length) this.w.floatText(this.w.worldPos(u.id, 2), '반경 4칸 이상 없음', 'info')
+    }
+    if (ev.skill === 'silent') this.w.floatText(this.w.worldPos(u.id, 2), '무음 항주', 'info')
+    this.refresh()
+  }
+
+  async endTurn() {
+    if (this.busy || this.state.over) return
+    this.busy = true
+    this.select(null, false)
+    sfx('ui')
+    // 이동 전 위치를 기억해 두었다가 이벤트 순서대로 재생한다.
+    const before = new Map(this.state.units.map((u) => [u.id, { ...u.pos }]))
+    const events = endTurn(this.state)
+    // 화면에는 아직 옛 상태로 보여야 하므로 위치만 먼저 되돌려 둔다
+    for (const [id, pos] of before) {
+      const entry = this.w.units.get(id)
+      if (entry && !entry.anim) entry.holder.userData.lastPos = pos
+    }
+    const finalVisible = this.visibleIds()
+    this.el.end.disabled = true
+    for (const ev of events) {
+      if (ev.type === 'phase' && ev.side === 'red') {
+        this.setLayers(true)
+        await this.banner('대항군 턴', '적 함대가 움직여요')
+      } else if (ev.type === 'move') {
+        const u = this.unit(ev.id)
+        const shown = u.side === 'blue' || finalVisible.has(u.id) || u.revealed > 0
+        if (shown) {
+          this.w.syncUnits(this.state, { visibleIds: new Set([...finalVisible, ev.id]) })
+          if (u.side === 'red') this.w.focusOn(ev.path[ev.path.length - 1])
+          sfx('move')
+          await this.w.animateMove(ev.id, ev.path, 0.24)
+        } else {
+          const entry = this.w.units.get(ev.id)
+          const end = ev.path[ev.path.length - 1]
+          if (entry) entry.holder.position.set(...cellXZ(end))
+        }
+      } else if (ev.type === 'attack') {
+        const a = this.unit(ev.id)
+        this.w.syncUnits(this.state, { visibleIds: new Set([...finalVisible, ev.id, ev.target]) })
+        this.w.focusOn(this.unit(ev.target).pos)
+        await wait(250)
+        sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
+        if (a.kind === 'sub') this.w.floatText(this.w.worldPos(a.id, 2), '잠수함 공격!', 'spot')
+        await this.w.animateAttack(ev)
+        sfx(ev.killed ? 'kill' : 'hit')
+      } else if (ev.type === 'story' || ev.type === 'spawn' || ev.type === 'spot') {
+        await this.playStory([ev])
+      } else if (ev.type === 'rescue') {
+        const p = this.mission.rescue.find((x) => x.label === ev.label)
+        this.w.setRescued(this.state.rescued)
+        this.w.floatText(this.w.cellPos(p), `구조 ${ev.label} 완료!`, 'spot')
+        sfx('skill')
+        await wait(700)
+      } else if (ev.type === 'arrive') {
+        this.toast(`${this.unit(ev.id).name} 입항!`)
+        sfx('skill')
+      } else if (ev.type === 'score') {
+        // 모아서 한 번에 표시
+      } else if (ev.type === 'phase' && ev.side === 'blue') {
+        this.w.syncUnits(this.state, { visibleIds: this.visibleIds() })
+        const gained = events.filter((e) => e.type === 'score')
+        const b = gained.filter((e) => e.side === 'blue').map((e) => e.label)
+        const r = gained.filter((e) => e.side === 'red').map((e) => e.label)
+        const sub = this.mission.buoys.length ? `부표 우리 +${b.length}${b.length ? `(${b.join('')})` : ''} · 대항군 +${r.length}` : this.mission.convoy ? `화물선 ${this.convoyText()}` : this.mission.rescue ? `구조 ${Object.keys(this.state.rescued).length} / ${this.mission.rescue.length}` : `남은 잠수함 ${combatants(this.state, 'red').filter((u) => u.kind === 'sub').length}척`
+        await this.banner(`${this.state.round}턴 · 우리 턴`, sub)
+      }
+    }
+    this.busy = false
+    this.el.end.disabled = false
+    if (this.state.over) return this.finish()
+    this.nextUnit()
+  }
+
+  async playStory(events) {
+    for (const ev of events) {
+      if (ev.type === 'story') {
+        if (ev.kind === 'storm') {
+          this.w.setStorm(true)
+          sfx('hit')
+        }
+        if (ev.kind === 'radio' && this.state.round > 1 && this.w.stormOn && !this.state.storm) this.w.setStorm(false)
+        await this.radio(ev.who, ev.text)
+      } else if (ev.type === 'spawn') {
+        const u = this.unit(ev.id)
+        this.refresh()
+        this.w.focusOn(u.pos)
+        this.w.flash(this.w.worldPos(u.id, 3), u.side === 'blue' ? '#7fd3ff' : '#ff8a78', 16)
+        this.w.floatText(this.w.worldPos(u.id, 2), u.side === 'blue' ? '합류!' : '적 증원!', 'spot')
+        await wait(700)
+      } else if (ev.type === 'spot') {
+        this.refresh()
+        const u = this.unit(ev.id)
+        this.w.focusOn(u.pos)
+        this.w.floatText(this.w.worldPos(u.id, 2), '잠수함 포착!', 'spot')
+        await wait(600)
+      }
+    }
+    this.refresh()
+  }
+
+  radio(who, text) {
+    const sp = SPEAKERS[who] ?? SPEAKERS.ctrl
+    const box = document.createElement('div')
+    box.className = 'radio'
+    box.style.setProperty('--sp', sp.color)
+    box.innerHTML = `<span class="portrait">${sp.mark}</span><div><b>${sp.name} <small>무전</small></b><p>${esc(text)}</p></div>`
+    ui.appendChild(box)
+    sfx('lock')
+    return wait(Math.min(4200, 1600 + text.length * 35)).then(() => {
+      box.classList.add('out')
+      setTimeout(() => box.remove(), 400)
+    })
+  }
+
+  convoyText() {
+    const c = this.state.units.filter((u) => u.convoy)
+    return `입항 ${c.filter((u) => u.arrived).length} · 항해 중 ${c.filter((u) => !u.arrived && !u.disabled).length} · 피격 ${c.filter((u) => u.disabled).length}`
+  }
+
+  banner(title, sub) {
+    const el = this.el.banner
+    el.innerHTML = `<b>${title}</b><small>${sub ?? ''}</small>`
+    el.hidden = false
+    el.classList.remove('show')
+    void el.offsetWidth
+    el.classList.add('show')
+    return wait(1100).then(() => {
+      el.hidden = true
+    })
+  }
+
+  toast(text) {
+    const t = document.createElement('div')
+    t.className = 'toast'
+    t.textContent = text
+    ui.appendChild(t)
+    setTimeout(() => t.remove(), 1800)
+  }
+
+  setLayers(enemyPhase = false) {
+    const st = this.state
+    const w = this.w
+    const sel = !enemyPhase && this.sel && this.unit(this.sel)
+    // 탐지 범위 밖(수상 표적 기준) 어둡게
+    const fog = []
+    const allThreats = enemyPhase ? new Map() : threatCells(st, 'blue')
+    this.threats = allThreats
+    const insp0 = this.inspect && this.unit(this.inspect)
+    const threats = enemyPhase ? new Map() : this.showThreat ? allThreats : insp0 && insp0.side === 'red' && !insp0.disabled ? threatCells(st, 'blue', insp0.id) : new Map()
+    const threat = []
+    const blue = alive(st, 'blue')
+    for (let r = 0; r < this.mission.rows; r += 1) for (let c = 0; c < this.mission.cols; c += 1) {
+      const cell = { c, r }
+      if (this.mission.land.includes(key(cell))) continue
+      const seen = blue.some((v) => distanceOK(v, cell))
+      if (!seen) fog.push(cell)
+      const t = threats.get(key(cell))
+      if (t) threat.push({ ...cell, color: t > 1 ? '#ff4a3d' : '#ff7a6a' })
+    }
+    w.setLayer('fog', fog, '#001018', 0.17)
+    w.setLayer('threat', threat, '#ff6b5e', 0.18)
+    const fill = []
+    const ring = []
+    if (sel && !sel.acted) {
+      if (!sel.moved) for (const opt of reachable(st, sel).values()) if (opt.steps > 0) {
+        fill.push({ ...opt.cell, color: '#38b6ff' })
+        if (allThreats.has(key(opt.cell))) ring.push({ ...opt.cell, color: '#ff9a4d' })
+      }
+      for (const t of targetsFrom(st, sel)) ring.push({ ...t.pos, color: t.id === this.pending ? '#ffffff' : '#ff4a3d' })
+    }
+    if (sel) ring.push({ ...sel.pos, color: '#9fe2ff' })
+    const insp = this.inspect && this.unit(this.inspect)
+    if (insp && !insp.disabled) ring.push({ ...insp.pos, color: '#ffd166' })
+    w.setLayer('fill', fill, '#38b6ff', 0.22)
+    w.setLayer('ring', ring, '#ffffff', 0.24)
+    w.setBuoyOwners(st.owner)
+  }
+
+  refresh() {
+    const st = this.state
+    this.setLayers()
+    this.w.syncUnits(st, { visibleIds: this.visibleIds(), selectedId: this.sel })
+    this.el.round.textContent = `${Math.min(st.round, this.mission.rounds)} / ${this.mission.rounds} 턴`
+    if (this.mission.buoys.length) {
+      this.el.score.innerHTML = `<span class="blue">${st.score.blue}</span><span class="buoys">${this.mission.buoys.map((b) => `<i data-owner="${st.owner[b.label] ?? ''}">${b.label}</i>`).join('')}</span><span class="red">${st.score.red}</span>`
+    } else if (this.mission.rescue) {
+      this.el.score.innerHTML = `<span class="convoy">${this.mission.rescue.map((p) => `<i data-state="${st.rescued[p.label] ? 'in' : 'sail'}">${st.rescued[p.label] ? '✓' : p.label}</i>`).join('')}</span>`
+      this.w.setRescued(st.rescued)
+    } else if (!this.mission.convoy) {
+      const subs = st.units.filter((u) => u.side === 'red')
+      this.el.score.innerHTML = `<span class="convoy">${subs.map((u) => `<i data-state="${u.disabled ? 'in' : 'lost'}">${u.disabled ? '✓' : u.kind === 'sub' ? '?' : '!'}</i>`).join('')}</span>`
+    } else {
+      const c = st.units.filter((u) => u.convoy)
+      this.el.score.innerHTML = `<span class="convoy">${c.map((u) => `<i data-state="${u.arrived ? 'in' : u.disabled ? 'lost' : 'sail'}" title="${u.name}">${u.arrived ? '★' : u.disabled ? '✕' : `${u.hp}`}</i>`).join('')}</span>`
+    }
+    const sel = this.sel && this.unit(this.sel)
+    const shown = (this.inspect && this.unit(this.inspect)) || sel
+    this.el.card.innerHTML = shown ? this.cardHtml(shown) : '<p class="muted">함을 눌러 선택하세요.</p>'
+    this.el.skill.disabled = !(sel && canUseSkill(st, sel))
+    this.el.skill.textContent = sel && skillOf(sel) ? `지휘: ${skillOf(sel).name}${st.skillsUsed[sel.id] ? ' (사용함)' : ''}` : '지휘'
+    this.el.wait.disabled = !(sel && !sel.acted)
+    const remaining = combatants(st, 'blue').filter((u) => !u.acted).length
+    this.el.end.dataset.ready = String(remaining === 0)
+    this.el.end.textContent = remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
+    this.el.hint.textContent = this.hintText(sel)
+    this.el.log.innerHTML = st.log.slice(-3).reverse().map((l) => `<li data-side="${l.side}">${l.round}턴 · ${esc(l.text)}</li>`).join('')
+  }
+
+  hintText(sel) {
+    const st = this.state
+    if (st.over) return ''
+    if (this.pending && sel) {
+      const t = this.unit(this.pending)
+      const p = previewAttack(st, sel, t)
+      return `예상 피해 ${p.dmg}${p.kill ? ' · 무력화 판정!' : ` (남은 내구 ${t.hp - p.dmg})`}${p.reveal ? ' · 쏘면 위치가 드러나요' : ''}. 한 번 더 누르면 발사.`
+    }
+    if (!sel) return '파란 고리의 우리 함을 눌러 고르세요. 다 움직였으면 턴 종료.'
+    if (sel.acted) return `${sel.name}은(는) 이번 턴 행동을 마쳤어요.`
+    const targets = targetsFrom(st, sel)
+    if (!sel.moved) return targets.length ? '칸을 눌러 이동하거나, 붉은 고리 적을 눌러 바로 공격하세요. 주황 칸은 다음 턴 적 사정권이에요.' : '칸을 눌러 이동하세요(주황 칸은 다음 턴 적 사정권). 적이 사거리에 들면 붉은 고리가 떠요.'
+    return targets.length ? '붉은 고리 적을 눌러 공격하거나 대기하세요.' : '대기를 누르세요.'
+  }
+
+  cardHtml(u) {
+    const st = this.state
+    const enemy = u.side === 'red'
+    const s = u.stats
+    const status = u.disabled ? '무력화' : enemy ? (u.revealed > 0 ? '노출됨' : '탐지됨') : u.convoy ? '호송 대상' : u.acted ? '행동 완료' : u.moved ? '이동함 · 공격 가능' : '대기 중'
+    const pending = this.pending && this.unit(this.pending)
+    const pv = pending && this.sel ? previewAttack(st, this.unit(this.sel), pending) : null
+    return `<div class="card-head" data-side="${u.convoy ? 'convoy' : u.side}">
+        <b>${esc(u.name)}</b><small>${esc(u.cls)} · ${u.kind === 'sub' ? '잠수함' : '수상함'}</small><em>${status}</em>
+      </div>
+      <div class="hp"><i style="--hp:${u.hp / s.hp}"></i><span>내구 ${u.hp}/${s.hp}${pv && pending === u ? ` → ${Math.max(0, u.hp - pv.dmg)}` : ''}</span></div>
+      <div class="chips">
+        <span>기동 ${s.move}</span>${s.radar ? `<span>레이더 ${s.radar}</span>` : ''}<span>소나 ${s.sonar}</span>${s.stealth ? `<span>정숙 ${s.stealth}</span>` : ''}
+        ${s.atkS ? `<span>대함 ${s.atkS}·${s.range}칸</span>` : ''}${s.atkU ? `<span>대잠 ${s.atkU}·${s.rangeU}칸</span>` : ''}${s.def ? `<span>방어 ${s.def}</span>` : ''}
+      </div>`
+  }
+
+  finish() {
+    removeEventListener('keydown', this.keys)
+    const st = this.state
+    const g = grade(st)
+    const rec = recordBattle(meta, st, g, this.fleetDesign, campaign)
+    setTimeout(() => result(st, g, rec, this.mission), 900)
+  }
+}
+
+function cellXZ(cell) {
+  const x = HEX * Math.sqrt(3) * (cell.c + 0.5 * (cell.r & 1))
+  return [x, 0, HEX * 1.5 * cell.r]
+}
+
+function distanceOK(v, cell) {
+  const range = Math.max(v.stats.radar, v.stats.sonar)
+  const a = v.pos
+  return hexDist(a, cell) <= range
+}
+
+function hexDist(a, b) {
+  const aq = a.c - (a.r - (a.r & 1)) / 2
+  const bq = b.c - (b.r - (b.r & 1)) / 2
+  const dq = aq - bq
+  const dr = a.r - b.r
+  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2
+}
+
+// ── 결과 ─────────────────────────────────────────────────
+function result(st, g, rec, mission) {
+  setScreen('result')
+  sfx(st.result.win ? 'win' : 'lose')
+  const t = st.tally
+  const rank = rankOf(meta.xp)
+  const nextAt = rank.next ? rank.next[0] : meta.xp
+  const prog = rank.next ? (meta.xp - rank.at) / (nextAt - rank.at) : 1
+  const reasons = { rescued: '조난자 전원 구조', annihilate: '대항군 전원 무력화', wiped: '우리 전투함 전원 무력화', convoyLost: '화물선 모두 피격', time: '작전 시간 종료' }
+  const place = boardRankFor(meta, g.points)
+  const ch = campaign != null && CAMPAIGN[campaign].mission === mission.id ? CAMPAIGN[campaign] : null
+  const hasNext = ch && st.result.win && campaign < CAMPAIGN.length - 1
+  const designRows = [
+    ['업그레이드로 더 준 피해', t.bonusDamage, '수직발사관·어뢰 체계 등'],
+    ['방어 업그레이드·지휘로 막은 피해', t.blocked, '근접 방어 체계·방공 우산'],
+    ['흡음 타일·타 설계로 숨은 횟수', t.stealthSaves, '대항군 소나가 우리 잠수함을 놓친 턴'],
+    ['센서 업그레이드로 먼저 본 횟수', t.sensorSpots, '레이더·소나 업그레이드 없으면 못 봤을 적'],
+  ]
+  ui.innerHTML = `
+    <section class="result" data-win="${st.result.win}">
+      <div class="result-card">
+        <p class="eyebrow">${mission.title} · ${reasons[st.result.reason]}</p>
+        <div class="grade-row"><div class="grade" data-g="${g.letter}">${g.letter}</div>
+          <div><h1>${st.result.win ? '작전 성공' : '작전 실패'}</h1>
+          <p class="pts"><b>${g.points}</b>점 · 격침 판정 ${t.kills} · 손실 ${t.losses}${mission.convoy ? ` · 입항 ${st.result.arrived}/${st.result.convoy}` : mission.rescue ? ` · 구조 ${st.result.rescued}/${mission.rescue.length}` : mission.buoys.length ? ` · 부표 ${st.score.blue}:${st.score.red}` : ''}</p></div></div>
+        <h3>설계가 만든 차이</h3>
+        <ul class="design-diff">${designRows.map(([a, v, n]) => `<li data-zero="${!v}"><span>${a}<small>${n}</small></span><b>${v}</b></li>`).join('')}</ul>
+        ${rec.earned.length || rec.unlocks.length || rec.promoted ? `<div class="rewards">
+          ${rec.promoted ? `<div class="reward promo">진급! <b>${rec.promoted}</b></div>` : ''}
+          ${rec.unlocks.map(() => '<div class="reward unlock">신규 함 해금 <b>차세대 잠수함 HDS-N급</b></div>').join('')}
+          ${rec.earned.map((m) => `<div class="reward medal">훈장 <b>${m.name}</b><small>${m.text}</small></div>`).join('')}
+        </div>` : ''}
+        <div class="xp"><span>${rank.name}</span><i style="--p:${prog}"></i><small>+${rec.xp} XP${rank.next ? ` · 다음 ${rank.next[1]}까지 ${nextAt - meta.xp}` : ''}</small></div>
+        <div class="board-entry">
+          ${place ? `<form class="callsign"><label>순위 ${place}위! 호출부호를 남기세요 <input maxlength="6" placeholder="예: 바다1" required></label><button class="primary">등록</button></form>` : ''}
+          <div class="board-wrap">${boardHtml()}</div>
+        </div>
+        <div class="result-actions">
+          ${hasNext ? '<button class="primary" data-r="next">다음 장 ▶</button>' : ''}
+          <button class="${hasNext ? 'ghost' : 'primary'}" data-r="again">같은 함대로 다시</button>
+          <button class="ghost" data-r="yard">설계 바꾸기</button>
+          <button class="ghost" data-r="title">타이틀</button>
+        </div>
+        <p class="fine">설계 → 생산 → 시운전 → 운용까지, 함정사업부는 이 모든 과정을 함께 합니다.</p>
+      </div>
+    </section>`
+  const form = ui.querySelector('.callsign')
+  if (form) {
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      const name = form.querySelector('input').value.trim().slice(0, 6) || '무명'
+      addToBoard(meta, { name, points: g.points, letter: g.letter, mission: mission.title.replace(' 훈련', '') })
+      const me = meta.board.find((x) => x.name === name && x.points === g.points)
+      ui.querySelector('.board-wrap').innerHTML = boardHtml(me?.at)
+      form.remove()
+      sfx('skill')
+    }
+  }
+  if (ch) dialog(st.result.win ? ch.win : ch.lose, `${ch.chapter} · ${ch.name}`)
+  ui.querySelector('[data-r="next"]')?.addEventListener('click', async () => {
+    campaign += 1
+    const next = CAMPAIGN[campaign]
+    await dialog(next.intro, `${next.chapter} · ${next.name}`)
+    yard()
+  })
+  ui.querySelector('[data-r="again"]').onclick = () => startBattle(mission)
+  ui.querySelector('[data-r="yard"]').onclick = () => yard()
+  ui.querySelector('[data-r="title"]').onclick = () => { campaign = null; title() }
+}
+
+// 개발·검증용 훅(화면 자동 점검 스크립트가 사용)
+window.__fleetOps = { get battle() { return battle }, title, yard, missionSelect, startBattle: (id) => startBattle(MISSIONS.find((m) => m.id === id)), meta, same, senseRange, sim }
+
+title()
