@@ -7,7 +7,8 @@ import { mountTrack, drawSub } from './art.js'
 import { collectedSubs, findSub, restoreFleet, subPlans } from './fleet.js'
 import { paintSubPlan } from './fleet-art.js'
 import { mountFleetDesigner } from './fleet-ui.js'
-import { answerGate, breaks, chooseBreak, newRun, noiseLevel, setHolding, setQuiet, tickRun, inLayer } from './model.js'
+import { activateUltimate, activePower, answerGate, breaks, chooseBreak, newRun, noiseLevel, setHolding, setQuiet, tickRun, inLayer, ultimateLeft } from './model.js'
+import { chargeCapacity, ultimateFor } from './ultimates.js'
 import { mountOps, mountOpsPrep } from './ops-ui.js'
 import { subSprite } from './sub-sprite.js'
 
@@ -66,7 +67,7 @@ function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { bolt: [850, 1210], buoy: [660, 990], ring: [523, 784, 1046], hit: [188, 92], ground: [140, 90], detected: [300, 220, 160],
     evaded: [700, 900], exposed: [400, 200], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
-    'quiet-on': [330, 260], install: [396, 620], launch: [396, 594, 792, 990], 'ring-miss': [220, 180] }[event]
+    'quiet-on': [330, 260], charge: [880, 1175], 'charge-ready': [660, 880, 1320], ultimate: [392, 523, 784, 1046], install: [396, 620], launch: [396, 594, 792, 990], 'ring-miss': [220, 180] }[event]
   if (!notes) return
   for (const [index, frequency] of notes.entries()) {
     const at = audio.currentTime + index * .05
@@ -295,6 +296,15 @@ function updateHud() {
   noise.style.setProperty('--noise', `${level}%`)
   noise.dataset.loud = String(level > 60)
   noiseNumber.textContent = run.quiet ? '정숙' : inLayer(run) ? '변온층' : run.depth > run.course.thermo[1] ? '깊은 곳' : level > 60 ? '시끄러움' : '보통'
+  const power = activePower(run)
+  const pips = session.charge.querySelectorAll('i')
+  pips.forEach((pip, index) => { pip.dataset.on = String(index < run.charge || Boolean(power)) })
+  session.charge.setAttribute('aria-valuenow', String(run.charge))
+  session.charge.dataset.ready = String(run.charge >= chargeCapacity)
+  session.chargeLabel.textContent = power ? `${ultimateFor(run.sub).name} ${ultimateLeft(run).toFixed(1)}초` : run.charge >= chargeCapacity ? 'Shift로 발동!' : ultimateFor(run.sub).name
+  session.ultimateButton.dataset.state = power ? 'active' : run.charge >= chargeCapacity ? 'ready' : 'charging'
+  session.ultimateButton.disabled = !power && run.charge < chargeCapacity
+  if (power) noiseNumber.textContent = power.silent ? '무음' : noiseNumber.textContent
   session.quietButton.dataset.state = run.quiet ? 'active' : 'ready'
   session.quietButton.setAttribute('aria-pressed', String(run.quiet))
   session.controls.inert = session.paused || run.gate !== null || Boolean(run.breakType)
@@ -303,7 +313,8 @@ function updateHud() {
 function feedbackFor(event) {
   const messages = { hit: '충돌 · 축전지 −10', ground: '해저 접촉 · 축전지 −10', detected: '탐지됨! 기록 +1.4초', evaded: '탐지음 회피 · 부품 +1',
     exposed: '수면 노출 · 기록 +1초', ring: '심도 링 통과 · 부품 +3', 'ring-miss': '심도 링 놓침 · 재검사 +0.8초', buoy: '요구 부표 회수',
-    fatigue: '축전지 부족 · 감속' }
+    fatigue: '축전지 부족 · 감속', charge: `설계 캡슐 ${run.charge} / ${chargeCapacity}`, 'charge-ready': '전술 기동 준비 완료 · Shift',
+    ultimate: `${ultimateFor(run.sub).name} 발동!`, 'silent-evade': '무음 · 탐지음 흘려보냄', graze: '스쳐 지나감 · 부품 +1', 'ultimate-end': '전술 기동 종료' }
   if (event === 'handoff') messages.handoff = `✓ ${jobs[run.handedOff.at(-1)].delivery}`
   if (event === 'gate') showGate()
   if (event === 'break-stop') showBreak()
@@ -431,6 +442,7 @@ function startRun() {
       <div class="dive-meters">
         <div class="energy-row"><span>축전지</span><div class="energy-meter" data-energy role="meter" aria-label="축전지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div><strong data-energy-number>100%</strong></div>
         <div class="energy-row noise-row"><span>소음</span><div class="noise-meter" data-noise aria-hidden="true"></div><strong data-noise-number>보통</strong></div>
+        <div class="energy-row charge-row"><span>전술</span><div class="charge-pips" data-charge role="meter" aria-label="궁극기 차징" aria-valuemin="0" aria-valuemax="${chargeCapacity}" aria-valuenow="0">${'<i></i>'.repeat(chargeCapacity)}</div><strong data-charge-label>${ultimateFor(sub).name}</strong></div>
       </div>
       <ol class="dispatch-track" aria-label="검증 진행">
         ${jobs.map((job, index) => `<li data-index="${index}" data-state="${index === 0 ? 'current' : 'next'}"${index === 0 ? ' aria-current="step"' : ''}><i aria-hidden="true"></i>${job.label}</li>`).join('')}
@@ -456,11 +468,15 @@ function startRun() {
         <button class="slide quiet" type="button" aria-pressed="false" aria-label="정숙 항주 켜고 끄기. 아래쪽 방향키로도 조작해요.">
           <span aria-hidden="true">≋</span> 정숙 항주
         </button>
+        <button class="ultimate-button" type="button" data-state="charging" disabled aria-label="궁극기 ${ultimateFor(sub).name}. 설계 캡슐 ${chargeCapacity}개를 모으면 켤 수 있어요. Shift나 E 키로도 써요.">
+          <span aria-hidden="true">${ultimateFor(sub).icon}</span> ${ultimateFor(sub).name}
+        </button>
       </div>
     </section>`
   const canvas = app.querySelector('.track')
   const riseButton = app.querySelector('.rise')
   const quietButton = app.querySelector('.quiet')
+  const ultimateButton = app.querySelector('.ultimate-button')
   const badge = app.querySelector('.sub-badge')
   drawSub(badge.getContext('2d'), subSprite(sub.cls, { view: 'run', tail, width: 640, height: 198 }), 60, 48, 104)
   track = mountTrack(canvas, { reduce, record: prior, sub, tail, ghostSub: prior ? findSub(prior.sub) : sub })
@@ -471,7 +487,8 @@ function startRun() {
     noise: app.querySelector('[data-noise]'), noiseNumber: app.querySelector('[data-noise-number]'),
     stations: [...app.querySelectorAll('.dispatch-track li')], controls: app.querySelector('.race-controls'),
     ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
-    layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), riseButton, quietButton,
+    layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), riseButton, quietButton, ultimateButton,
+    charge: app.querySelector('[data-charge]'), chargeLabel: app.querySelector('[data-charge-label]'),
     previous: performance.now(), countdown: reduce ? .38 : .9, budget: 0, cueUntil: 0, paused: false,
   }
   for (const target of [canvas, riseButton]) {
@@ -483,6 +500,7 @@ function startRun() {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, holdUp)
   }
   quietButton.addEventListener('click', () => toggleQuiet())
+  ultimateButton.addEventListener('click', () => useUltimate())
   track.draw(run)
   updateHud()
   heading()
@@ -503,6 +521,11 @@ function holdUp() {
   if (!session || !run) return
   setHolding(run, false)
   delete session.riseButton.dataset.down
+}
+
+function useUltimate() {
+  if (!canMove()) return
+  if (activateUltimate(run)) updateHud()
 }
 
 function toggleQuiet() {
@@ -611,9 +634,12 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     event.preventDefault()
     pause(!session.paused)
-  } else if (!session.paused && (event.key === 'ArrowDown' || event.key === 'Shift')) {
+  } else if (!session.paused && event.key === 'ArrowDown') {
     event.preventDefault()
     if (!event.repeat) toggleQuiet()
+  } else if (!session.paused && (event.key === 'Shift' || event.key === 'e' || event.key === 'E' || event.key === 'ArrowRight')) {
+    event.preventDefault()
+    if (!event.repeat) useUltimate()
   } else if (!session.paused && (event.code === 'Space' || event.key === 'ArrowUp')
     && (!event.target.closest('button') || event.target === session.riseButton)) {
     event.preventDefault()

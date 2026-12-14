@@ -25,6 +25,10 @@ function trail(x, depth, count, spacing, dip = 0, value = 1) {
   }))
 }
 
+function cap(x, depth, stage) {
+  return { x, depth, stage }
+}
+
 const morning = {
   id: 'harbor', title: '첫 잠항 시운전', rank: '입문', length: 7200, speed: 250, target: 33,
   summary: '항만을 나와 네 가지 검증 구역을 지나요.',
@@ -44,6 +48,12 @@ const morning = {
     { x: 5700, period: 3.2, phase: .6, range: 520 }, { x: 6600, period: 3.0, phase: 1.9, range: 520 },
   ],
   buoys: [{ x: 300, depth: 32 }, { x: 700, depth: 40 }, { x: 990, depth: 26 }, { x: 1240, depth: 44 }],
+  capsules: [
+    cap(480, 120, 0), cap(900, 140, 0), cap(1360, 120, 0),
+    cap(1650, 90, 1), cap(2400, 140, 1), cap(3100, 110, 1),
+    cap(3800, 200, 2), cap(4350, 150, 2), cap(4850, 190, 2),
+    cap(5500, 170, 3), cap(6250, 200, 3), cap(6950, 180, 3),
+  ],
   bolts: [
     ...trail(200, 60, 5, 40, 20), ...trail(620, 100, 4, 40, -30), ...trail(950, 70, 5, 34, 25),
     ...trail(1560, 80, 6, 40, 60), ...trail(1880, 150, 5, 38, -40, 1), ...trail(2340, 80, 6, 30, 40),
@@ -72,6 +82,12 @@ const night = {
     { x: 6000, period: 2.8, phase: .4, range: 520 }, { x: 6900, period: 2.6, phase: 1.5, range: 520 }, { x: 7600, period: 2.9, phase: .9, range: 480 },
   ],
   buoys: [{ x: 250, depth: 38 }, { x: 710, depth: 30 }, { x: 940, depth: 48 }, { x: 1180, depth: 30 }],
+  capsules: [
+    cap(500, 140, 0), cap(930, 60, 0), cap(1380, 130, 0),
+    cap(1820, 90, 1), cap(2680, 100, 1), cap(3200, 120, 1),
+    cap(3850, 170, 2), cap(4600, 200, 2), cap(5250, 150, 2),
+    cap(6100, 140, 3), cap(7000, 180, 3), cap(7750, 150, 3),
+  ],
   bolts: [
     ...trail(200, 60, 4, 40, 20), ...trail(480, 110, 4, 32, -20), ...trail(900, 120, 4, 40, 0),
     ...trail(1580, 70, 5, 30, 40), ...trail(1960, 80, 4, 40, 20, 2), ...trail(2420, 70, 4, 36, 20, 2), ...trail(2880, 90, 5, 40, 30),

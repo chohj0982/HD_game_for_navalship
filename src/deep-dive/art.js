@@ -1,6 +1,7 @@
 // 딥 다이브 화면 그리기. 배경과 장애물은 2D 캔버스, 잠수함은 3D 함형을 렌더링한 그림을 쓴다.
 import { seabedAt, viewDepth } from './courses.js'
-import { ghostPosition, hazardBottom, inLayer, pingCountdown, pingWarn, subBody } from './model.js'
+import { activePower, ghostPosition, hazardBottom, inLayer, pingCountdown, pingWarn, subBody } from './model.js'
+import { capsuleDepth, capsuleThemes } from './ultimates.js'
 import { subSprite } from './sub-sprite.js'
 
 const sky = 64
@@ -305,6 +306,32 @@ function drawNut(ctx, x, y, big) {
   ctx.beginPath(); ctx.arc(x, y, r * .38, 0, Math.PI * 2); ctx.fill()
 }
 
+// 설계 캡슐: 유리 캡슐 안에 단계 글자가 떠 있는 모양(원본 포션 그림을 복제하지 않고 새로 그림)
+function drawCapsule(ctx, capsule, x, time) {
+  const theme = capsuleThemes[capsule.stage] ?? capsuleThemes[0]
+  const y = capsuleDepth(capsule, time)
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.rotate(Math.sin(time * 2 + capsule.x) * .12)
+  const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26)
+  glow.addColorStop(0, theme.glow + 'cc'); glow.addColorStop(1, theme.glow + '00')
+  ctx.fillStyle = glow
+  ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = 'rgba(230,248,255,.35)'
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'
+  ctx.lineWidth = 1.6
+  ctx.beginPath(); ctx.roundRect(-9, -15, 18, 30, 9); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = theme.core
+  ctx.beginPath(); ctx.roundRect(-6.5, -2, 13, 14.5, 6); ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.font = '900 9px "Pretendard","Noto Sans KR",sans-serif'
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText(theme.mark, 0, 5.5)
+  ctx.fillStyle = 'rgba(255,255,255,.7)'
+  ctx.fillRect(-5, -11, 2.4, 9)
+  ctx.restore()
+}
+
 function drawBuoy(ctx, x, y, time) {
   const bob = Math.sin(time * 3 + x) * 2
   ctx.save()
@@ -343,7 +370,7 @@ export function mountTrack(canvas, { reduce, record, sub, tail, ghostSub }) {
   return {
     burst(run, event) {
       if (reduce) return
-      const color = { bolt: '#ffd276', buoy: '#ffe27a', ring: '#7cf2c6', hit: '#ff9c78', ground: '#d9c79a', evaded: '#9be8ff', detected: '#ff6a5a', exposed: '#ffffff', 'ring-miss': '#ff8a6b' }[event]
+      const color = { charge: '#c9f7ff', 'charge-ready': '#ffe27a', ultimate: '#ffe9a8', graze: '#ffd08a', 'silent-evade': '#a8f0ff', bolt: '#ffd276', buoy: '#ffe27a', ring: '#7cf2c6', hit: '#ff9c78', ground: '#d9c79a', evaded: '#9be8ff', detected: '#ff6a5a', exposed: '#ffffff', 'ring-miss': '#ff8a6b' }[event]
       if (!color) return
       for (let i = 0; i < 8; i += 1) {
         particles.push({ x: run.x + 20, y: run.depth, at: run.time, vx: -80 + i * 22, vy: -60 + Math.sin(i * 1.7) * 70, color })
@@ -381,6 +408,9 @@ export function mountTrack(canvas, { reduce, record, sub, tail, ghostSub }) {
       for (const hazard of run.course.hazards) {
         if (visible(hazard.x, hazard.width)) drawHazard(ctx, hazard, hazard.x - camera, time, run.course, night)
       }
+      for (const [index, capsule] of (run.course.capsules ?? []).entries()) {
+        if (!run.capsules.has(index) && visible(capsule.x)) drawCapsule(ctx, capsule, capsule.x - camera, time)
+      }
       for (const [index, buoy] of run.course.buoys.entries()) {
         if (!run.gotBuoys.has(index) && visible(buoy.x)) drawBuoy(ctx, buoy.x - camera, buoy.depth, time)
       }
@@ -406,7 +436,19 @@ export function mountTrack(canvas, { reduce, record, sub, tail, ghostSub }) {
 
       const angle = Math.max(-.16, Math.min(.16, run.vd / 900))
       const blink = run.hurt > 0 && Math.floor(run.time * 14) % 2 === 0
-      drawSub(ctx, sprite, run.x - camera, run.depth, subBody.length, angle, blink ? .45 : 1)
+      const power = activePower(run)
+      if (power) {
+        // 궁극기 효과: 함 둘레의 물결 고리와 뒤로 흐르는 빛 줄기
+        ctx.save()
+        const pulse = (time * 2.4) % 1
+        ctx.strokeStyle = power.silent ? `rgba(160,240,255,${.7 * (1 - pulse)})` : `rgba(255,214,120,${.7 * (1 - pulse)})`
+        ctx.lineWidth = 2.5
+        ctx.beginPath(); ctx.ellipse(run.x - camera, run.depth, subBody.length * (.6 + pulse * .5), 18 + pulse * 22, angle, 0, Math.PI * 2); ctx.stroke()
+        ctx.fillStyle = power.silent ? 'rgba(150,235,255,.22)' : 'rgba(255,210,120,.22)'
+        for (let i = 0; i < 6; i += 1) ctx.fillRect(run.x - camera - subBody.length / 2 - 20 - ((time * 260 + i * 37) % 160), run.depth - 12 + i * 5, 40, 1.6)
+        ctx.restore()
+      }
+      drawSub(ctx, sprite, run.x - camera, run.depth, subBody.length, angle, blink ? .45 : power?.silent ? .6 : 1)
       if (run.quiet) {
         ctx.save()
         ctx.strokeStyle = 'rgba(140,230,255,.55)'

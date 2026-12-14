@@ -1,5 +1,6 @@
 // 딥 다이브 러너 규칙. 도크 점프(src/dock-jump/model.js)의 흐름(인계 지점·게이트·휴식·유령 기록)을 잠수함에 맞게 옮겼다.
 import { seabedAt } from './courses.js'
+import { capsuleDepth, chargeCapacity, ultimateDuration, ultimateFor } from './ultimates.js'
 
 export const ghostInterval = .12
 export const subBody = { length: 92, height: 20 }
@@ -27,7 +28,29 @@ export function newRun(course, sub = null) {
     hurt: 0, done: false, stage: 0, gate: null, handedOff: [], corrections: 0,
     energy: 100, breakType: null, breaksTaken: [], noise: 1,
     events: [], ghost: [[90, 70]], nextSample: ghostInterval,
+    charge: 0, capsules: new Set(), power: null, ultimateUses: 0, grazes: 0, silentEvasions: 0,
   }
+}
+
+/** 지금 켜져 있는 궁극기 효과(없으면 null) */
+export function activePower(run) {
+  return run.power && run.motionTime < run.power.endsAt ? run.power.effect : null
+}
+
+export function ultimateLeft(run) {
+  return run.power ? Math.max(0, run.power.endsAt - run.motionTime) : 0
+}
+
+/** 캡슐 3개가 차 있으면 궁극기를 켠다. */
+export function activateUltimate(run) {
+  if (run.charge < chargeCapacity || activePower(run) || !canSteer(run)) return false
+  const effect = ultimateFor(run.sub)
+  run.charge = 0
+  run.ultimateUses += 1
+  run.power = { effect, endsAt: run.motionTime + ultimateDuration }
+  if (effect.restore) run.energy = Math.min(100, run.energy + effect.restore)
+  run.events.push('ultimate')
+  return true
 }
 
 export function hazardBottom(hazard, time) {
@@ -50,6 +73,7 @@ function canSteer(run) {
 
 /** 현재 소음 지수(0~1). 정숙 항주는 줄이고, 변온층 아래에서는 수면의 소나가 덜 듣는다. */
 export function noiseLevel(run) {
+  if (activePower(run)?.silent) return .05
   const [, layerBottom] = run.course.thermo
   let noise = .35 + .65 * Math.min(1, run.vx / run.course.speed)
   if (run.quiet) noise *= run.tuning.quietNoise
@@ -94,7 +118,13 @@ function listen(run, previousTime) {
     const key = `${index}:${now}`
     if (run.pinged.has(key)) continue
     run.pinged.add(key)
-    if (noiseLevel(run) > .6 && run.hurt <= 0) {
+    const power = activePower(run)
+    if (power?.silent) {
+      run.evasions += 1
+      run.silentEvasions += 1
+      run.parts += 1 + (power.evadeBonus ?? 0)
+      run.events.push('silent-evade')
+    } else if (noiseLevel(run) > .6 && run.hurt <= 0) {
       run.detections += 1
       run.time += 1.4
       spendEnergy(run, 8)
@@ -119,6 +149,12 @@ function collide(run) {
     const hazardBottomNow = hazard.kind === 'rock' ? seabedAt(run.course, hazard.x) + 40 : hazardBottom(hazard, run.motionTime)
     if (bottom < hazard.top + 4 || top > hazardBottomNow - 4) continue
     run.passed.add(index)
+    if (activePower(run)?.guard) {
+      run.grazes += 1
+      run.parts += 1
+      run.events.push('graze')
+      continue
+    }
     run.collisions += 1
     run.hurt = .8
     run.vx *= .6
@@ -128,7 +164,19 @@ function collide(run) {
   }
 }
 
+function collectCapsules(run) {
+  if (run.charge >= chargeCapacity) return
+  for (const [index, capsule] of (run.course.capsules ?? []).entries()) {
+    if (run.capsules.has(index) || Math.abs(run.x + 20 - capsule.x) > 44 || Math.abs(run.depth - capsuleDepth(capsule, run.motionTime)) > 34) continue
+    run.capsules.add(index)
+    run.charge += 1
+    run.events.push(run.charge === chargeCapacity ? 'charge-ready' : 'charge')
+    if (run.charge >= chargeCapacity) return
+  }
+}
+
 function collect(run) {
+  collectCapsules(run)
   const reach = run.tuning.reach
   for (const [index, part] of run.course.bolts.entries()) {
     if (run.collected.has(index) || Math.abs(run.x + 30 - part.x) > reach + 18 || Math.abs(run.depth - part.depth) > reach) continue
@@ -218,8 +266,13 @@ export function tickRun(run, seconds) {
   run.motionTime += seconds
   run.hurt = Math.max(0, run.hurt - seconds)
   const stamina = .86 + .14 * Math.min(1, run.energy / tiredAt)
-  const pace = run.course.speed * run.tuning.pace * stamina * (run.hurt > .3 ? .64 : 1) * (run.quiet ? run.tuning.quietPace : 1)
-  spendEnergy(run, seconds * run.tuning.drain * (run.quiet ? 1.2 : 2.1))
+  const power = activePower(run)
+  if (run.power && !power) {
+    run.power = null
+    run.events.push('ultimate-end')
+  }
+  const pace = run.course.speed * run.tuning.pace * stamina * (run.hurt > .3 ? .64 : 1) * (run.quiet ? run.tuning.quietPace : 1) * (power?.pace ?? 1)
+  if (!power?.noDrain) spendEnergy(run, seconds * run.tuning.drain * (run.quiet ? 1.2 : 2.1))
   run.vx += (pace - run.vx) * (1 - Math.exp(-5 * seconds))
   run.x += run.vx * seconds
 
