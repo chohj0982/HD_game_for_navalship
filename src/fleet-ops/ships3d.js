@@ -30,7 +30,7 @@ function halfBeam(t, sternWidth = 0.82) {
  */
 export function hullGeometry({ L, B, D, T, sheer = 0.28, sternWidth = 0.82, flare = 0.1, bulb = false }) {
   const NS = 72
-  const NP = 13
+  const NP = 14
   const deckY = (t) => D + D * sheer * smooth(0.55, 1, t) * smooth(0.55, 1, t) + D * 0.04 * (1 - smooth(0, 0.12, t))
   const pos = []
   const col = []
@@ -54,8 +54,7 @@ export function hullGeometry({ L, B, D, T, sheer = 0.28, sternWidth = 0.82, flar
       pts.push([z, y])
     }
     // 수선 위 → 갑판(바깥으로 벌어짐)
-    for (let i = 1; i <= 6; i += 1) {
-      const f = i / 6
+    for (const f of [0.07, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1]) {
       pts.push([hb * (0.94 + 0.06 * f) * (1 + flare * f * smooth(0.4, 0.9, t)), top * f])
     }
     return pts
@@ -68,8 +67,8 @@ export function hullGeometry({ L, B, D, T, sheer = 0.28, sternWidth = 0.82, flar
     const loop = [...pts.slice().reverse().map(([z, y]) => [z, y]), ...pts.slice(1).map(([z, y]) => [-z, y])]
     for (const [z, y] of loop) {
       pos.push(x, y, z)
-      if (y < -0.05 * T) hullColor.copy(below)
-      else if (y < 0.12 * T) hullColor.copy(boot)
+      if (y < 0.05) hullColor.copy(below)
+      else if (boot && false) hullColor.copy(boot)
       else hullColor.set('#ffffff')
       col.push(hullColor.r, hullColor.g, hullColor.b)
     }
@@ -94,7 +93,7 @@ export function hullGeometry({ L, B, D, T, sheer = 0.28, sternWidth = 0.82, flar
   for (let s = 0; s <= NS; s += 1) {
     const t = s / NS
     const x = (t - 0.5) * L
-    const [z, y] = ring(t)[12]
+    const [z, y] = ring(t)[13]
     dpos.push(x, y, z, x, y, -z)
   }
   for (let s = 0; s < NS; s += 1) {

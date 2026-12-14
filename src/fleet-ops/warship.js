@@ -67,16 +67,25 @@ function panelTexture() {
 /** 팔각형 면 배열 레이더(구축함형). normal 방향을 바라보게 기울여 붙인다. */
 function octPanel(group, x, y, z, yaw, size, team) {
   const g = new THREE.Group()
-  const frame = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.56, size * 0.56, 0.5, 8), mat(team === 'red' ? '#6f7377' : '#8e989f', { flatShading: true }))
-  frame.rotation.z = Math.PI / 2
-  frame.rotation.x = Math.PI / 8
-  const face = new THREE.Mesh(new THREE.CircleGeometry(size * 0.5, 8, Math.PI / 8), new THREE.MeshStandardMaterial({ map: panelTexture(), roughness: 0.4, metalness: 0.35, color: '#c9d2d8' }))
-  face.rotation.y = Math.PI / 2
-  face.position.x = 0.29
+  const oct = new THREE.Shape()
+  for (let i = 0; i < 8; i += 1) {
+    const a = Math.PI / 8 + (i * Math.PI) / 4
+    const r = size * 0.56
+    if (i === 0) oct.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+    else oct.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+  }
+  const frameGeo = new THREE.ExtrudeGeometry(oct, { depth: 0.5, bevelEnabled: false })
+  frameGeo.translate(0, 0, -0.25)
+  frameGeo.rotateY(Math.PI / 2)
+  const frame = new THREE.Mesh(frameGeo, mat(team === 'red' ? '#6f7377' : '#8e989f', { flatShading: true }))
+  const faceGeo = new THREE.CircleGeometry(size * 0.5, 8, Math.PI / 8)
+  faceGeo.rotateY(Math.PI / 2)
+  const face = new THREE.Mesh(faceGeo, new THREE.MeshStandardMaterial({ map: panelTexture(), roughness: 0.6, metalness: 0.2, color: '#e4eaee' }))
+  face.position.x = 0.27
   g.add(frame, face)
   g.position.set(x, y, z)
   g.rotation.y = yaw
-  g.rotation.z = -0.25
+  g.rotation.z = 0.25
   g.traverse((n) => { n.castShadow = true })
   group.add(g)
 }
@@ -159,10 +168,10 @@ export function buildWarship({ type = 'ddg', up = {}, team = 'blue' }) {
   return type === 'ddg' ? destroyer(up, team) : frigate(up, team)
 }
 
-function common(L, B, D, T, team) {
+function common(L, B, D, T, team, sheer = 0.32) {
   const grey = team === 'red' ? '#7d8287' : '#9da7af'
   const group = new THREE.Group()
-  const geo = hullGeometry({ L, B, D, T, flare: 0.14, sheer: 0.32 })
+  const geo = hullGeometry({ L, B, D, T, flare: 0.14, sheer })
   add(group, geo.hull, new THREE.MeshStandardMaterial({ color: grey, vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }))
   add(group, geo.transom, mat(grey, { side: THREE.DoubleSide }))
   add(group, geo.deck, new THREE.MeshStandardMaterial({ map: deckTexture(), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1 })).position.y = 0.02
@@ -172,100 +181,176 @@ function common(L, B, D, T, team) {
   const breakwater = add(group, new THREE.BoxGeometry(0.4, 1.2, bw), mat(grey), bx, geo.deckY(bx) + 0.6, 0)
   breakwater.rotation.y = 0
   // 선수 소나 돔(물속)
-  add(group, new THREE.SphereGeometry(2.4, 16, 10), mat('#7a2f2a'), L / 2 - 8, -T * 0.9, 0).scale.set(3, 0.8, 0.9)
+  add(group, new THREE.SphereGeometry(2.4, 20, 12), mat('#8a2e27'), L / 2 - 6, -T * 0.82, 0).scale.set(3.4, 0.95, 0.95)
   // 닻
   for (const s of [-1, 1]) add(group, new THREE.BoxGeometry(1.4, 1.6, 0.3), mat('#2a2e31'), L / 2 - 9, geo.deckY(L / 2 - 9) - 2.2, s * (geo.halfBeamAt(L / 2 - 9) + 0.05))
   return { group, grey, ...geo }
 }
 
+function truss(group, x, y, h, base, color) {
+  // 트러스 마스트: 위로 좁아지는 네 기둥 + 사선 부재 + 가로대(사진의 격자 마스트 느낌)
+  const g = new THREE.Group()
+  const m = mat(color)
+  const dark = mat('#3a4046')
+  const legs = [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+  const at = (t, sx, sz) => new THREE.Vector3(sx * base * (1 - 0.72 * t), t * h, sz * base * (1 - 0.72 * t))
+  const beam = (p, q, r, material) => {
+    const d = q.clone().sub(p)
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 5), material)
+    c.position.copy(p).addScaledVector(d, 0.5)
+    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
+    c.castShadow = true
+    g.add(c)
+  }
+  for (const [sx, sz] of legs) beam(at(0, sx, sz), at(1, sx, sz), 0.28, m)
+  const levels = 6
+  for (let i = 0; i < levels; i += 1) {
+    const t0 = i / levels
+    const t1 = (i + 1) / levels
+    for (let k = 0; k < 4; k += 1) {
+      const [ax, az] = legs[[0, 1, 3, 2][k]]
+      const [bx, bz] = legs[[0, 1, 3, 2][(k + 1) % 4]]
+      beam(at(t1, ax, az), at(t1, bx, bz), 0.14, m)
+      beam(at(t0, ax, az), at(t1, bx, bz), 0.1, m)
+    }
+  }
+  // 가로 활대와 돔·안테나
+  for (const [t, span] of [[0.55, base * 3.6], [0.8, base * 2.6]]) {
+    const yard = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, span), dark)
+    yard.position.y = t * h
+    g.add(yard)
+  }
+  for (const s of [-1, 1]) {
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10), mat('#eef0f0'))
+    dome.position.set(0.4, h * 0.42, s * base * 0.9)
+    g.add(dome)
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, h * 0.45, 6), dark)
+  top.position.y = h * 1.2
+  g.add(top)
+  g.position.set(x, y, 0)
+  g.rotation.z = 0.1
+  group.add(g)
+  return g
+}
+
+let grateTex = null
+function grateTexture() {
+  if (grateTex) return grateTex
+  grateTex = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#16191b'
+    g.fillRect(0, 0, w, h)
+    g.strokeStyle = '#3b4146'
+    g.lineWidth = 3
+    for (let i = 0; i <= 8; i += 1) {
+      g.beginPath()
+      g.moveTo((i * w) / 8, 0)
+      g.lineTo((i * w) / 8, h)
+      g.moveTo(0, (i * h) / 8)
+      g.lineTo(w, (i * h) / 8)
+      g.stroke()
+    }
+  })
+  return grateTex
+}
+
+/** 사진처럼 크고 각진 연돌: 아래가 넓고 위로 살짝 좁아지며 위는 검은 격자. */
+function boxFunnel(group, x, y, len, w, h, grey) {
+  add(group, deckhouse({ len, h, w, taper: 0.12, rakeF: 0.06, rakeA: 0.06, bevel: 0.35 }), mat(grey, { flatShading: true }), x, y, 0)
+  const top = add(group, new THREE.PlaneGeometry(len * 0.86, w * 0.78), new THREE.MeshStandardMaterial({ map: grateTexture(), roughness: 0.9 }), x, y + h + 0.36, 0, false)
+  top.rotation.x = -Math.PI / 2
+  // 옆면 루버
+  for (const s of [-1, 1]) {
+    const louver = add(group, new THREE.PlaneGeometry(len * 0.55, h * 0.35), mat('#848d94', { side: THREE.DoubleSide }), x, y + h * 0.55, s * (w / 2) * 0.95, false)
+    louver.rotation.x = s * 0.06
+  }
+}
+
 function destroyer(up, team) {
+  // 공개 개요: 길이 약 166m(후속형 170m), 폭 21m. 사진에서 읽은 배치를 단순화했다.
   const L = 166
-  const B = 21.4
-  const D = 9.5
+  const B = 21
+  const D = 9.8
   const T = 6.3
-  const { group, grey, deckY, halfBeamAt } = common(L, B, D, T, team)
-  const darker = team === 'red' ? '#6f7377' : '#929ca4'
+  const { group, grey, deckY, halfBeamAt } = common(L, B, D, T, team, 0.42)
+  const darker = team === 'red' ? '#6f7377' : '#8f99a1'
   const white = '#eceeef'
   const y = (x) => deckY(x)
 
-  // 함포·전방 수직발사관
+  // 함포(선수에서 약 30m)와 전방 수직발사관(낮은 단 위)
   const gx = L / 2 - 30
   stealthGun(group, gx, y(gx), grey)
   const vlsLv = up.vls ?? 0
-  const fcols = 6 + vlsLv * 2
-  const fx = gx - 14
-  add(group, new THREE.BoxGeometry(fcols * 1.5, 0.6, 9.6), new THREE.MeshStandardMaterial({ map: vlsTexture(fcols, 6), roughness: 0.75 }), fx, y(fx) + 0.3, 0)
+  const fx = gx - 13
+  const fcols = 5 + vlsLv * 2
+  add(group, deckhouse({ len: fcols * 1.5 + 2.5, h: 1.4, w: B * 0.62, taper: 0.05, rakeF: 0.3, rakeA: 0.3, bevel: 0.2 }), mat(grey, { flatShading: true }), fx, y(fx), 0)
+  add(group, new THREE.BoxGeometry(fcols * 1.5, 0.3, B * 0.5), new THREE.MeshStandardMaterial({ map: vlsTexture(fcols, 7), roughness: 0.75 }), fx, y(fx) + 1.55, 0)
 
-  // 함교 블록(2단) + 창
-  const hx = 26
-  const h1 = 8.5
-  const h2 = 9
-  add(group, deckhouse({ len: 40, h: h1, w: B * 0.86, taper: 0.12, rakeF: 0.4, rakeA: 0.0 }), mat(grey, { flatShading: true }), hx, y(hx), 0)
-  add(group, deckhouse({ len: 26, h: h2, w: B * 0.7, taper: 0.18, rakeF: 0.55, rakeA: 0.15 }), mat(grey, { flatShading: true }), hx + 1, y(hx) + h1, 0)
-  const win = add(group, new THREE.PlaneGeometry(B * 0.5, 1.5), new THREE.MeshBasicMaterial({ map: windowTexture() }), hx + 13 - h2 * 0.55 * 0.62, y(hx) + h1 + h2 * 0.62, 0, false)
+  // 함교에서 격납고까지 이어지는 긴 01갑판 상부 구조
+  const sFront = 33
+  const sBack = -58
+  const sLen = sFront - sBack
+  const sx = (sFront + sBack) / 2
+  const h0 = 5.2
+  add(group, deckhouse({ len: sLen, h: h0, w: B * 0.9, taper: 0.08, rakeF: 0.35, rakeA: 0, bevel: 0.3 }), mat(grey, { flatShading: true }), sx, y(sx), 0)
+  const base0 = (x) => y(x) + h0
+
+  // 함교 블록(2단) — 위 블록 네 모서리에 팔각 레이더
+  const bx = 20
+  const h1 = 6.5
+  const h2 = 6.5
+  add(group, deckhouse({ len: 26, h: h1, w: B * 0.82, taper: 0.12, rakeF: 0.5, rakeA: 0.1 }), mat(grey, { flatShading: true }), bx, base0(bx), 0)
+  add(group, deckhouse({ len: 20, h: h2, w: B * 0.66, taper: 0.16, rakeF: 0.45, rakeA: 0.2 }), mat(grey, { flatShading: true }), bx - 1, base0(bx) + h1, 0)
+  const win = add(group, new THREE.PlaneGeometry(B * 0.52, 1.6), new THREE.MeshBasicMaterial({ map: windowTexture() }), bx + 13 - h1 * 0.5 * 0.6, base0(bx) + h1 * 0.6, 0, false)
   win.rotation.y = Math.PI / 2
-  win.rotation.x = -0.5
-  // 상부 함교 지붕 장비
-  add(group, new THREE.BoxGeometry(8, 1.6, B * 0.4), mat(darker, { flatShading: true }), hx - 2, y(hx) + h1 + h2 + 0.8, 0)
-  // 4면 팔각 레이더: 앞쪽 두 면은 함교 앞 모서리, 뒤쪽 두 면은 블록 뒤 모서리
+  win.rotation.x = -0.46
   const radarLv = up.radar ?? 0
-  const rs = 6.4 * (1 + radarLv * 0.12)
-  const ry = y(hx) + h1 + h2 * 0.55
-  // 상부 블록 네 모서리를 45°로 깎은 면에 붙인다(블록 밖으로 살짝 나오게)
-  const cz = B * 0.27
-  octPanel(group, hx + 11.4, ry, cz, -Math.PI / 4, rs, team)
-  octPanel(group, hx + 11.4, ry, -cz, Math.PI / 4, rs, team)
-  octPanel(group, hx - 10.6, ry, cz, (-3 * Math.PI) / 4, rs, team)
-  octPanel(group, hx - 10.6, ry, -cz, (3 * Math.PI) / 4, rs, team)
-  // 레이더를 받치는 모서리 블록
-  for (const [px, pz, yaw] of [[hx + 10.6, cz * 0.86, -Math.PI / 4], [hx + 10.6, -cz * 0.86, Math.PI / 4], [hx - 9.8, cz * 0.86, (-3 * Math.PI) / 4], [hx - 9.8, -cz * 0.86, (3 * Math.PI) / 4]]) {
-    const b = add(group, new THREE.BoxGeometry(1.6, rs * 1.05, rs * 1.05), mat(grey, { flatShading: true }), px, ry, pz)
-    b.rotation.y = yaw
-    b.rotation.z = -0.25
+  const rs = 5.6 * (1 + radarLv * 0.12)
+  const ry = base0(bx) + h1 + h2 * 0.5
+  const cz = B * 0.25
+  for (const [px, pz, yaw] of [[bx + 7.0, 5.8, -Math.PI / 4], [bx + 7.0, -5.8, Math.PI / 4], [bx - 9.9, 5.8, (-3 * Math.PI) / 4], [bx - 9.9, -5.8, (3 * Math.PI) / 4]]) {
+    octPanel(group, px, ry, pz, yaw, rs, team)
   }
-  const mast = lattice(group, hx - 8, y(hx) + h1 + h2 + 1.5, 19, 2.2, grey)
+  add(group, new THREE.BoxGeometry(9, 1.4, B * 0.36), mat(darker, { flatShading: true }), bx - 2, base0(bx) + h1 + h2 + 0.7, 0)
+  const mast = truss(group, bx - 4, base0(bx) + h1 + h2 + 1.2, 19, 2.6, grey)
   if (radarLv >= 2) {
-    const head = add(mast, new THREE.BoxGeometry(0.8, 1.3, 7), mat(white, { flatShading: true }), 0, 18, 0)
+    const head = add(mast, new THREE.BoxGeometry(0.8, 1.3, 7), mat(white, { flatShading: true }), 0, 20.5, 0)
     head.name = 'spin'
   }
+  // 함교 앞 근접 방어(사진: 함교 앞 단 위)
+  const ciwsLv = up.ciws ?? 0
+  ciws(group, sFront - 1.5, base0(sFront - 1.5), 0, white)
 
-  // 연돌 2개와 그 사이 중앙 구조물·발사통
-  add(group, deckhouse({ len: 46, h: 4.5, w: B * 0.72, taper: 0.1, rakeF: 0.1, rakeA: 0.1 }), mat(grey, { flatShading: true }), -6, y(-6), 0)
-  funnel(group, 3, y(3) + 4.5, 10, B * 0.44, 9.5, darker)
-  funnel(group, -19, y(-19) + 4.5, 10, B * 0.44, 8.5, darker)
+  // 각진 연돌 2개(위 검은 격자)와 사이의 함대함 발사통·보트
+  boxFunnel(group, -4, base0(-4), 11, B * 0.5, 8.5, darker)
+  boxFunnel(group, -24, base0(-24), 11, B * 0.5, 9.2, darker)
   for (const s of [-1, 1]) {
     for (let k = 0; k < 2; k += 1) {
-      const can = add(group, new THREE.BoxGeometry(6, 1.1, 1.3), mat('#7d878e'), -8, y(-8) + 5.3 + k * 1.2, s * (B * 0.14))
+      const can = add(group, new THREE.BoxGeometry(6, 1.1, 1.3), mat('#7d878e'), -14, base0(-14) + 0.7 + k * 1.2, s * (B * 0.16))
       can.rotation.z = 0.18
     }
-    boat(group, -8, y(-8) + 4.9, s * (B * 0.36))
+    boat(group, -14, y(-14) + 3, s * (B * 0.44))
   }
 
-  // 후방 수직발사관 + 격납고
-  const ax = -34
+  // 후부: 근접 방어·후방 수직발사관(격납고 지붕 앞)·격납고
+  ciws(group, -35, base0(-35), B * 0.2, white)
   const acols = 4 + vlsLv
-  add(group, new THREE.BoxGeometry(acols * 1.5, 0.6, 8), new THREE.MeshStandardMaterial({ map: vlsTexture(acols, 5), roughness: 0.75 }), ax, y(ax) + 0.3, 0)
-  const hgx = -50
-  add(group, deckhouse({ len: 22, h: 7.6, w: B * 0.88, taper: 0.1, rakeF: 0.05, rakeA: 0.0 }), mat(grey, { flatShading: true }), hgx, y(hgx), 0)
-  for (const s of [-1, 1]) add(group, new THREE.PlaneGeometry(B * 0.34, 6), mat('#7f8990', { side: THREE.DoubleSide }), hgx - 11.05, y(hgx) + 3.2, s * B * 0.2, false).rotation.y = Math.PI / 2
-
-  // 근접 방어(레벨에 따라 개수)
-  const ciwsLv = up.ciws ?? 0
-  ciws(group, hgx + 3, y(hgx) + 7.6, 0, white)
-  ciws(group, hx + 15, y(hx) + h1, 0, white)
+  add(group, new THREE.BoxGeometry(acols * 1.5, 0.5, B * 0.42), new THREE.MeshStandardMaterial({ map: vlsTexture(acols, 6), roughness: 0.75 }), -44, base0(-44) + 0.25, 0)
+  const hgx = -51
+  add(group, deckhouse({ len: 14, h: 2.6, w: B * 0.86, taper: 0.08, rakeF: 0.1, rakeA: 0, bevel: 0.25 }), mat(grey, { flatShading: true }), hgx, base0(hgx), 0)
+  for (const s of [-1, 1]) add(group, new THREE.PlaneGeometry(B * 0.34, h0 + 1.6), mat('#7f8990', { side: THREE.DoubleSide }), sBack - 0.05, y(sBack) + (h0 + 1.6) / 2, s * B * 0.21, false).rotation.y = Math.PI / 2
   if (ciwsLv >= 1) {
-    // 함대공 근접 방어 발사기(상자형)
-    const box = add(group, new THREE.BoxGeometry(2.2, 2, 2.6), mat(white, { flatShading: true }), hgx - 4, y(hgx) + 8.6, 0)
+    const box = add(group, new THREE.BoxGeometry(2.2, 2, 2.6), mat(white, { flatShading: true }), hgx + 2, base0(hgx) + 3.6, -B * 0.18)
     box.rotation.z = 0.25
   }
   if (ciwsLv >= 2) {
-    ciws(group, -12, y(-12) + 4.5, B * 0.3, white)
-    ciws(group, -12, y(-12) + 4.5, -B * 0.3, white)
+    ciws(group, 4, base0(4), B * 0.36, white)
+    ciws(group, 4, base0(4), -B * 0.36, white)
   }
 
   // 비행갑판·헬기·예인 소나
-  const padX = -L / 2 + 13
-  const pad = add(group, new THREE.PlaneGeometry(24, B * 0.88), new THREE.MeshStandardMaterial({ map: helipadTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }), padX, y(padX) + 0.06, 0, false)
+  const padX = (sBack + -L / 2) / 2
+  const pad = add(group, new THREE.PlaneGeometry(-L / 2 - sBack + 0 > 0 ? 1 : sBack + L / 2 - 2, B * 0.88), new THREE.MeshStandardMaterial({ map: helipadTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }), padX, y(padX) + 0.06, 0, false)
   pad.rotation.x = -Math.PI / 2
   pad.rotation.z = -Math.PI / 2
   const aswLv = up.asw ?? 0
