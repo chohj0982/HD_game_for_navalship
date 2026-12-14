@@ -1001,3 +1001,6 @@ function frigate(up, team) {
   group.userData = { length: f.L, beam: f.B, rotor, spin: group.getObjectByName('spin') }
   return group
 }
+
+// 경비·지원·특수 함종(auxships.js)이 같은 선체·부품 품질을 쓰도록 공통 도우미를 내보낸다.
+export { appendages, hullNumber, conformPlane, draftMarks, edgePoly, deckBlock, edgeNormal, mountOnWall, windowStrip, wallProps, bowFittings, deckRails, roofRail, flightDeck, towedArray, ensign, V_MIN, V_MAX }

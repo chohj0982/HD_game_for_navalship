@@ -287,6 +287,7 @@ export class World {
   // ── 지도 ──
   setMission(mission) {
     this.mission = mission
+    if (this.mineGroup) this.setMines([])
     disposeTree(this.mapGroup)
     this.mapGroup.clear()
     this.ocean.uniforms.uShore.value?.dispose?.()
@@ -440,6 +441,39 @@ export class World {
       m.ring.material.color.set(done ? '#7fe3c7' : '#ff9a4d')
       m.raft.visible = !done
       m.label.material.opacity = done ? 0.35 : 1
+    }
+  }
+
+  /** 기뢰 표시: 육각 칸 가운데 작은 계류 기뢰(아군만 보이는 표식). */
+  setMines(mines = []) {
+    if (!this.mineGroup) {
+      this.mineGroup = new THREE.Group()
+      this.scene.add(this.mineGroup)
+      this.mineGeo = new THREE.SphereGeometry(0.55, 12, 8)
+      this.mineMat = new THREE.MeshStandardMaterial({ color: '#2b2f33', roughness: 0.5, metalness: 0.3 })
+      this.hornGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.5, 5)
+      this.hornMat = new THREE.MeshStandardMaterial({ color: '#d1a23a' })
+    }
+    const sig = mines.map((m) => `${m.c},${m.r},${m.side}`).join('|')
+    if (sig === this.mineSig) return
+    this.mineSig = sig
+    this.mineGroup.clear()
+    for (const m of mines) {
+      if (m.side !== 'blue') continue
+      const p = this.cellPos(m, 0.25)
+      const g = new THREE.Group()
+      g.add(new THREE.Mesh(this.mineGeo, this.mineMat))
+      for (const r of [0, Math.PI / 2]) {
+        const h = new THREE.Mesh(this.hornGeo, this.hornMat)
+        h.rotation.z = r
+        g.add(h)
+      }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 24), new THREE.MeshBasicMaterial({ color: '#d6a8ff', transparent: true, opacity: 0.8, side: THREE.DoubleSide }))
+      ring.rotation.x = -Math.PI / 2
+      ring.position.y = -0.2
+      g.add(ring)
+      g.position.copy(p)
+      this.mineGroup.add(g)
     }
   }
 

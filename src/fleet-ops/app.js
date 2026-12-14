@@ -778,6 +778,17 @@ class Battle {
       this.w.floatText(this.w.worldPos(u.id, 2), '레이더 +3', 'info')
       for (const id of ev.affected) this.w.floatText(this.w.worldPos(id, 2), '잠수함 발견!', 'spot')
     }
+    if (ev.skill === 'guns') this.w.floatText(this.w.worldPos(u.id, 2), '대함 +2', 'info')
+    if (ev.skill === 'mines') {
+      this.w.setMines(this.state.mines)
+      this.w.floatText(this.w.worldPos(u.id, 2), `기뢰 ${ev.affected.length}칸 부설`, 'info')
+    }
+    if (ev.skill === 'landing' || ev.skill === 'medical') {
+      for (const id of ev.affected) {
+        this.w.flash(this.w.worldPos(id, 2), ev.skill === 'medical' ? '#ffffff' : '#ffe08a', 6)
+        this.w.floatText(this.w.worldPos(id, 2), ev.skill === 'medical' ? '치료 +3' : '방어 +1·내구 +1', 'info')
+      }
+    }
     if (ev.skill === 'rescue' || ev.skill === 'ras') {
       const label = ev.skill === 'rescue' ? '응급 수리 +2' : '보급 완료'
       for (const id of ev.affected) {
@@ -816,6 +827,13 @@ class Battle {
           if (u.side === 'red') this.w.focusOn(ev.path[ev.path.length - 1])
           sfx('move')
           await this.w.animateMove(ev.id, ev.path, 0.24)
+          if (ev.mine) {
+            sfx('hit')
+            this.w.flash(this.w.cellPos(ev.mine.cell, 1), '#ffb04d', 7)
+            this.w.floatText(this.w.worldPos(ev.id, 2), `기뢰 접촉 -${ev.mine.dmg}`, 'hit')
+            this.w.setMines(this.state.mines)
+            await wait(350)
+          }
         } else {
           const entry = this.w.units.get(ev.id)
           const end = ev.path[ev.path.length - 1]
@@ -976,6 +994,7 @@ class Battle {
     const st = this.state
     this.setLayers()
     this.w.syncUnits(st, { visibleIds: this.visibleIds(), selectedId: this.sel })
+    this.w.setMines(st.mines)
     this.el.round.textContent = `${Math.min(st.round, this.mission.rounds)} / ${this.mission.rounds} 턴`
     if (this.mission.buoys.length) {
       this.el.score.innerHTML = `<span class="blue">${st.score.blue}</span><span class="buoys">${this.mission.buoys.map((b) => `<i data-owner="${st.owner[b.label] ?? ''}">${b.label}</i>`).join('')}</span><span class="red">${st.score.red}</span>`
@@ -1097,7 +1116,8 @@ function result(st, g, rec, mission) {
     ['조용한 추진으로 안 들킨 횟수', t.quietSaves, 'CODLOG·CODLAG·IEP: 전동기 저속 항주가 소음을 줄여요'],
     ['전속 항주(연비)', t.dashes, '연비 좋은 추진 방식일수록 전속을 더 자주 써요'],
     ...(t.resupplied ? [['해상 보급', `${t.resupplied}회`, '군수지원함이 옆 아군의 유도탄·연료를 다시 채움']] : []),
-    ...(t.repaired ? [['구조·응급 수리', `내구 ${t.repaired}`, '해양경찰 경비함이 다친 아군을 회복시킴']] : []),
+    ...(t.mineHits ? [['기뢰로 멈춘 적', `${t.mineHits}척`, '기뢰부설함이 깐 기뢰에 걸린 대항군']] : []),
+    ...(t.repaired ? [['구조·응급 수리', `내구 ${t.repaired}`, '해양경찰 경비함·상륙함·훈련함이 다친 아군을 회복시킴']] : []),
   ]
   ui.innerHTML = `
     <section class="result" data-win="${st.result.win}">

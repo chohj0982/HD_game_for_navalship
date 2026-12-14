@@ -142,3 +142,23 @@ test('군수지원함은 매 턴 옆 아군 유도탄을 다시 채우고, 해�
   useSkill(st, cg.id)
   assert.equal(ddg.hp, hp + 2)
 })
+
+test('기뢰부설함이 깐 기뢰를 지나는 적 수상함은 3 피해를 입고 그 칸에서 멈춘다', () => {
+  const st = newBattle(mission('escort'), [{ hull: 'ml', up: {}, name: '기뢰' }])
+  const ml = unitById(st, 'b0')
+  assert.ok(useSkill(st, ml.id))
+  assert.ok(st.mines.length >= 3)
+  const foe = st.units.find((u) => u.side === 'red' && u.kind === 'surface')
+  const mine = st.mines[0]
+  // 기뢰 칸 바로 옆에서 기뢰를 지나 이동
+  st.phase = 'red'
+  const from = sim.reachable(st, { ...foe, pos: mine, moved: false })
+  const target = [...from.values()].find((o) => o.steps === 1 && !(o.cell.c === mine.c && o.cell.r === mine.r))
+  foe.pos = { ...target.cell }
+  foe.moved = false
+  const hp = foe.hp
+  const ev = sim.moveUnit(st, foe.id, mine)
+  assert.ok(ev?.mine, '기뢰 접촉')
+  assert.equal(foe.hp, hp - 3)
+  assert.equal(st.mines.some((m) => m.c === mine.c && m.r === mine.r), false, '터진 기뢰는 사라짐')
+})

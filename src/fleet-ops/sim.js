@@ -214,9 +214,32 @@ export function moveUnit(state, unitId, cell) {
   const unit = unitById(state, unitId)
   const option = reachable(state, unit).get(key(cell))
   if (!option || state.over) return null
-  unit.pos = { ...cell }
+  let path = option.path
+  let mine = null
+  if (unit.kind === 'surface' && state.mines?.length) {
+    for (let i = 1; i < path.length; i += 1) {
+      const idx = state.mines.findIndex((m) => m.side !== unit.side && m.c === path[i].c && m.r === path[i].r)
+      if (idx < 0) continue
+      state.mines.splice(idx, 1)
+      path = path.slice(0, i + 1)
+      mine = { cell: { ...path[i] }, dmg: 3 }
+      break
+    }
+  }
+  unit.pos = { ...path[path.length - 1] }
   unit.moved = true
-  return { type: 'move', id: unit.id, path: option.path }
+  if (mine) {
+    unit.hp = Math.max(0, unit.hp - mine.dmg)
+    if (unit.side === 'red') state.tally.mineHits = (state.tally.mineHits ?? 0) + 1
+    if (unit.hp <= 0) {
+      unit.disabled = true
+      if (unit.side === 'red') state.tally.kills += 1
+      else state.tally.losses += 1
+    }
+    state.log.push({ round: state.round, side: unit.side, text: `${unit.name} 기뢰 접촉 · ${mine.dmg} 피해${unit.disabled ? ' · 무력화 판정' : ''}` })
+    checkEnd(state)
+  }
+  return { type: 'move', id: unit.id, path, mine }
 }
 
 export function attack(state, unitId, targetId) {
@@ -645,6 +668,12 @@ export const SKILLS = {
   opv: { id: 'drone', name: '무인기 감시', text: '이번 턴 레이더 +3, 4칸 안 숨은 잠수함도 드러내요' },
   cg: { id: 'rescue', name: '구조·응급 수리', text: '2칸 안 아군의 내구를 2씩 회복(최대치까지)', repeat: true },
   aor: { id: 'ras', name: '해상 보급', text: '바로 옆 아군의 유도탄·연료를 가득 채우고 내구 +1', repeat: true },
+  ff1: { id: 'guns', name: '쌍함포 사격', text: '이번 턴 대함 +2(앞뒤 함포 2문 일제 사격)' },
+  ffe: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
+  ml: { id: 'mines', name: '기뢰 부설', text: '둘레 칸에 기뢰를 깔아요. 적 수상함이 지나가면 3 피해를 입고 멈춰요' },
+  lst: { id: 'landing', name: '상륙정·헬기 지원', text: '2칸 안 아군 방어 +1(이번 턴)·내구 +1' },
+  ath: { id: 'medical', name: '병원선 모드', text: '3칸 안 아군 내구 +3(최대치까지)' },
+  aoe: { id: 'ras', name: '해상 보급', text: '바로 옆 아군의 유도탄·연료를 가득 채우고 내구 +1', repeat: true },
   ssn: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
 }
 
@@ -703,6 +732,26 @@ export function useSkill(state, unitId) {
       }
       ally.hp = Math.min(ally.stats.hp, ally.hp + 1)
       if (unit.side === 'blue') state.tally.resupplied = (state.tally.resupplied ?? 0) + 1
+      affected.push(ally.id)
+    }
+  } else if (skill.id === 'guns') {
+    buff(state, unit, 'atkS', 2)
+    affected.push(unit.id)
+  } else if (skill.id === 'mines') {
+    state.mines ??= []
+    for (const n of neighbors(unit.pos)) {
+      if (n.c < 0 || n.r < 0 || n.c >= state.mission.cols || n.r >= state.mission.rows || isLand(state.mission, n)) continue
+      if (state.mines.some((m) => m.c === n.c && m.r === n.r)) continue
+      state.mines.push({ c: n.c, r: n.r, side: unit.side })
+      affected.push(`${n.c},${n.r}`)
+    }
+  } else if (skill.id === 'landing' || skill.id === 'medical') {
+    const reach = skill.id === 'landing' ? 2 : 3
+    for (const ally of alive(state, unit.side)) if (!ally.static && distance(ally.pos, unit.pos) <= reach) {
+      const before = ally.hp
+      ally.hp = Math.min(ally.stats.hp, ally.hp + (skill.id === 'landing' ? 1 : 3))
+      if (skill.id === 'landing') buff(state, ally, 'def', 1)
+      if (unit.side === 'blue') state.tally.repaired = (state.tally.repaired ?? 0) + ally.hp - before
       affected.push(ally.id)
     }
   } else if (skill.id === 'silent') {
