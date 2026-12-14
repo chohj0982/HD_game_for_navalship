@@ -1,6 +1,7 @@
 // 함대 작전 시뮬레이터 데이터. 모든 함명은 가상이고, 능력치는 게임용 추상값이다(실제 성능·전술 아님).
 // 함형 길이·폭 등 외형 비율만 공개 개요 수준을 참고했다(잠수함은 src/submarine/classes.js 출처 참고).
 // 수상함 전무장·기장 선택지는 systems.js(공개 자료 출처 포함).
+import { SPECS } from './specs.js'
 import { DEFAULT_SYSTEMS, normalizeSystems, systemsCost, systemsMods } from './systems.js'
 
 export const BUDGET = 110
@@ -23,36 +24,71 @@ export const HULLS = {
     id: 'ddg', kind: 'surface', name: '구축함 HDX-8200급', short: 'HDX-8200', role: '방공·지휘', cost: 14, systems: true,
     blurb: '전투체계와 함대공 유도탄으로 함대의 우산이 돼요. 탄도탄 요격도 설계하기 나름이에요.',
     base: { hp: 10, move: 2, radar: 4, sonar: 2, stealth: 0, quiet: 0, atkS: 4, atkU: 2, range: 4, rangeU: 2, def: 2 },
-    slots: ['radar', 'asw'], tint: '#5fb3ff',
+    slots: ['radar', 'asw'], tint: '#5fb3ff', group: 'combat',
     look: { length: 15.5, beam: 2.0 },
   },
   dda: {
     id: 'dda', kind: 'surface', name: '스텔스 구축함 HDX-4400급', short: 'HDX-4400', role: '다목적', cost: 11, systems: true,
     blurb: '각지고 매끈한 스텔스 선체의 다목적 구축함. 방공·대함·대잠을 고루 해요.',
     base: { hp: 9, move: 3, radar: 4, sonar: 3, stealth: 0, quiet: 0, atkS: 4, atkU: 3, range: 4, rangeU: 2, def: 1 },
-    slots: ['radar', 'asw'], tint: '#9fb8ff',
+    slots: ['radar', 'asw'], tint: '#9fb8ff', group: 'combat',
     look: { length: 14.0, beam: 1.75 },
   },
   ffg: {
     id: 'ffg', kind: 'surface', name: '호위함 HFF-3500급', short: 'HFF-3500', role: '대잠·호위', cost: 9, systems: true,
     blurb: '소나와 헬기로 숨은 잠수함을 찾아내요. 조용한 추진 방식을 고르면 잠수함이 더 못 찾아요.',
     base: { hp: 8, move: 3, radar: 3, sonar: 4, stealth: 0, quiet: 0, atkS: 3, atkU: 4, range: 3, rangeU: 2, def: 1 },
-    slots: ['radar', 'asw'], tint: '#7fe3c7',
+    slots: ['radar', 'asw'], tint: '#7fe3c7', group: 'combat',
     look: { length: 12.2, beam: 1.6 },
+  },
+  // 아래 넷은 전무장·기장 선택 없이 함종 고유 장비(kit)를 쓴다. kit.defense는 대함 유도탄 요격 층(게임용 가정).
+  fs: {
+    id: 'fs', kind: 'surface', name: '초계함 HFC-3200급', short: 'HFC-3200', role: '연안 다목적', cost: 7, group: 'combat',
+    blurb: '호위함보다 작고 값싼 연안 전투함. 디젤 4기로 오래 버티고, 함대함·대잠을 조금씩 해요.',
+    base: { hp: 7, move: 3, radar: 3, sonar: 3, stealth: 0, quiet: 0, atkS: 3, atkU: 3, range: 3, rangeU: 2, def: 1 },
+    slots: ['vls', 'asw', 'ciws'], tint: '#8fd0ff',
+    kit: { fuel: 1, dash: 1, defense: { layers: [{ id: 'fsam', name: '단거리 함대공', role: 'point', range: 0, pkAir: 0.5, pkTbm: 0, ammo: 3 }], gun: { name: '근접 방어포', pk: 0.35 } } },
+    look: { length: 11.2, beam: 1.45 },
+  },
+  opv: {
+    id: 'opv', kind: 'surface', name: '원해경비함 HOP-2400급', short: 'HOP-2400', role: '감시·경비', cost: 5, group: 'patrol',
+    blurb: '유도탄 없이 함포와 헬기·무인기로 넓은 바다를 오래 지켜요. 싸게 많이 띄워 눈을 늘리는 배예요.',
+    base: { hp: 6, move: 3, radar: 4, sonar: 2, stealth: 0, quiet: 0, atkS: 2, atkU: 1, range: 2, rangeU: 1, def: 0 },
+    slots: ['radar', 'asw', 'engine'], tint: '#b7d77a',
+    kit: { fuel: 2, dash: 1, defense: { layers: [], gun: { name: '30mm 원격 무장', pk: 0.25 } } },
+    look: { length: 9.4, beam: 1.4 },
+  },
+  cg: {
+    id: 'cg', kind: 'surface', name: '해양경찰 경비함 HCG-3000급', short: 'HCG-3000', role: '구조·단속', cost: 4, group: 'patrol',
+    blurb: '군함이 아닌 해양경찰 배예요. 빠르고, 다친 아군을 구조·응급 수리해요. 무장은 경비용뿐이에요.',
+    base: { hp: 6, move: 4, radar: 4, sonar: 1, stealth: 0, quiet: 0, atkS: 1, atkU: 0, range: 1, rangeU: 0, def: 0 },
+    slots: ['radar', 'engine'], tint: '#ffffff',
+    kit: { fuel: 2, dash: 1, defense: { layers: [], gun: null } },
+    look: { length: 11.0, beam: 1.45 },
+  },
+  aor: {
+    id: 'aor', kind: 'surface', name: '군수지원함 HAO-26000급', short: 'HAO-26000', role: '해상 보급', cost: 6, group: 'support',
+    blurb: '함대의 주유소이자 창고. 싸우진 못하지만 옆에 붙은 아군에게 매 턴 탄약·연료를 다시 채워 줘요.',
+    base: { hp: 12, move: 2, radar: 3, sonar: 1, stealth: 0, quiet: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 0 },
+    slots: ['ciws', 'engine'], tint: '#ffb86b',
+    kit: { fuel: 0, dash: 0, defense: { layers: [], gun: { name: '원격 무장', pk: 0.2 } } },
+    look: { length: 16.5, beam: 2.3 },
   },
   ss: {
     id: 'ss', kind: 'sub', name: '잠수함 HDS-3000급', short: 'HDS-3000', role: '은밀 타격', cost: 26, subClass: 'k3000',
     blurb: '보이지 않는 곳에서 다가가 어뢰로 방어를 무시하고 때려요. 쏘면 위치가 드러나요.',
     base: { hp: 7, move: 2, radar: 0, sonar: 4, stealth: 1, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 },
-    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#ffd166', tails: true,
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#ffd166', tails: true, group: 'sub',
   },
   ssn: {
     id: 'ssn', kind: 'sub', name: '차세대 잠수함 HDS-N급', short: 'HDS-N', role: '장거리 은밀', cost: 34, subClass: 'n',
     blurb: '더 큰 선체에 더 좋은 소나와 기동력. 차세대 개념을 가정한 가상 함이에요.',
     base: { hp: 8, move: 3, radar: 0, sonar: 5, stealth: 1, atkS: 5, atkU: 4, range: 2, rangeU: 2, def: 0 },
-    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#c59bff', tails: true,
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#c59bff', tails: true, group: 'sub',
   },
 }
+
+for (const h of Object.values(HULLS)) if (SPECS[h.id]) h.spec = SPECS[h.id]
 
 // 업그레이드: Lv.1 4점, Lv.2 +5점. 효과는 레벨별 누적.
 export const UPGRADE_COST = [0, 4, 9]
@@ -117,7 +153,7 @@ export const SHIP_NAMES = ['한빛', '누리', '해솔', '가람', '온새', '�
 const RED = {
   rdd: { hull: 'ddg', name: '대항 구축함', stats: { quiet: 0, hp: 10, move: 3, radar: 5, sonar: 3, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 } },
   rff: { hull: 'ffg', name: '대항 호위함', stats: { quiet: 0, hp: 8, move: 3, radar: 4, sonar: 5, stealth: 0, atkS: 4, atkU: 3, range: 3, rangeU: 2, def: 1 } },
-  rpc: { hull: 'ffg', name: '대항 초계함', stats: { quiet: 0, hp: 6, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 3, atkU: 2, range: 3, rangeU: 2, def: 0 } },
+  rpc: { hull: 'fs', name: '대항 초계함', stats: { quiet: 0, hp: 6, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 3, atkU: 2, range: 3, rangeU: 2, def: 0 } },
   rss: { hull: 'ss', name: '대항 잠수함', stats: { quiet: 0, hp: 7, move: 2, radar: 0, sonar: 4, stealth: 2, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 } },
 }
 

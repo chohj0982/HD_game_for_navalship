@@ -1,6 +1,7 @@
 // 오션 커맨드: 함대 설계 → 작전 선택 → 육각 격자 턴제 해전 → 결과(훈장·계급·순위).
 import './styles.css'
 import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
+import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
 import { COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
@@ -314,6 +315,16 @@ function engineHtml(ship, left) {
     </div>`
 }
 
+function specHtml(hull) {
+  const sp = hull.spec
+  const src = SPEC_SOURCES[hull.id]
+  const rows = [['길이', `${sp.length}m`], ['폭', `${sp.beam}m`], ['배수량', `${sp.disp}톤`], ['최대 속력', `${sp.speed}노트`], ['항속', sp.range ? `${sp.range.toLocaleString()}해리` : '비공개'],
+    ['추진', sp.prop], ['승조원', sp.crew ? `${sp.crew}명` : '비공개'], ['무장', sp.arms], ['항공', sp.heli], ...(sp.cargo ? [['적재', sp.cargo]] : [])]
+  return `<details class="spec-card"><summary>공개 제원 보기 <small>대표 함급 기준·가상 함명</small></summary>
+    <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl>
+    ${src ? `<p class="spec-src">출처: <a href="${src[1]}" target="_blank" rel="noopener">${esc(src[0])}</a></p>` : ''}</details>`
+}
+
 function presetsHtml(ship) {
   const list = PRESETS[ship.hull] ?? []
   if (!list.length) return ''
@@ -367,21 +378,21 @@ function renderYard() {
         <h2>내 함대 <small>${fleet.length}/${MAX_SHIPS}척</small></h2>
         <ul class="fleet-list">
           ${fleet.map((s, i) => `<li><button class="ship-card" data-sel="${i}" aria-pressed="${i === yardSel}" style="--accent:${HULLS[s.hull].tint}">
-            <span class="ship-kind">${HULLS[s.hull].kind === 'sub' ? '잠수함' : '수상함'} · ${HULLS[s.hull].role}</span>
+            <span class="ship-kind">${HULL_GROUPS.find(([g]) => g === HULLS[s.hull].group)?.[1] ?? '수상함'} · ${HULLS[s.hull].role}</span>
             <b>${esc(s.name)}</b><small>${HULLS[s.hull].short}${s.tail ? ` · ${TAILS[s.tail].name}` : ''}</small>
             <em>${shipCost(s)}점</em><span class="lv-dots">${Object.values(s.up).reduce((a, b) => a + b, 0)} 업그레이드</span>
           </button>${fleet.length > 1 ? `<button class="remove" data-del="${i}" aria-label="${esc(s.name)} 빼기">×</button>` : ''}</li>`).join('')}
         </ul>
         <h3>함정 추가</h3>
-        <div class="add-grid">
-          ${Object.values(HULLS).map((h) => {
+        ${HULL_GROUPS.map(([gid, gname, gnote]) => `<div class="add-group"><h4>${gname} <small>${gnote}</small></h4><div class="add-grid">
+          ${Object.values(HULLS).filter((h) => h.group === gid).map((h) => {
             const locked = h.id === 'ssn' && !meta.unlocked.ssn
             const cant = fleet.length >= MAX_SHIPS || h.cost > left
             return `<button class="add-hull" data-add="${h.id}" ${locked || cant ? 'disabled' : ''} style="--accent:${h.tint}">
               <b>${h.short}</b><small>${locked ? '🔒 첫 승리 시 해금' : h.role}</small><em>${h.cost}점</em></button>`
           }).join('')}
-        </div>
-        <p class="tip">팁: 함을 늘릴지, 적은 함을 업그레이드할지가 핵심이에요. 잠수함은 숨어서 다가가 방어를 무시하는 어뢰를 쏘고, 호위함은 잠수함을 찾아요.</p>
+        </div></div>`).join('')}
+        <p class="tip">팁: 함을 늘릴지, 적은 함을 업그레이드할지가 핵심이에요. 잠수함은 숨어서 다가가 방어를 무시하는 어뢰를 쏘고, 호위함은 잠수함을 찾아요. 군수지원함은 옆 아군을 보급하고, 해양경찰 경비함은 다친 아군을 구조해요.</p>
       </aside>
       ${left < 0 ? `<p class="over-note">예산을 ${-left}점 넘었어요. 업그레이드를 낮추거나 함을 빼세요.</p>` : ''}
       <div class="viewport-hint">${ship ? `<b>${esc(ship.name)}</b> ${hull.name}<small>${hull.blurb}</small>` : ''}</div>
@@ -408,7 +419,8 @@ function renderYard() {
             return `<div title="${STAT_INFO[k][1]}"><span>${STAT_INFO[k][0]}</span><i style="--v:${Math.min(1, stats[k] / 10)}"></i><b>${stats[k]}${d ? `<em>+${d}</em>` : ''}</b></div>`
           }).join('')}
         </div>
-        ${skill ? `<p class="skill-note"><b>함장 지휘 · ${skill.name}</b> ${skill.text} (한 판 1회)</p>` : ''}
+        ${skill ? `<p class="skill-note"><b>함장 지휘 · ${skill.name}</b> ${skill.text} (${skill.repeat ? '매 턴 1회' : '한 판 1회'})</p>` : ''}
+        ${hull.spec ? specHtml(hull) : ''}
         ${hull.systems ? `<p class="skill-note"><b>설계 요약</b> ${COMBAT_SYSTEMS[sysOf(ship).cs].name} · ${sysOf(ship).wpn.map((w) => WEAPONS[w].short).join('·') || '유도탄 없음'} · ${PROPULSION[sysOf(ship).prop].name}+${TURBINES[sysOf(ship).gt].name}</p>` : ''}`}
       </aside>` : ''}
     </section>`
@@ -761,6 +773,19 @@ class Battle {
       if (!ev.affected.length) this.w.floatText(this.w.worldPos(u.id, 2), '반경 4칸 이상 없음', 'info')
     }
     if (ev.skill === 'silent') this.w.floatText(this.w.worldPos(u.id, 2), '무음 항주', 'info')
+    if (ev.skill === 'drone') {
+      this.w.flash(this.w.worldPos(u.id, 5), '#d8f59a', 12)
+      this.w.floatText(this.w.worldPos(u.id, 2), '레이더 +3', 'info')
+      for (const id of ev.affected) this.w.floatText(this.w.worldPos(id, 2), '잠수함 발견!', 'spot')
+    }
+    if (ev.skill === 'rescue' || ev.skill === 'ras') {
+      const label = ev.skill === 'rescue' ? '응급 수리 +2' : '보급 완료'
+      for (const id of ev.affected) {
+        this.w.flash(this.w.worldPos(id, 2), ev.skill === 'rescue' ? '#ffffff' : '#ffc26b', 6)
+        this.w.floatText(this.w.worldPos(id, 2), label, 'info')
+      }
+      if (!ev.affected.length) this.w.floatText(this.w.worldPos(u.id, 2), ev.skill === 'rescue' ? '2칸 안에 다친 아군 없음' : '바로 옆에 아군 없음', 'info')
+    }
     this.refresh()
   }
 
@@ -1071,6 +1096,8 @@ function result(st, g, rec, mission) {
     ['탄도탄 요격', `${t.bmdKills}/${t.bmdKills + t.bmdLeaks}`, t.bmdKills + t.bmdLeaks ? `요격 시도 ${t.bmdShots}발${Object.keys(t.byWeaponTbm ?? {}).length ? ` · ${Object.entries(t.byWeaponTbm).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ''} · SM-3 중간, SM-6 종말 단계` : '이 작전엔 탄도탄이 없었어요'],
     ['조용한 추진으로 안 들킨 횟수', t.quietSaves, 'CODLOG·CODLAG·IEP: 전동기 저속 항주가 소음을 줄여요'],
     ['전속 항주(연비)', t.dashes, '연비 좋은 추진 방식일수록 전속을 더 자주 써요'],
+    ...(t.resupplied ? [['해상 보급', `${t.resupplied}회`, '군수지원함이 옆 아군의 유도탄·연료를 다시 채움']] : []),
+    ...(t.repaired ? [['구조·응급 수리', `내구 ${t.repaired}`, '해양경찰 경비함이 다친 아군을 회복시킴']] : []),
   ]
   ui.innerHTML = `
     <section class="result" data-win="${st.result.win}">

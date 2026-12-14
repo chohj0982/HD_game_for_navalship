@@ -347,3 +347,16 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .chips .ammo { background: #5fc3ff1c; }
 .chips .ammo[data-out="true"] { opacity: .45; text-decoration: line-through; }
 [data-act="dash"][hidden] { display: none; }
+
+/* 함종 구분(전투함·경비함·지원함·잠수함)과 공개 제원 카드 */
+.add-group h4 { margin: .55rem 0 .3rem; font-size: .78rem; color: #cfe3f5; letter-spacing: .02em; }
+.add-group h4 small { color: #8aa3b8; font-weight: 400; margin-left: .25rem; }
+.spec-card { margin-top: .6rem; border: 1px solid rgba(160, 200, 235, .22); border-radius: 10px; padding: .45rem .6rem; background: rgba(10, 24, 38, .45); }
+.spec-card summary { cursor: pointer; font-weight: 700; font-size: .85rem; }
+.spec-card summary small { color: #8aa3b8; font-weight: 400; margin-left: .3rem; }
+.spec-card dl { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem .7rem; margin: .5rem 0 .2rem; }
+.spec-card dl div { display: flex; flex-direction: column; }
+.spec-card dt { font-size: .7rem; color: #8aa3b8; }
+.spec-card dd { margin: 0; font-size: .8rem; }
+.spec-src { font-size: .7rem; color: #8aa3b8; margin: .3rem 0 0; }
+.spec-src a { color: #9fd1ff; }

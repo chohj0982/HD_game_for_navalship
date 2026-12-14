@@ -8,6 +8,7 @@ import { HULLS } from './data.js'
 import { SQRT3, cellCenter, fromAxial, key, neighbors } from './hex.js'
 import { buildCargo } from './ships3d.js'
 import { buildWarship } from './warship.js'
+import { AUX_TYPES, buildAuxShip } from './auxships.js'
 import { buildTerrain } from './terrain.js'
 import { buildSubLite } from './subLite.js'
 import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
@@ -498,7 +499,7 @@ export class World {
       const look = HULLS[unit.hull].look
       const up = visualUp(unit)
       model = cachedModel(`ship|${unit.hull}|${unit.side}|${JSON.stringify(up)}`, () => {
-        const m = buildWarship({ type: unit.hull, up, team: unit.side })
+        const m = AUX_TYPES.includes(unit.hull) ? buildAuxShip({ type: unit.hull, up, team: unit.side }) : buildWarship({ type: unit.hull, up, team: unit.side })
         return mergeStatic(m, [m.userData.rotor, m.userData.spin])
       }, (clone, t) => {
         clone.userData.rotor = counterpart(clone, t, t.userData.rotor)

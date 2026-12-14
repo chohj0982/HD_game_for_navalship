@@ -116,3 +116,29 @@ test('탄도탄은 SM-3·SM-6가 없으면 막지 못하고, 있으면 요격을
   const ev = resolveBallistic(st, { count: 2, aim: 'base' })
   assert.ok(ev.every((e) => e.shots.length >= 1 && e.shots[0].name === 'SM-3'))
 })
+
+test('함종 확대: 경비·지원함은 예산 안에서 건조되고 제원이 붙어 있다', async () => {
+  const { HULLS } = await import('./data.js')
+  for (const id of ['fs', 'opv', 'cg', 'aor']) {
+    assert.ok(HULLS[id].spec?.length > 0, `${id} 제원`)
+    assert.ok(HULLS[id].cost < HULLS.ffg.cost)
+  }
+  assert.equal(shipStats({ hull: 'aor', up: {} }).atkS, 0, '군수지원함은 공격하지 않는다')
+})
+
+test('군수지원함은 매 턴 옆 아군 유도탄을 다시 채우고, 해경 경비함은 내구를 회복시킨다', () => {
+  const fleet = [DEFAULT_FLEET[0], { hull: 'aor', up: {}, name: '보급' }, { hull: 'cg', up: {}, name: '해경' }]
+  const st = newBattle(mission('escort'), fleet)
+  const [ddg, aor, cg] = ['b0', 'b1', 'b2'].map((id) => unitById(st, id))
+  aor.pos = { ...ddg.pos, c: ddg.pos.c + 1 }
+  cg.pos = { ...ddg.pos, c: ddg.pos.c + 2 }
+  const full = ddg.defense.layers[0].ammo
+  ddg.defense.layers[0].ammo = 0
+  ddg.hp -= 4
+  assert.ok(useSkill(st, aor.id))
+  assert.equal(ddg.defense.layers[0].ammo, full)
+  assert.equal(useSkill(st, aor.id), null, '같은 턴엔 한 번')
+  const hp = ddg.hp
+  useSkill(st, cg.id)
+  assert.equal(ddg.hp, hp + 2)
+})

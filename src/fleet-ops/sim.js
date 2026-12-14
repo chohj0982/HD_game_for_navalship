@@ -37,6 +37,8 @@ function blueUnit(ship, id, pos) {
 }
 
 function surfaceKit(ship) {
+  const kit = HULLS[ship.hull].kit
+  if (kit) return { defense: copyDefense(kit.defense), fuel: kit.fuel + ((ship.up?.engine ?? 0) >= 1 ? 1 : 0), dashMove: kit.dash }
   if (!HULLS[ship.hull].systems) return { defense: copyDefense(null), fuel: 0, dashMove: 0 }
   const prof = defenseProfile(ship.hull, sysOf(ship))
   return { defense: copyDefense(prof), fuel: prof.fuel, dashMove: prof.dash }
@@ -639,6 +641,10 @@ export const SKILLS = {
   dda: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
   ffg: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
   ss: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
+  fs: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
+  opv: { id: 'drone', name: '무인기 감시', text: '이번 턴 레이더 +3, 4칸 안 숨은 잠수함도 드러내요' },
+  cg: { id: 'rescue', name: '구조·응급 수리', text: '2칸 안 아군의 내구를 2씩 회복(최대치까지)', repeat: true },
+  aor: { id: 'ras', name: '해상 보급', text: '바로 옆 아군의 유도탄·연료를 가득 채우고 내구 +1', repeat: true },
   ssn: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
 }
 
@@ -647,7 +653,10 @@ export function skillOf(unit) {
 }
 
 export function canUseSkill(state, unit) {
-  return Boolean(skillOf(unit)) && !state.skillsUsed[unit.id] && !unit.disabled && !state.over && state.phase === unit.side
+  const skill = skillOf(unit)
+  const used = state.skillsUsed[unit.id]
+  const spent = skill?.repeat ? used === state.round : Boolean(used)
+  return Boolean(skill) && !spent && !unit.disabled && !state.over && state.phase === unit.side
 }
 
 function buff(state, unit, stat, amount) {
@@ -659,7 +668,7 @@ export function useSkill(state, unitId) {
   const unit = unitById(state, unitId)
   if (!unit || !canUseSkill(state, unit)) return null
   const skill = skillOf(unit)
-  state.skillsUsed[unit.id] = true
+  state.skillsUsed[unit.id] = skill.repeat ? state.round : true
   if (unit.side === 'blue') state.tally.skills += 1
   const affected = []
   if (skill.id === 'aegis') {
@@ -671,6 +680,30 @@ export function useSkill(state, unitId) {
     for (const foe of alive(state, other(unit.side))) if (foe.kind === 'sub' && distance(foe.pos, unit.pos) <= 4) {
       foe.revealed = Math.max(foe.revealed, 1)
       affected.push(foe.id)
+    }
+  } else if (skill.id === 'drone') {
+    buff(state, unit, 'radar', 3)
+    for (const foe of alive(state, other(unit.side))) if (foe.kind === 'sub' && distance(foe.pos, unit.pos) <= 4) {
+      foe.revealed = Math.max(foe.revealed, 1)
+      affected.push(foe.id)
+    }
+  } else if (skill.id === 'rescue') {
+    for (const ally of alive(state, unit.side)) if (ally.id !== unit.id && !ally.static && distance(ally.pos, unit.pos) <= 2 && ally.hp < ally.stats.hp) {
+      const before = ally.hp
+      ally.hp = Math.min(ally.stats.hp, ally.hp + 2)
+      if (unit.side === 'blue') state.tally.repaired = (state.tally.repaired ?? 0) + ally.hp - before
+      affected.push(ally.id)
+    }
+  } else if (skill.id === 'ras') {
+    for (const ally of alive(state, unit.side)) if (ally.id !== unit.id && !ally.convoy && distance(ally.pos, unit.pos) <= 1) {
+      const full = ally.design ? surfaceKit(ally.design) : null
+      if (full) {
+        ally.defense.layers.forEach((l, i) => { if (full.defense.layers[i]) l.ammo = full.defense.layers[i].ammo })
+        ally.fuel = Math.max(ally.fuel, full.fuel)
+      }
+      ally.hp = Math.min(ally.stats.hp, ally.hp + 1)
+      if (unit.side === 'blue') state.tally.resupplied = (state.tally.resupplied ?? 0) + 1
+      affected.push(ally.id)
     }
   } else if (skill.id === 'silent') {
     buff(state, unit, 'stealth', 2)
