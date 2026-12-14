@@ -1,4 +1,5 @@
 import './styles.css'
+import { dockInternReflections } from '../missions.js'
 import { courses, jobs } from './courses.js'
 import { mountTrack, paintRunner } from './art.js'
 import { equippedShip, equipShip, findShip, readyShips, restoreFleet, shipPlans, starterShip } from './fleet.js'
@@ -368,11 +369,9 @@ function gateHeader(content) {
 
 function showGate() {
   const quiz = run.quizzes[run.gate]
-  const label = quiz ? `${jobs[run.gate].label} 퀴즈` : '시운전 보고'
-  const header = gateHeader(`<p>${label}</p>`)
-  presentGate(quiz ? 'quiz' : 'work', quiz ? `
+  presentGate('quiz', `
     <div class="job-card quiz-card">
-      ${header}
+      ${gateHeader(`<p>${jobs[run.gate].label} 퀴즈</p>`)}
       <h2 id="job-dialog" tabindex="-1">${quiz.prompt}</h2>
       <div class="quiz-options" role="group" aria-label="선택지">
         ${quiz.choices.map((choice, index) => `
@@ -380,16 +379,6 @@ function showGate() {
             <kbd aria-hidden="true">${index + 1}</kbd><span>${choice.text}</span>
           </button>`).join('')}
       </div>
-    </div>` : `
-    <div class="job-card">
-      ${header}
-      <h2 id="job-dialog" tabindex="-1">작업등 반응을 보고해요</h2>
-      <div class="job-evidence"><span>기대 · 켜짐</span><strong>실제 · ${run.course.lampOn ? '켜짐' : '꺼짐'}</strong></div>
-      <div class="job-options">
-        <button type="button" class="utility" data-action="answer" data-value="normal">정상 보고</button>
-        <button type="button" class="utility" data-action="answer" data-value="different">이상 보고</button>
-      </div>
-      <p class="gate-feedback" role="status"></p>
     </div>`)
 }
 
@@ -442,18 +431,9 @@ function dismissBreak(value) {
 }
 
 function respond(value) {
-  if (!session || run.gate === null) return
-  if (!answerGate(run, value)) {
-    const feedback = session.gate.querySelector('.gate-feedback')
-    if (feedback) feedback.textContent = '기대 동작과 실제 반응을 다시 비교해요 · 1.2초 추가'
-    updateHud()
-    return
-  }
-  const result = currentQuizResult(run)
-  if (result) {
-    showQuizResult(result)
-    updateHud()
-  } else dismissGate()
+  if (!session || !answerGate(run, value)) return
+  showQuizResult(currentQuizResult(run))
+  updateHud()
 }
 
 function drawLoop(now) {
@@ -694,7 +674,7 @@ function showFinish() {
     '선주 요구서 검토',
     '작업도 인계',
     '설비 블록 조립대 도착',
-    course.lampOn ? '점등 확인 · 정상 보고' : '꺼짐 확인 · 이상 보고',
+    jobs[3].delivery,
   ]
   const correct = clear.quizzes.filter((result) => result.correct).length
   closeScreen()
@@ -705,6 +685,16 @@ function showFinish() {
       <div class="finish-photo"><div class="finish-copy"><p>${course.title} · ${runner.name}</p><h1 tabindex="-1">완주!</h1></div></div>
       <div class="finish-body">
         <div class="finish-time"><strong>${fmt(clear.time)}</strong><span>${best ? '최고 기록' : `최고 ${fmt(old.time)}`}</span></div>
+        <section class="finish-reflection" aria-labelledby="intern-reflection-title" style="--reflection-tint: ${runner.tint}">
+          <header>
+            <canvas class="reflection-portrait" width="120" height="120" aria-hidden="true"></canvas>
+            <div>
+              <p>${runner.name}의 소감</p>
+              <h2 id="intern-reflection-title">H-int <span>HD현대중공업 채용연계형 인턴</span></h2>
+            </div>
+          </header>
+          <blockquote>${dockInternReflections[runner.id]}</blockquote>
+        </section>
         <dl class="run-stats">
           <div><dt>획득 부품</dt><dd>+${received}</dd></div>
           <div><dt>지름길</dt><dd>${clear.shortcuts}곳</dd></div>
@@ -735,6 +725,7 @@ function showFinish() {
       </div>
     </section>
   `
+  paintRunner(app.querySelector('.reflection-portrait'), runner, true)
   heading()
 }
 

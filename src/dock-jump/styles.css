@@ -921,8 +921,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .job-evidence strong { color: #fff0c4; }
 .job-options { display: flex; gap: .44rem; margin-top: .58rem; }
 .job-options button { flex: 1; }
-.job-card .gate-feedback { margin-top: .42rem; color: #ffd7a2; }
-.job-card .gate-feedback:empty { display: none; }
 .break-card { border-color: #85b589; }
 .break-mark { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .66rem; background: #315c4a; font-size: 1.45rem; }
 .break-card .job-options button { display: grid; justify-items: start; align-content: center; gap: .14rem; text-align: left; }
@@ -943,6 +941,26 @@ h1[tabindex="-1"]:focus { outline: none; }
 .finish-time { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .7rem; font-variant-numeric: tabular-nums; }
 .finish-time strong { font-size: clamp(2.35rem, 7vw, 3.5rem); letter-spacing: -.04em; }
 .finish-time span { color: #a3f0d9; font-size: .87rem; font-weight: 820; }
+.finish-reflection {
+  margin: .64rem 0 .8rem;
+  padding: clamp(.64rem, 2.7vw, .82rem);
+  border: 1px solid color-mix(in srgb, var(--reflection-tint) 58%, #49697a);
+  border-radius: .68rem;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--reflection-tint) 17%, #214356), #173549 72%);
+}
+.finish-reflection header { display: flex; align-items: center; gap: .63rem; }
+.reflection-portrait {
+  display: block;
+  flex: none;
+  width: clamp(2.7rem, 10vw, 3.45rem);
+  border: 1px solid color-mix(in srgb, var(--reflection-tint) 68%, #19394a);
+  border-radius: .55rem;
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--reflection-tint) 52%, #244658), #17394f 82%);
+}
+.finish-reflection header p { margin-bottom: .12rem; color: var(--reflection-tint); font-size: .76rem; font-weight: 850; }
+.finish-reflection h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .08rem .45rem; font-size: clamp(1.28rem, 4.6vw, 1.72rem); line-height: 1.12; }
+.finish-reflection h2 span { color: #cfe5e9; font-size: .74rem; font-weight: 780; }
+.finish-reflection blockquote { margin: .55rem 0 0; padding-left: .58rem; border-left: 2px solid var(--reflection-tint); color: #e7f2f4; font-size: clamp(.82rem, 2.95vw, .94rem); line-height: 1.52; }
 .run-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .38rem; margin-block: .46rem .72rem; }
 .run-stats div { padding: .62rem; border: 1px solid #3e6377; border-radius: .53rem; background: #21465a; }
 .run-stats dt { color: #bed4de; font-size: .73rem; }
