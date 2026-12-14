@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0e2335">
+    <meta name="description" content="잠수함 설계 다섯 분야 중 하나를 맡아 첫 잠항까지 이어 가는 직무 체험.">
+    <link rel="icon" href="data:,">
+    <title>첫 잠항까지 · 잠수함 직무 탐험</title>
+    <!-- Matter.js 0.20.0
+The MIT License (MIT)
+
+Copyright (c) Liam Brummitt and contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+    -->
+  </head>
+  <body class="sub-mission">
+    <header class="site-header">
+      <div class="shell site-nav">
+        <a class="site-brand" href="#" id="home-control">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>잠수함 <strong>직무 탐험</strong></span>
+        </a>
+        <button class="quiet-button" id="guide-control" type="button" aria-haspopup="dialog">진행 안내</button>
+      </div>
+    </header>
+    <main class="shell" id="app">
+      <noscript><p>게임을 실행하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+    </main>
+    <footer class="shell site-footer">채용·홍보용 가상 직무 체험 · 잠수함 편 (수치와 배치는 게임용 가정)</footer>
+
+    <dialog class="dialog" id="guide" aria-labelledby="guide-heading">
+      <form method="dialog">
+        <h2 id="guide-heading">진행 안내</h2>
+        <p>한 설계 분야로 기본설계, 상세설계, 생산설계, 시운전을 이어갑니다.</p>
+        <ol>
+          <li>카드와 부품을 끌어 놓으세요. 카드나 부품을 고른 뒤 목적지를 탭할 수도 있습니다.</li>
+          <li>블록의 노란 무게중심 표시를 잡아 조립대로 옮기고 손을 떼세요. ↑·↓ 버튼이나 방향키로 높이를 낮춰 놓을 수 있습니다.</li>
+          <li>블록이 두 접합판 위에서 멈추면 안착합니다. 놓친 블록은 멈춘 자리에서 다시 집고, 상부 홈은 조립대 표시와 맞춥니다.</li>
+          <li>잠항 중 구획에서 찾은 단서를 보고 칸에 놓으세요.</li>
+        </ol>
+        <p><kbd>Tab</kbd>으로 이동하고 <kbd>Enter</kbd> 또는 <kbd>Space</kbd>로 선택할 수 있습니다.</p>
+        <button class="button primary" type="submit" autofocus>확인</button>
+      </form>
+    </dialog>
+
+    <dialog class="dialog" id="restart" aria-labelledby="restart-heading">
+      <form method="dialog">
+        <h2 id="restart-heading">새 판을 시작할까요?</h2>
+        <p>현재 판의 작업 카드와 점수가 초기화됩니다.</p>
+        <div class="dialog-actions">
+          <button class="button secondary" value="stay" autofocus>이어 하기</button>
+          <button class="button primary" value="restart">새 판 시작</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/sub-mission/main.js"></script>
+  </body>
+</html>

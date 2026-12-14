@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build && vite build --config vite.dock-jump.config.js && vite build --config vite.deep-dive.config.js",
+    "build": "vite build && vite build --config vite.dock-jump.config.js && vite build --config vite.deep-dive.config.js && vite build --config vite.sub-mission.config.js",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --test"
   },
