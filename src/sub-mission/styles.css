@@ -153,3 +153,20 @@ body.sub-mission .debrief-head .completed-hull { grid-area: hull; }
 .history-card p { margin-top: .25rem; font-size: .9rem; line-height: 1.5; }
 .history-card .history-next { font-size: .8rem; color: #b5d3e3; }
 @media (prefers-reduced-motion: reduce) { .launch-flags i, .launch-stage[data-state="afloat"] .launch-sub { animation: none; } .launch-sub, .launch-water { transition: none; } }
+
+/* 사수 찬스(차징 궁극기) */
+.chance-button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.1rem; padding: .3rem .6rem; border-radius: .5rem; font: inherit; font-size: .78rem; font-weight: 800;
+  border: 1px solid #c9b46a; background: linear-gradient(#fff5cf, #ffe08a); color: #4a3600; box-shadow: 0 .15rem 0 #b08a2c; cursor: pointer; }
+.chance-button:disabled { cursor: default; background: #eef3f6; border-color: #d2dfe7; color: #6a7f90; box-shadow: none; }
+.chance-button[data-state="ready"] { animation: chance-ready 1s ease-in-out infinite alternate; }
+.chance-button[data-state="used"] { opacity: .6; }
+@keyframes chance-ready { to { box-shadow: 0 .15rem 0 #b08a2c, 0 0 .8rem #ffd166; } }
+.chance-pips { display: inline-flex; gap: .15rem; }
+.chance-pips i { width: .5rem; height: .5rem; border-radius: 50%; border: 1px solid currentColor; }
+.chance-pips i[data-on="true"] { background: #f0a92c; border-color: #f0a92c; }
+.chance-hint { display: grid; grid-template-columns: auto 1fr; gap: .7rem; align-items: start; margin-bottom: .7rem; padding: .75rem .9rem; border-radius: .7rem;
+  background: linear-gradient(135deg, #fff8dc, #ffefb8); border: 1px solid #e8cf7c; color: #3d2f05; }
+.chance-face { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #176c61; color: #fff; font-weight: 900; }
+.chance-hint strong { font-size: .8rem; color: #8a6420; }
+.chance-hint p { margin-top: .2rem; font-size: .92rem; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .chance-button[data-state="ready"] { animation: none; } }

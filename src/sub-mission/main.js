@@ -1,6 +1,6 @@
 import '../styles.css'
 import './styles.css'
-import { equipment, history, owner, stages, stories, themes } from './missions.js'
+import { chanceCapacity, chanceHints, chanceShield, equipment, history, owner, stages, stories, themes } from './missions.js'
 import { designSummary, stageScore, trialFor } from './review.js'
 import { mountRequirements } from './workbenches.js'
 import { mountDesign } from './design.js'
@@ -133,7 +133,7 @@ function paintHeroSub(canvas) {
 
 function start(theme, device) {
   voyage += 1
-  run = { theme, device: theme === 'electric' ? device : null, voyage, startedAt: Date.now(), scores: {}, stars: {} }
+  run = { theme, device: theme === 'electric' ? device : null, voyage, startedAt: Date.now(), scores: {}, stars: {}, chance: 0, chanceUsed: {} }
   stage = 0
   showStage()
 }
@@ -162,6 +162,21 @@ function updateWorkCard(card) {
   card.querySelector('dl').innerHTML = entries.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')
 }
 
+function chanceMarkup() {
+  return `<button type="button" class="chance-button" data-key="chance" aria-label="사수 찬스. 별 ${chanceCapacity}개로 차요.">
+    <span aria-hidden="true">🎓</span> 사수 찬스 <span class="chance-pips" aria-hidden="true">${'<i></i>'.repeat(chanceCapacity)}</span></button>`
+}
+
+function refreshChance() {
+  const button = app.querySelector('.chance-button')
+  if (!button) return
+  const current = stages[stage]
+  const used = run.chanceUsed[current?.id]
+  button.querySelectorAll('.chance-pips i').forEach((pip, index) => { pip.dataset.on = String(index < run.chance) })
+  button.dataset.state = used ? 'used' : run.chance >= chanceCapacity ? 'ready' : 'charging'
+  button.disabled = Boolean(used) || run.chance < chanceCapacity || Boolean(run[current?.id])
+}
+
 function storyMarkup() {
   const story = stories[run.theme]
   return `<aside class="owner-letter" aria-label="선주 사연">
@@ -184,6 +199,7 @@ function showStage() {
       <h1 id="stage-title" tabindex="-1">${goals[stage]}</h1>
       <div class="mission-context">
         <span class="role-tag">${themeName()}</span>
+        ${chanceMarkup()}
         <details class="work-card" hidden><summary>작업 카드</summary><dl></dl></details>
       </div>
     </div>
@@ -197,8 +213,11 @@ function showStage() {
   const finish = (record, revisions, { title }) => {
     if (run[current.id]) return
     run[current.id] = record
-    run.scores[current.id] = stageScore(revisions)
-    run.stars[current.id] = starsFor(revisions)
+    const counted = run.chanceUsed[current.id] ? Math.max(0, revisions - chanceShield) : revisions
+    run.scores[current.id] = stageScore(counted)
+    run.stars[current.id] = starsFor(counted)
+    run.chance = Math.min(chanceCapacity, run.chance + run.stars[current.id])
+    refreshChance()
     updateWorkCard(workCard)
     app.querySelector('.progress-wrap').innerHTML = progressMarkup()
     completion.hidden = false
@@ -214,7 +233,20 @@ function showStage() {
     }, { once: true })
     next.focus()
   }
+  app.querySelector('.chance-button')?.addEventListener('click', () => {
+    if (run.chance < chanceCapacity || run.chanceUsed[current.id] || run[current.id]) return
+    run.chance = 0
+    run.chanceUsed[current.id] = true
+    const hint = current.id === 'design' ? chanceHints.design[run.theme] : chanceHints[current.id]
+    const aside = document.createElement('aside')
+    aside.className = 'chance-hint'
+    aside.setAttribute('role', 'status')
+    aside.innerHTML = `<span class="chance-face" aria-hidden="true">사</span><div><strong>사수 찬스 · 이번 단계 보완 ${chanceShield}회까지 감점 없음</strong><p>“${hint}”</p></div>`
+    root.before(aside)
+    refreshChance()
+  })
   dispose = modules[stage]({ root, run, finish }) ?? (() => {})
+  refreshChance()
   moveToTop()
 }
 
