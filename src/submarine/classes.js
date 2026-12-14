@@ -10,6 +10,7 @@
 // - 차세대 대형 잠수함 개념(장보고-N 논의): 선체 지름이 탑재 체계 크기를 좌우하고,
 //   기존 AIP 구획 자리에 새 동력 구획을 넣는 식이면 크기 증가가 크지 않을 수 있다는 분석
 //   https://www.navalnews.com/naval-news/2021/12/south-koreas-first-nuclear-submarine-looks-closer/
+// - 사용자 제공 참고 이미지(2026-12-14): 3,000톤급 단면도·진수식 사진, KSS-N 개념 일러스트, 1·2차 비교도
 //   → 공개 제원이 없으므로 차세대 HDS-N급의 길이·지름·발사관 수는 모두 게임 가정이다.
 
 export const SUB_CLASSES = {
@@ -20,22 +21,24 @@ export const SUB_CLASSES = {
     tagline: '3,000톤급 구조(트렁크·세일 수평타)를 키운 차세대 개념(가상)',
     length: 100,
     beam: 10.6,
-    assumed: ['길이', '지름', '수직발사관', '추진기'],
+    assumed: ['길이', '지름', '수직발사관'],
     vls: 10,
     vlsRows: 2,
     tubes: 6,
     tail: 'x',
-    propulsor: 'pumpjet',
+    // KSS-N 개념 일러스트(Naval News/H I Sutton, 2021): X형 타 + 위쪽 고정 수직안정판, 7날 프로펠러
+    fixedFin: true,
+    propulsor: 'prop',
     // 선체 형상(비율): 선수 길이, 선미 길이, 갑판 덮개 높이(지름 대비)
-    hull: { bow: 0.112, stern: 0.255, casing: 0.13, casingWidth: 0.2, vlsHump: 0.05, casingStart: 0.01, casingEnd: 0.9 },
-    sail: { at: 0.28, chord: 0.13, height: 0.44, thick: 0.23, fillet: false, planes: true },
+    hull: { bow: 0.066, stern: 0.26, casing: 0.065, casingWidth: 0.18, vlsHump: 0.02, casingStart: 0.01, casingEnd: 0.9 },
+    sail: { at: 0.29, chord: 0.15, height: 0.5, thick: 0.25, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
       ['길이', '100 m', true],
       ['지름', '10.6 m', true],
       ['수직발사관', '10', true],
-      ['추진기', '덮개형(펌프제트)', true],
+      ['선미', 'X타 + 고정 수직안정판', true],
     ],
     compartments: [
       ['무장·소나', 0.0, 0.17, '#5fb3ff'],
@@ -56,10 +59,11 @@ export const SUB_CLASSES = {
     vls: 6,
     vlsRows: 2,
     tubes: 6,
-    tail: 'x',
+    // 1차 사업 함정은 十자형 타(공개 단면도 설명). X타는 선택지로 남긴다.
+    tail: 'plus',
     propulsor: 'prop',
-    hull: { bow: 0.125, stern: 0.275, casing: 0.13, casingWidth: 0.2, vlsHump: 0.06, casingStart: 0.008, casingEnd: 0.9 },
-    sail: { at: 0.28, chord: 0.135, height: 0.42, thick: 0.25, fillet: false, planes: true },
+    hull: { bow: 0.071, stern: 0.27, casing: 0.065, casingWidth: 0.18, vlsHump: 0.015, casingStart: 0.008, casingEnd: 0.9 },
+    sail: { at: 0.3, chord: 0.16, height: 0.55, thick: 0.26, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
@@ -85,7 +89,7 @@ export const LESSONS = [
   ['지름이 먼저다', '선체 지름이 안에 넣을 수 있는 장비 크기를 정한다. 차세대 개념은 지름부터 키운다(가정 10.6m).'],
   ['구획 하나를 바꾼다', '3,000톤급의 AIP 구획 자리에 새 동력 구획을 넣는 식이면 길이 증가가 크지 않을 수 있다.'],
   ['발사관을 늘린다', '수직발사관은 1차 6개에서 공개된 후속 사업 10개로 늘었다. 차세대도 10개로 가정했다.'],
-  ['조용히 민다', '두 함 모두 X타로 그렸고(선택 가능), 차세대는 덮개형 추진기를 가정했다. 3,000톤급은 7날 스큐 프로펠러다.'],
+  ['선미를 바꾼다', '3,000톤급은 十자타, 차세대 개념도는 X타에 고정 수직안정판을 단다. 둘 다 7날 스큐 프로펠러로 그렸다.'],
 ]
 
 /**
@@ -103,7 +107,7 @@ export function hullRadius(cls, s) {
   if (s < bow) {
     // 3,000톤급 사진처럼 뭉툭하고 둥근 선수: 지수를 키워 앞면을 꽉 차게 만든다.
     const t = 1 - s / bow
-    return R * Math.pow(1 - Math.pow(t, 2.7), 1 / 2.7)
+    return R * Math.pow(1 - Math.pow(t, 2.2), 1 / 2.2)
   }
   if (s > L - stern) {
     const t = (s - (L - stern)) / stern
@@ -117,7 +121,7 @@ export function bowDrop(cls, s) {
   const bow = cls.hull.bow * cls.length * 1.25
   if (s >= bow) return 0
   const t = 1 - Math.max(s, 0) / bow
-  return -cls.beam * 0.06 * t * t
+  return -cls.beam * 0.02 * t * t
 }
 
 export function tailAngles(tail) {

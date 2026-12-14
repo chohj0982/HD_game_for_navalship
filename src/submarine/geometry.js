@@ -80,14 +80,14 @@ export function casingProfile(cls) {
   const ramp = L * 0.07
   // 선수: 209·214급 계열처럼 갑판선이 길게 완만히 내려가 둥근 함수 끝으로 이어진다.
   // 선체(초타원 2.7)보다 완만한 원호(지수 2)로 갑판선을 그리고, 둘의 차이만큼 트렁크가 솟는다.
-  const sb = cls.hull.bow * L + cls.beam * 0.35
+  const sb = cls.hull.bow * L + cls.beam * 0.45
   const hump = (cls.hull.vlsHump || 0) * cls.beam
   const humpAt = (cls.sail.at + cls.sail.chord) * L
   const topLine = (s) => {
     const r = hullRadius(cls, s)
     if (s < sb) {
       const t = 1 - s / sb
-      return Math.max(r, (R + c0) * Math.sqrt(Math.max(0, 1 - t * t)))
+      return Math.max(r, (R + c0) * Math.pow(Math.max(0, 1 - t ** 2.2), 1 / 2.2))
     }
     // 세일 뒤 수직발사관 구역은 트렁크가 조금 더 높다(혹).
     const h = hump * smooth(humpAt - L * 0.17, humpAt - L * 0.06, s) * (1 - smooth(humpAt + L * 0.12, humpAt + L * 0.2, s))

@@ -202,18 +202,24 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const seamMat = new THREE.MeshStandardMaterial({ color: 0x0b0d0f, roughness: 0.9 })
   const cols = Math.ceil(cls.vls / cls.vlsRows)
   const vlsStart = sailS + sailChord + 1.6
-  const pitch = 2.0
+  const pitch = 1.95
   for (let i = 0; i < cls.vls; i += 1) {
     const col = Math.floor(i / cls.vlsRows)
     const row = i % cls.vlsRows
     const s = vlsStart + col * pitch
     const z = (row - (cls.vlsRows - 1) / 2) * 1.85
     const y = prof.deckHeight(s)
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.06, 1.74), seamMat)
+    // 2차 사업 비교도처럼 사각 칸 안에 둥근 덮개
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.06, 1.78), seamMat)
     seam.position.set(sToX(cls, s), y + 0.02, z)
-    const lid = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 1.6), hatchMat))
-    lid.position.set(sToX(cls, s), y + 0.05, z)
-    group.add(seam, lid)
+    const frame = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.08, 1.66), hatchMat))
+    frame.position.set(sToX(cls, s), y + 0.04, z)
+    const lid = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.14, 40), hatchMat))
+    lid.position.set(sToX(cls, s), y + 0.12, z)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 8, 40), seamMat)
+    ring.rotation.x = Math.PI / 2
+    ring.position.set(sToX(cls, s), y + 0.09, z)
+    group.add(seam, frame, lid, ring)
   }
   const vlsEnd = vlsStart + (cols - 1) * pitch
 
@@ -270,6 +276,13 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
     holder.rotation.x = THREE.MathUtils.degToRad(deg)
     holder.position.x = sToX(cls, finS)
     group.add(holder)
+  }
+
+  // 고정 수직안정판(X타 위쪽, 차세대 개념도)
+  if (tail === 'x' && cls.fixedFin) {
+    const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.42, tip: D * 0.28, span: D * 0.36, sweep: D * 0.1, rootDepth: rAt * 0.95 }), tailMat))
+    fin.position.set(sToX(cls, finS) + D * 0.05, rAt, 0)
+    group.add(fin)
   }
 
   // 추진기
