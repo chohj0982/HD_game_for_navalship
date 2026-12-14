@@ -1,8 +1,11 @@
-import { ghostPosition, isSliding, obstaclePosition } from './model.js'
+import { activeUltimate, ghostPosition, isBoarding, isEvading, isSliding, obstaclePosition } from './model.js'
 import { jobs } from './courses.js'
 import { findRunner } from './runners.js'
 import { oval, polygon, round, stroke } from './canvas-shapes.js'
 import { makeBlueprintSheets } from './blueprints.js'
+import { makeShipSprite, paintShipSprite } from './fleet-art.js'
+import { paintBreach, paintPotion, paintRide } from './ultimate-art.js'
+import { boardingKick, boardingTime } from './ultimates.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
@@ -395,6 +398,7 @@ function avatar(ctx, x, y, pose, runner) {
   const bob = pose.air || pose.slide ? 0 : Math.abs(stride) * 1.6
   ctx.save()
   ctx.translate(x, y - bob)
+  if (pose.scale) ctx.scale(pose.scale, pose.scale)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (pose.ghost) ctx.globalAlpha = .38
@@ -495,13 +499,21 @@ function finishGate(ctx, x) {
   ctx.fillText('보고', x, -124)
 }
 
+function handoffSign(ctx, x) {
+  stroke(ctx, [[x + 20, -5], [x + 20, -78], [x - 10, -78]], '#3f6579', 3.6)
+  round(ctx, x - 41, -91, 62, 23, 4, '#1d6262')
+  propLabel(ctx, '인계', x - 10, -75, '#e1ffdb', 12)
+}
+
 export function mountTrack(canvas, reduce, record) {
   const ctx = canvas.getContext('2d')
   const ghostRunner = findRunner(record?.runner)
   let size
   let particles = []
   let blueprints
+  let supportShip
   let airRollStart = -Infinity
+  let departure
   const resize = () => {
     const bounds = canvas.getBoundingClientRect()
     const width = Math.max(1, bounds.width)
@@ -518,12 +530,15 @@ export function mountTrack(canvas, reduce, record) {
   return {
     burst(run, event) {
       if (event === 'air' && !reduce) airRollStart = run.motionTime
+      if (event === 'dismount' && !reduce) departure = { x: run.x + 24, y: -run.y, at: run.motionTime }
       const skill = `${run.runner?.id}:${event}`
       const activeSkill = skill === 'gu:jump' || skill === 'kim:slide' || skill === 'jo:bolt'
-      if (reduce || !activeSkill && !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
-      const color = activeSkill ? run.runner.tint : { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
+      const rideEvent = ['board', 'board-flip', 'ultimate', 'dash-evade', 'ultimate-guard'].includes(event)
+      const color = activeSkill ? run.runner.tint : rideEvent ? run.ship.tint
+        : { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
+      if (reduce || !color) return
       for (let i = 0; i < 6; i += 1) {
-        particles.push({ x: run.x, y: run.y + (event === 'bolt' ? 24 : 4), at: run.time,
+        particles.push({ x: run.x, y: run.y + (event === 'bolt' || rideEvent ? 24 : 4), at: run.time,
           vx: -94 + i * 24, vy: 43 + Math.sin(i) * 65, color })
       }
     },
@@ -546,15 +561,24 @@ export function mountTrack(canvas, reduce, record) {
       for (const deck of run.course.decks) {
         if (!deck.fast && Math.abs(deck.start - camera - worldWidth / 2) < worldWidth / 2) directionSign(ctx, deck.start + 32, deck.height)
       }
-      for (const obstacle of run.course.hazards) {
-        const position = obstaclePosition(run, obstacle)
-        if (position && position.x > camera - 110 && position.x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, position, reduce)
+      for (const [index, obstacle] of run.course.hazards.entries()) {
+        const impact = run.breaches.get(index)
+        const position = impact ?? obstaclePosition(run, obstacle)
+        if (!position || position.x < camera - 110 || position.x > camera + worldWidth + 110) continue
+        if (impact) paintBreach(ctx, obstacle, impact, run.motionTime, run.ship.tint, reduce)
+        else obstacleArt(ctx, obstacle, position, reduce)
       }
       for (const [index, part] of run.course.bolts.entries()) {
         if (run.collected.has(index) || part.x < camera - 20 || part.x > camera + worldWidth + 20) continue
         nut(ctx, part, reduce ? 0 : run.time, index)
       }
+      for (const [index, potion] of (run.course.potions ?? []).entries()) {
+        if (run.potions.has(index) || potion.x < camera - 25 || potion.x > camera + worldWidth + 25) continue
+        paintPotion(ctx, potion, run.motionTime, reduce)
+      }
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
+      const handoff = run.course.stops[run.stage]
+      if (run.quizzes[run.stage] && handoff > camera - 60 && handoff < camera + worldWidth + 60) handoffSign(ctx, handoff)
       const station = run.course.length - 395
       if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
       const prior = ghostPosition(record?.ghost, run.time)
@@ -562,11 +586,43 @@ export function mountTrack(canvas, reduce, record) {
         avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: reduce ? 0 : run.time, slide: prior.slide, ghost: true }, ghostRunner)
       }
       if (run.recovery <= 0) {
-        if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
-        const progress = (run.motionTime - airRollStart) / airRollDuration
-        const roll = !run.floor && run.jumps === 2 && progress < 1 ? progress : 0
-        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
-          cargo: jobs[run.stage].id, slide: isSliding(run), roll }, run.runner)
+        const power = activeUltimate(run)
+        const boarding = isBoarding(run)
+        if (departure) {
+          const age = run.motionTime - departure.at
+          if (age < .34) {
+            ctx.save()
+            ctx.globalAlpha = (1 - age / .34) * .8
+            paintShipSprite(ctx, supportShip, departure.x + age * (run.vx + 230), departure.y + 26 * age, 192)
+            ctx.restore()
+          } else departure = null
+        }
+        if (run.ride) {
+          supportShip ??= makeShipSprite(run.ship)
+          const submerged = isEvading(run, power) || run.ship.ultimate.id === 'dive'
+          const pilot = paintRide(ctx, run, supportShip, boarding, submerged, reduce)
+          if (boarding) {
+            const approach = (run.motionTime - run.ride.startedAt) / boardingTime
+            const roll = reduce ? 0 : Math.max(0, (approach - boardingKick) / (1 - boardingKick))
+            avatar(ctx, run.x + (pilot.x - run.x) * approach ** 3, -run.y - 24 * approach ** 2,
+              { air: true, roll, scale: 1 - .28 * approach, cargo: jobs[run.stage].id }, run.runner)
+          } else avatar(ctx, pilot.x, pilot.y, { still: true, scale: .72 }, run.runner)
+        } else {
+          if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
+          if (run.guardUntil > run.motionTime) {
+            oval(ctx, run.x, -run.y - 23, 26, 31, '#c1ffb13b')
+            ctx.beginPath()
+            ctx.ellipse(run.x, -run.y - 23, 26, 31, .12, -.32, Math.PI * 1.68)
+            ctx.strokeStyle = '#d9ffbd'
+            ctx.lineWidth = 2
+            ctx.stroke()
+          }
+          const progress = (run.motionTime - airRollStart) / airRollDuration
+          const roll = !run.floor && run.jumps === 2 && progress < 1 ? progress : 0
+          avatar(ctx, run.x, -run.y, {
+            air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
+            cargo: jobs[run.stage].id, slide: isSliding(run), roll }, run.runner)
+        }
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {
