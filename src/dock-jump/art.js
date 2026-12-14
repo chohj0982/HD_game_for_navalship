@@ -1,42 +1,11 @@
 import { ghostPosition, isSliding, obstacleBottom, obstacleX } from './model.js'
 import { jobs } from './courses.js'
 import { findRunner } from './runners.js'
+import { oval, polygon, round, stroke } from './canvas-shapes.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
   evening: { sky: '#46518c', horizon: '#ffd5a2', hill: '#817fa5', shop: '#535677', sea: '#296d8b', wash: '#8ebac5', light: '#ffeab7' },
-}
-
-function polygon(ctx, points, fill) {
-  ctx.beginPath()
-  ctx.moveTo(...points[0])
-  for (const point of points.slice(1)) ctx.lineTo(...point)
-  ctx.closePath()
-  ctx.fillStyle = fill
-  ctx.fill()
-}
-
-function stroke(ctx, points, color, width = 1) {
-  ctx.beginPath()
-  ctx.moveTo(...points[0])
-  for (const point of points.slice(1)) ctx.lineTo(...point)
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.stroke()
-}
-
-function round(ctx, x, y, w, h, radius, fill) {
-  ctx.beginPath()
-  ctx.roundRect(x, y, w, h, radius)
-  ctx.fillStyle = fill
-  ctx.fill()
-}
-
-function oval(ctx, x, y, w, h, fill) {
-  ctx.beginPath()
-  ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
-  ctx.fillStyle = fill
-  ctx.fill()
 }
 
 const wrap = (index, width) => ((index % width) + width) % width
@@ -46,31 +15,21 @@ const drawRange = (camera, width, step, offset, paint) => {
   for (let i = first; i < last; i += 1) paint(i * step - camera * offset, i)
 }
 
-function paintedShip(ctx, x, y, scale = 1, progress = 3) {
+function paintedShip(ctx, x, y, scale = 1) {
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(scale, scale)
-  if (progress > 0) {
-    polygon(ctx, [[-95, -9], [100, -9], [82, 19], [-72, 19]], '#1b6572')
-    polygon(ctx, [[-95, -15], [105, -15], [100, -8], [-95, -8]], '#b7dcc9')
-    stroke(ctx, [[-80, 11], [84, 11]], '#3b9a9c', 4)
-    stroke(ctx, [[-79, -22], [78, -22]], '#d2e8d4', 2)
-  } else {
-    ctx.setLineDash([6, 5])
-    stroke(ctx, [[-95, -15], [100, -15], [81, 19], [-72, 19], [-95, -15]], '#a3cfcdac', 2)
-    ctx.setLineDash([])
-  }
-  if (progress > 1) {
-    polygon(ctx, [[-35, -18], [-27, -50], [34, -50], [54, -18]], '#f3e6c6')
-    polygon(ctx, [[-23, -45], [30, -45], [43, -28], [-29, -28]], '#346784')
-    stroke(ctx, [[-7, -44], [-10, -29]], '#b6d8d2', 2)
-    stroke(ctx, [[14, -44], [16, -29]], '#b6d8d2', 2)
-  }
-  if (progress > 2) {
-    stroke(ctx, [[21, -49], [21, -72], [39, -72]], '#3e606a', 3)
-    oval(ctx, 39, -72, 11, 11, '#ffde7a3d')
-    oval(ctx, 39, -72, 4, 4, '#fff2a1')
-  }
+  polygon(ctx, [[-95, -9], [100, -9], [82, 19], [-72, 19]], '#1b6572')
+  polygon(ctx, [[-95, -15], [105, -15], [100, -8], [-95, -8]], '#b7dcc9')
+  stroke(ctx, [[-80, 11], [84, 11]], '#3b9a9c', 4)
+  stroke(ctx, [[-79, -22], [78, -22]], '#d2e8d4', 2)
+  polygon(ctx, [[-35, -18], [-27, -50], [34, -50], [54, -18]], '#f3e6c6')
+  polygon(ctx, [[-23, -45], [30, -45], [43, -28], [-29, -28]], '#346784')
+  stroke(ctx, [[-7, -44], [-10, -29]], '#b6d8d2', 2)
+  stroke(ctx, [[14, -44], [16, -29]], '#b6d8d2', 2)
+  stroke(ctx, [[21, -49], [21, -72], [39, -72]], '#3e606a', 3)
+  oval(ctx, 39, -72, 11, 11, '#ffde7a3d')
+  oval(ctx, 39, -72, 4, 4, '#fff2a1')
   ctx.restore()
 }
 
@@ -551,22 +510,4 @@ export function mountTrack(canvas, reduce, record) {
     },
     close() { observer.disconnect() },
   }
-}
-
-export function paintDock(canvas, progress) {
-  const bounds = canvas.getBoundingClientRect()
-  if (!bounds.width || !bounds.height) return
-  const ratio = Math.min(2, devicePixelRatio || 1)
-  canvas.width = Math.round(bounds.width * ratio)
-  canvas.height = Math.round(bounds.height * ratio)
-  const ctx = canvas.getContext('2d')
-  const field = 450
-  const scale = bounds.width / field
-  const height = bounds.height / scale
-  ctx.setTransform(scale * ratio, 0, 0, scale * ratio, 0, 0)
-  drawHarbor(ctx, field, height * 1.5, height * .64, 0, 0, inks.day)
-  oval(ctx, field * .54, height * .72, 110, 11, '#123e5763')
-  paintedShip(ctx, field * .54, height * .68, Math.min(1.33, height / 91), progress)
-  polygon(ctx, [[0, height], [0, height * .72], [137, height * .76], [158, height]], '#34556a')
-  stroke(ctx, [[0, height * .72], [137, height * .76]], '#f7c789', 2.8)
 }

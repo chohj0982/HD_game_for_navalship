@@ -89,9 +89,3 @@ export const courses = [yard, quay].map((course) => ({
     return obstacle
   }),
 }))
-
-export const shipParts = [
-  { name: '선체', cost: 22 },
-  { name: '조타실', cost: 56 },
-  { name: '항해등', cost: 82 },
-]
