@@ -12,8 +12,49 @@
 //   https://www.navalnews.com/naval-news/2021/12/south-koreas-first-nuclear-submarine-looks-closer/
 // - 사용자 제공 참고 이미지(2026-12-14): 3,000톤급 단면도·진수식 사진, KSS-N 개념 일러스트, 1·2차 비교도
 //   → 공개 제원이 없으므로 차세대 HDS-N급의 길이·지름·발사관 수는 모두 게임 가정이다.
+// - 첨단(미래) 잠수함 개념 그림(사용자 제공, 2026-12-14): https://cdn.gibnews.kr/news/photo/202505/57622_47238_4122.jpg
+//   그림에서 읽은 일반 형태만 따른다: 낮고 길게 선체에 녹아든 세일, 각진 쐐기형 함수와 옆구리 차인선,
+//   함수 아래쪽 작은 수평타, X타와 그 앞 등지느러미, 덮개형 추진기(펌프제트). 제원은 전부 게임 가정이다.
 
 export const SUB_CLASSES = {
+  x: {
+    id: 'x',
+    name: '첨단 HDS-X급',
+    short: 'HDS-X급',
+    tagline: '미래 개념 그림을 따른 첨단 잠수함(가상) · 낮은 세일 · 각진 함수 · 펌프제트',
+    length: 96,
+    beam: 10.2,
+    assumed: ['길이', '지름', '수직발사관', '형상'],
+    vls: 10,
+    vlsRows: 2,
+    tubes: 6,
+    tail: 'x',
+    // 개념 그림: X타 앞, 선체 위쪽에 따로 선 등지느러미
+    fixedFin: true,
+    dorsalAhead: 0.035,
+    tailAt: 0.93,
+    propulsor: 'pumpjet',
+    // form 'stealth': 트렁크 없이 매끈한 선체, 팔각 면이 함수에서 강하고 몸통에서는 차인선 정도로 약해진다.
+    hull: { form: 'stealth', bow: 0.12, stern: 0.22, nose: 0.4, facetMid: 0.22 },
+    // 블렌디드 세일: 높이는 지름의 약 1/3, 뒤쪽은 길게 선체로 흘러내린다.
+    sail: { at: 0.2, chord: 0.19, height: 0.3, thick: 0.21, blended: true, planes: false },
+    bowPlanes: { at: 0.2, phi: 112 },
+    flank: true,
+    stats: [
+      ['길이', '96 m', true],
+      ['지름', '10.2 m', true],
+      ['수직발사관', '10', true],
+      ['세일', '낮은 블렌디드형', true],
+      ['선미', 'X타 + 등지느러미 · 펌프제트', true],
+    ],
+    compartments: [
+      ['무장·소나', 0.0, 0.17, '#5fb3ff'],
+      ['지휘·거주', 0.17, 0.36, '#7ee0c3'],
+      ['수직발사', 0.36, 0.47, '#ffcf5a'],
+      ['첨단 동력 구획(가정)', 0.47, 0.72, '#ff8a65'],
+      ['추진·조타', 0.72, 1.0, '#c59bff'],
+    ],
+  },
   n: {
     id: 'n',
     name: '차세대 대형 HDS-N급',
@@ -89,6 +130,7 @@ export const LESSONS = [
   ['지름이 먼저다', '선체 지름이 안에 넣을 수 있는 장비 크기를 정한다. 차세대 개념은 지름부터 키운다(가정 10.6m).'],
   ['구획 하나를 바꾼다', '3,000톤급의 AIP 구획 자리에 새 동력 구획을 넣는 식이면 길이 증가가 크지 않을 수 있다.'],
   ['발사관을 늘린다', '수직발사관은 1차 6개에서 공개된 후속 사업 10개로 늘었다. 차세대도 10개로 가정했다.'],
+  ['미래형은 모양부터 숨는다', '첨단 개념 그림은 세일을 낮게 녹이고, 함수를 각지게, 추진기를 덮개형으로 그렸다. 소음과 반사를 줄이려는 방향이다(게임 가정).'],
   ['선미를 바꾼다', '3,000톤급은 十자타, 차세대 개념도는 X타에 고정 수직안정판을 단다. 둘 다 7날 스큐 프로펠러로 그렸다.'],
 ]
 
@@ -102,8 +144,14 @@ export function hullRadius(cls, s) {
   const bow = cls.hull.bow * L
   const stern = cls.hull.stern * L
   const hub = R * 0.085
-  if (s <= 0) return 0
+  const stealth = cls.hull.form === 'stealth'
+  if (s <= 0) return stealth ? R * cls.hull.nose : 0
   if (s >= L) return hub
+  if (stealth && s < bow) {
+    // 쐐기형 함수: 끝이 평평한 면(nose)으로 잘리고, 위쪽이 비스듬히 내려온다.
+    const t = 1 - s / bow
+    return R * (cls.hull.nose + (1 - cls.hull.nose) * Math.pow(1 - Math.pow(t, 1.7), 0.7))
+  }
   if (s < bow) {
     // 3,000톤급 사진처럼 뭉툭하고 둥근 선수: 지수를 키워 앞면을 꽉 차게 만든다.
     const t = 1 - s / bow
@@ -118,6 +166,11 @@ export function hullRadius(cls, s) {
 
 /** 선수 끝이 축보다 약간 아래로 내려오고 아래쪽이 더 꽉 찬 함수(소나 배열 자리). y 방향 이동량(m). */
 export function bowDrop(cls, s) {
+  if (cls.hull.form === 'stealth') {
+    // 용골선은 거의 곧게 두고 윗면만 내려오게 중심을 낮춘다.
+    if (s >= cls.hull.bow * cls.length) return 0
+    return -(cls.beam / 2 - hullRadius(cls, Math.max(s, 0))) * 0.78
+  }
   const bow = cls.hull.bow * cls.length * 1.25
   if (s >= bow) return 0
   const t = 1 - Math.max(s, 0) / bow
@@ -126,4 +179,36 @@ export function bowDrop(cls, s) {
 
 export function tailAngles(tail) {
   return tail === 'x' ? [45, 135, 225, 315] : [0, 90, 180, 270]
+}
+
+const OCT = Math.PI / 4
+/** 팔각 단면 비율(면 가운데 cos22.5°, 모서리 1). φ는 정상부에서 잰 각. */
+export function octagon(phi) {
+  const local = ((((phi + OCT / 2) % OCT) + OCT) % OCT) - OCT / 2
+  return Math.cos(OCT / 2) / Math.cos(local)
+}
+
+/** 스텔스 선체에서 팔각 면이 얼마나 드러나는지(0 둥근 단면 ~ 1 완전 팔각). */
+export function facetAmount(cls, s) {
+  if (cls.hull.form !== 'stealth') return 0
+  const L = cls.length
+  const bow = cls.hull.bow * L
+  const mid = cls.hull.facetMid
+  if (s < bow) return 1
+  if (s < bow * 2) {
+    const t = (s - bow) / bow
+    return 1 + (mid - 1) * (t * t * (3 - 2 * t))
+  }
+  const fade0 = L * (1 - cls.hull.stern)
+  const fade1 = L * (1 - cls.hull.stern * 0.35)
+  if (s < fade0) return mid
+  if (s > fade1) return 0
+  const t = (s - fade0) / (fade1 - fade0)
+  return mid * (1 - t * t * (3 - 2 * t))
+}
+
+/** 실제 단면 반지름(φ 방향). 회전체 함형은 hullRadius와 같다. */
+export function sectionRadius(cls, s, phi) {
+  const f = facetAmount(cls, s)
+  return hullRadius(cls, s) * (1 - f + f * octagon(phi))
 }
