@@ -5,7 +5,7 @@ import { equippedShip, equipShip, findShip, readyShips, restoreFleet, shipPlans,
 import { paintShipPlan } from './fleet-art.js'
 import { mountFleetDesigner } from './fleet-ui.js'
 import { showShipGuide } from './ship-guide.js'
-import { activeUltimate, answerGate, breaks, chooseBreak, isBoarding, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
+import { activeUltimate, answerGate, breaks, chooseBreak, continueQuiz, currentQuizResult, isBoarding, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
 import { drawQuizzes, quizBonus } from './quizzes.js'
 import { findRunner, runners } from './runners.js'
 import { chargeCapacity, dashDuration } from './ultimates.js'
@@ -76,7 +76,7 @@ function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
     slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
-    'quiz-right': [520, 680, 860], install: [396, 620], launch: [396, 594, 792, 990], splash: [294, 392, 523, 784, 1047],
+    'quiz-right': [520, 680, 860], 'quiz-miss': [390, 293], install: [396, 620], launch: [396, 594, 792, 990], splash: [294, 392, 523, 784, 1047],
     charge: [760, 950], 'charge-ready': [520, 748, 1040], board: [284, 420], 'board-flip': [492, 686],
     ultimate: [280, 418, 628, 860], 'dash-hit': [115, 207, 512], 'dash-evade': [440, 880], 'ultimate-guard': [395, 610] }[event]
   if (!notes) return
@@ -330,10 +330,6 @@ function syncControls() {
   if (session.controls.inert !== blocked) session.controls.inert = blocked
 }
 
-function quizFeedback(correct) {
-  return correct ? `정답 · 부품 +${quizBonus}` : '오답 · 완주 후 해설 확인'
-}
-
 function feedbackFor(event) {
   const messages = {
     shortcut: '지름길 가속', hit: '충돌 · 체력 −11', fall: '발판 복귀 · 체력 −15', fatigue: '체력 부족 · 감속',
@@ -345,7 +341,6 @@ function feedbackFor(event) {
   if (event === 'gate') showGate()
   if (event === 'break-stop') showBreak()
   if (event === 'recharged') messages.recharged = `체력 +${Math.ceil(run.breaksTaken.at(-1).gained)}`
-  if ((event === 'quiz-right' || event === 'quiz-miss') && !run.breakType) messages[event] = quizFeedback(event === 'quiz-right')
   if (messages[event]) {
     session.cue.textContent = messages[event]
     session.cue.dataset.effect = event
@@ -355,14 +350,26 @@ function feedbackFor(event) {
   playSound(event)
 }
 
-function showGate() {
+function presentGate(mode, content) {
   jumpUp()
+  const { gate } = session
+  gate.dataset.mode = mode
+  gate.innerHTML = content
+  gate.hidden = false
+  gate.scrollTop = 0
+  syncControls()
+  gate.querySelector('h2').focus({ preventScroll: true })
+}
+
+function gateHeader(content) {
+  return `<header class="job-header">${content}<button class="utility job-exit" type="button" data-action="hub">나가기</button></header>`
+}
+
+function showGate() {
   const quiz = run.quizzes[run.gate]
-  session.gate.hidden = false
-  session.gate.dataset.mode = quiz ? 'quiz' : 'work'
   const label = quiz ? `${jobs[run.gate].label} 퀴즈` : '시운전 보고'
-  const header = `<header class="job-header"><p>${label}</p><button class="utility job-exit" type="button" data-action="hub">나가기</button></header>`
-  session.gate.innerHTML = quiz ? `
+  const header = gateHeader(`<p>${label}</p>`)
+  presentGate(quiz ? 'quiz' : 'work', quiz ? `
     <div class="job-card quiz-card">
       ${header}
       <h2 id="job-dialog" tabindex="-1">${quiz.prompt}</h2>
@@ -382,43 +389,55 @@ function showGate() {
         <button type="button" class="utility" data-action="answer" data-value="different">이상 보고</button>
       </div>
       <p class="gate-feedback" role="status"></p>
-    </div>`
-  syncControls()
-  session.gate.querySelector('h2').focus({ preventScroll: true })
+    </div>`)
+}
+
+function showQuizResult({ stage, quiz, choice, answer, correct }) {
+  presentGate('quiz-result', `
+    <div class="job-card quiz-result-card" data-correct="${correct}">
+      ${gateHeader(`<p>${jobs[stage].label} 퀴즈</p>`)}
+      <div class="quiz-verdict">
+        <span class="quiz-result-icon" aria-hidden="true">${correct ? '✓' : '×'}</span>
+        <h2 id="job-dialog" tabindex="-1">${correct ? '정답이에요!' : '오답이에요'}</h2>
+        ${correct ? `<span class="wallet quiz-reward"><i aria-hidden="true"></i> 부품 +${quizBonus}</span>` : ''}
+      </div>
+      <dl class="quiz-answers">
+        ${correct ? '' : `<div class="quiz-answer" data-answer="chosen"><dt>내 선택</dt><dd>${choice.text}</dd></div>`}
+        <div class="quiz-answer" data-answer="correct"><dt>정답</dt><dd>${answer.text}</dd></div>
+      </dl>
+      <p class="quiz-lesson">${quiz.lesson}</p>
+      <button class="primary quiz-continue" type="button" data-action="continue-quiz" aria-keyshortcuts="Enter">
+        <span>이어가기</span><kbd aria-hidden="true">Enter</kbd>
+      </button>
+    </div>`)
 }
 
 function showBreak() {
   const type = run.breakType
   if (!type || session.gate.dataset.mode === type && !session.gate.hidden) return
-  jumpUp()
   const option = breaks[type]
   const gain = Math.ceil(Math.min(option.restore, 100 - run.energy))
-  const result = run.quizAnswers.at(-1)
-  session.gate.hidden = false
-  session.gate.dataset.mode = type
-  session.gate.innerHTML = `
+  presentGate(type, `
     <div class="job-card break-card">
-      <header class="job-header">
-        <span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>
-        <button class="utility job-exit" type="button" data-action="hub">나가기</button>
-      </header>
+      ${gateHeader(`<span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>`)}
       <h2 id="job-dialog" tabindex="-1">${option.title}</h2>
-      ${result ? `<p class="break-quiz" data-correct="${result.correct}" role="status">${quizFeedback(result.correct)}</p>` : ''}
       <div class="job-evidence"><span>현재 체력</span><strong>${Math.ceil(run.energy)}%</strong></div>
       <div class="job-options">
         <button type="button" class="utility" data-action="rest" data-value="take">${option.action}<small>체력 +${gain} · 기록 +${option.cost}초</small></button>
         <button type="button" class="utility" data-action="rest" data-value="skip">바로 달리기<small>기록 유지</small></button>
       </div>
-    </div>`
-  syncControls()
-  session.gate.querySelector('h2').focus({ preventScroll: true })
+    </div>`)
+}
+
+function dismissGate() {
+  if (run.breakType) showBreak()
+  else session.gate.hidden = true
+  updateHud()
+  if (!run.breakType && !run.done) session.jumpButton.focus({ preventScroll: true })
 }
 
 function dismissBreak(value) {
-  if (!session || !chooseBreak(run, value === 'take')) return
-  session.gate.hidden = true
-  updateHud()
-  session.jumpButton.focus({ preventScroll: true })
+  if (session && chooseBreak(run, value === 'take')) dismissGate()
 }
 
 function respond(value) {
@@ -429,10 +448,11 @@ function respond(value) {
     updateHud()
     return
   }
-  session.gate.hidden = true
-  if (run.breakType) showBreak()
-  updateHud()
-  if (!run.breakType) session.jumpButton.focus({ preventScroll: true })
+  const result = currentQuizResult(run)
+  if (result) {
+    showQuizResult(result)
+    updateHud()
+  } else dismissGate()
 }
 
 function drawLoop(now) {
@@ -644,13 +664,12 @@ function confirmLeave(restart) {
 
 function quizReview(result) {
   if (!result) return ''
-  const { quiz, choice, correct } = result
-  const answer = quiz.choices.find((option) => option.value === quiz.answer).text
+  const { quiz, choice, answer, correct } = result
   return `<details class="quiz-review" data-correct="${correct}">
     <summary>${correct ? '정답' : '오답'} · ${quiz.topic}</summary>
     <p>${quiz.prompt}</p>
     ${correct ? '' : `<p>내 선택 · ${choice.text}</p>`}
-    <p><strong>정답</strong> · ${answer}</p>
+    <p><strong>정답</strong> · ${answer.text}</p>
     <p>${quiz.lesson}</p>
   </details>`
 }
@@ -731,7 +750,9 @@ app.addEventListener('click', (event) => {
     showHub('course')
   } else if (action === 'ultimate') ultimateDown()
   else if (action === 'answer') respond(value)
-  else if (action === 'rest') dismissBreak(value)
+  else if (action === 'continue-quiz') {
+    if (session && continueQuiz(run)) dismissGate()
+  } else if (action === 'rest') dismissBreak(value)
   else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
   else if (action === 'hub') {
@@ -752,6 +773,9 @@ function gateKeys(event) {
   } else if (session.gate.dataset.mode === 'quiz' && /^[1-3]$/.test(event.key)) {
     event.preventDefault()
     if (!event.repeat) session.gate.querySelectorAll('[data-action="answer"]')[Number(event.key) - 1]?.click()
+  } else if (session.gate.dataset.mode === 'quiz-result' && event.key === 'Enter' && !event.target.closest('button')) {
+    event.preventDefault()
+    if (!event.repeat) session.gate.querySelector('[data-action="continue-quiz"]').click()
   } else if (event.key === 'Tab') {
     const buttons = [...session.gate.querySelectorAll('button:enabled')]
     const index = buttons.indexOf(document.activeElement)

@@ -324,26 +324,42 @@ export function chooseBreak(run, take) {
   return true
 }
 
+export function currentQuizResult(run) {
+  const result = run.quizAnswers.at(-1)
+  return result?.stage === run.gate ? result : null
+}
+
+function completeGate(run) {
+  run.gate = null
+  handOff(run)
+}
+
+export function continueQuiz(run) {
+  if (!currentQuizResult(run) || run.done) return false
+  completeGate(run)
+  return true
+}
+
 export function answerGate(run, value) {
-  if (run.gate === null || run.done) return false
+  if (run.gate === null || run.done || currentQuizResult(run)) return false
   const quiz = run.quizzes[run.gate]
-  let quizEvent
   if (quiz) {
     const choice = quiz.choices.find((option) => option.value === value)
     if (!choice) return false
     const correct = choice.value === quiz.answer
-    run.quizAnswers.push({ stage: run.gate, quiz, choice, correct })
+    const answer = quiz.choices.find((option) => option.value === quiz.answer)
+    run.quizAnswers.push({ stage: run.gate, quiz, choice, answer, correct })
     if (correct) run.parts += quizBonus
-    quizEvent = correct ? 'quiz-right' : 'quiz-miss'
-  } else if (value !== (run.course.lampOn ? 'normal' : 'different')) {
+    run.events.push(correct ? 'quiz-right' : 'quiz-miss')
+    return true
+  }
+  if (value !== (run.course.lampOn ? 'normal' : 'different')) {
     run.corrections += 1
     run.time += 1.2
     updateGhost(run)
     return false
   }
-  run.gate = null
-  handOff(run)
-  if (quizEvent) run.events.push(quizEvent)
+  completeGate(run)
   return true
 }
 

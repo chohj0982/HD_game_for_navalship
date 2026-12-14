@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeUltimate, answerGate, chooseBreak, ghostPosition, isBoarding, isEvading, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun, useUltimate } from './model.js'
+import { activeUltimate, answerGate, chooseBreak, continueQuiz, currentQuizResult, ghostPosition, isBoarding, isEvading, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun, useUltimate } from './model.js'
 import { findShip } from './fleet.js'
 import { boardingTime, chargeCapacity, dashDuration } from './ultimates.js'
 import { findRunner } from './runners.js'
@@ -57,6 +57,9 @@ test('앞구르기 탑승을 마치면 이중 입력 없이 5초간 돌파하고
   advance(run, 720)
   assert.equal(run.ride.endsAt - run.motionTime, remaining)
   answerGate(run, run.quizzes[0].answer)
+  advance(run, 120)
+  assert.equal(run.ride.endsAt - run.motionTime, remaining)
+  assert.equal(continueQuiz(run), true)
   advance(run, Math.ceil(remaining * 120) + 1)
   assert.equal(run.ride, null)
   assert.equal(run.events.filter((event) => event === 'dismount').length, 1)
@@ -182,9 +185,12 @@ test('점심시간에는 기록과 체력이 멈추고, 회복을 고르면 정�
   while (run.gate === null && run.time < 4) advance(run, 1)
   assert.equal(run.gate, 0)
   assert.equal(answerGate(run, run.quizzes[0].answer), true)
+  assert.equal(continueQuiz(run), true)
   while (run.gate === null && run.time < 4) advance(run, 1)
   assert.equal(run.gate, 1)
   assert.equal(answerGate(run, run.quizzes[1].answer), true)
+  assert.equal(run.breakType, null)
+  assert.equal(continueQuiz(run), true)
   assert.equal(run.breakType, 'lunch')
   const { energy, time, motionTime } = run
   advance(run, 120)
@@ -216,7 +222,7 @@ test('연속 플레이에서 문항을 바꾸고 선택지를 섞어도 정답 �
   }
 })
 
-test('세 설계 단계에 퀴즈가 한 번씩 나오고 시운전 보고는 이어진다', () => {
+test('설계 퀴즈는 한 번 채점하고 결과를 닫으면 다음 단계로 진행한다', () => {
   const run = newRun({ ...practice, stops: [160, 360, 580, 850], lampOn: false })
   for (const stage of [0, 1, 2, 3]) {
     while (run.gate === null && run.time < 8) advance(run, 1)
@@ -225,6 +231,8 @@ test('세 설계 단계에 퀴즈가 한 번씩 나오고 시운전 보고는 �
     advance(run, 120)
     assert.deepEqual([run.time, run.motionTime, run.energy, run.x], before)
     const quiz = run.quizzes[stage]
+    assert.equal(currentQuizResult(run), null)
+    assert.equal(continueQuiz(run), false)
     const parts = run.parts
     const wrong = stage === 1
     const choice = quiz ? quiz.choices.find((option) => (option.value === quiz.answer) !== wrong).value : 'different'
@@ -232,6 +240,22 @@ test('세 설계 단계에 퀴즈가 한 번씩 나오고 시운전 보고는 �
     assert.equal(answerGate(run, choice), false)
     assert.equal(run.parts, parts + (quiz && !wrong ? quizBonus : 0))
     assert.equal(run.time, before[0])
+    if (quiz) {
+      assert.equal(run.gate, stage)
+      assert.equal(run.stage, stage)
+      assert.equal(run.handedOff.length, stage)
+      assert.equal(run.breakType, null)
+      const result = currentQuizResult(run)
+      assert.equal(result.choice.value, choice)
+      assert.equal(result.answer.value, quiz.answer)
+      assert.equal(result.correct, !wrong)
+      assert.equal(answerGate(run, quiz.answer), false)
+      advance(run, 240)
+      assert.deepEqual([run.time, run.motionTime, run.energy, run.x], before)
+      assert.equal(run.parts, parts + (wrong ? 0 : quizBonus))
+      assert.equal(continueQuiz(run), true)
+      assert.equal(continueQuiz(run), false)
+    }
     if (stage === 1 || stage === 2) assert.equal(chooseBreak(run, false), true)
   }
   assert.equal(run.done, true)

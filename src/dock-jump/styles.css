@@ -767,9 +767,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 .race-cue:empty { display: none; }
 .race-cue[data-effect="shortcut"] { color: #acffe0; }
 .race-cue[data-effect="hit"], .race-cue[data-effect="fall"] { color: #ffdfa9; }
-.race-cue[data-effect="quiz-right"] { color: var(--green-light); }
 .race-cue:is([data-effect="ultimate"], [data-effect="charge-ready"], [data-effect="ultimate-guard"], [data-effect="board"], [data-effect="dash-hit"], [data-effect="dash-evade"]) { color: #ecffc7; border-color: #b4e887; }
-.race-cue[data-effect="quiz-miss"] { color: #ffdfa9; }
 .ghost-label { right: .61rem; top: .63rem; padding: .26rem .42rem; font-size: .72rem; font-variant-numeric: tabular-nums; }
 
 .race-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; padding: .54rem .8rem .75rem; border-top: 1px solid #5c8696; }
@@ -849,12 +847,47 @@ h1[tabindex="-1"]:focus { outline: none; }
 .job-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--mint); font-size: .76rem; font-weight: 800; }
 .job-exit { min-height: 2.4rem; padding: .22rem .51rem; font-size: .74rem; }
 .job-card h2 { font-size: 1.16rem; margin: .3rem 0 .65rem; }
-.gate-layer[data-mode="quiz"] { align-items: safe center; overflow-y: auto; }
+.gate-layer:is([data-mode="quiz"], [data-mode="quiz-result"]) { align-items: safe center; overflow-y: auto; }
 .quiz-card { width: min(100%, 30rem); border-color: #82bd94; }
 .quiz-card h2 { font-size: clamp(.95rem, 3vw, 1.16rem); line-height: 1.35; }
 .quiz-options { display: grid; gap: .36rem; }
 .quiz-options button { width: 100%; justify-content: flex-start; gap: .6rem; padding: .42rem .6rem; text-align: left; line-height: 1.3; }
 .quiz-options kbd { flex: 0 0 1.42rem; padding: .24rem 0; border-radius: .31rem; background: #17394a; color: #c6edcc; font: inherit; text-align: center; }
+.quiz-result-card {
+  --verdict: #b4f3ac;
+  --verdict-panel: #234b46;
+  display: grid;
+  gap: .52rem;
+  width: min(100%, 29rem);
+  padding: clamp(.62rem, 2.7vw, .9rem);
+  border-color: var(--verdict);
+  background: linear-gradient(145deg, #204755, #122f43 77%);
+}
+.quiz-result-card[data-correct="false"] { --verdict: #ffcfaa; --verdict-panel: #493b3c; }
+.quiz-verdict {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .45rem .55rem;
+  border: 1px solid color-mix(in srgb, var(--verdict) 54%, var(--verdict-panel));
+  border-radius: .56rem;
+  color: var(--verdict);
+  background: var(--verdict-panel);
+}
+.quiz-result-icon { display: grid; place-items: center; flex: none; width: 1.95rem; aspect-ratio: 1; border-radius: .53rem; background: var(--verdict); color: #153544; font-size: 1.32rem; font-weight: 950; line-height: 1; }
+.quiz-verdict h2 { margin: 0; font-size: clamp(1.2rem, 5vw, 1.55rem); line-height: 1.18; }
+.quiz-verdict h2:focus { outline: none; }
+.quiz-reward { display: inline-flex; align-items: center; gap: .28rem; margin-left: auto; color: #ffdf9a; white-space: nowrap; font-size: .78rem; font-weight: 920; }
+.quiz-reward i { width: .83rem; height: .83rem; }
+.quiz-answers { display: grid; gap: .27rem; }
+.quiz-answer { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; gap: .38rem; padding: .38rem .5rem; border-radius: .38rem; color: #e5f6f6; background: #1e414f; font-size: .82rem; line-height: 1.36; }
+.quiz-answer dt { min-width: 3.3rem; color: #b7f1b7; font-size: .76rem; font-weight: 850; }
+.quiz-answer[data-answer="chosen"] { background: #3c3b4b; }
+.quiz-answer[data-answer="chosen"] dt { color: #ffd3b2; }
+.quiz-answer dd { font-weight: 770; }
+.quiz-result-card .quiz-lesson { color: #d5e9ed; font-weight: 570; font-size: .82rem; line-height: 1.5; }
+.quiz-continue { width: 100%; margin-top: .02rem; min-height: 2.85rem; padding: .48rem .65rem; }
+.quiz-continue kbd { border: 1px solid #347c47; border-radius: .25rem; padding: .11rem .22rem; font: inherit; font-size: .68rem; }
 .job-evidence { display: flex; justify-content: space-between; align-items: center; gap: .45rem; padding: .42rem .52rem; border-radius: .4rem; background: #254d61; font-size: .83rem; }
 .job-evidence strong { color: #fff0c4; }
 .job-options { display: flex; gap: .44rem; margin-top: .58rem; }
@@ -862,8 +895,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .job-card .gate-feedback { margin-top: .42rem; color: #ffd7a2; }
 .job-card .gate-feedback:empty { display: none; }
 .break-card { border-color: #85b589; }
-.break-card .break-quiz { margin: 0 0 .4rem; color: var(--green-light); }
-.break-card .break-quiz[data-correct="false"] { color: #ffd7a2; }
 .break-mark { display: inline-grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .66rem; background: #315c4a; font-size: 1.45rem; }
 .break-card .job-options button { display: grid; justify-items: start; align-content: center; gap: .14rem; text-align: left; }
 .break-card .job-options button:first-child { border-color: #91ca89; background: #315d40; color: #edffeb; }
@@ -955,6 +986,11 @@ h1[tabindex="-1"]:focus { outline: none; }
   .guide-fleet { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .guide-profile { grid-template: "intro" "exhibit" "design" / minmax(0, 1fr); gap: .55rem; margin-top: .56rem; }
   .guide-copy, .guide-design { font-size: .78rem; line-height: 1.42; }
+  .gate-layer[data-mode="quiz-result"] { position: fixed; z-index: 4; }
+}
+@media (pointer: coarse) {
+  .quiz-continue { justify-content: center; }
+  .quiz-continue kbd { display: none; }
 }
 @media (max-height: 550px) and (orientation: landscape) {
   .dock-nav { min-height: 2.8rem; }
@@ -970,7 +1006,7 @@ h1[tabindex="-1"]:focus { outline: none; }
   .pause-layer { grid-template-columns: repeat(3, minmax(0, max-content)); }
   .pause-layer h2 { grid-column: 1 / -1; margin-bottom: .1rem; font-size: 1.18rem; }
   .pause-layer button { min-width: 0; min-height: 2.4rem; padding-inline: .55rem; }
-  .gate-layer[data-mode="quiz"] { position: fixed; z-index: 4; }
+  .gate-layer:is([data-mode="quiz"], [data-mode="quiz-result"]) { position: fixed; z-index: 4; }
   .race-controls { padding-block: .35rem .43rem; }
   .jump, .slide, .ultimate-button { min-height: 2.55rem; }
 }
