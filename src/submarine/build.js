@@ -204,21 +204,59 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
         [0.7, 0.42, 3.3, 'snorkel'],
       ]
   const headMat = solid(0x24282c, { roughness: 0.45 }, uniforms)
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b1620, roughness: 0.08, metalness: 0.3, clearcoat: 1, envMapIntensity: 1.6 })
+  const lathe = (pts, mat) => shadowed(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 32), mat))
+  // 참고 단면도처럼 마스트마다 모양을 다르게: 아래 덮개(슬리브) + 몸통 + 머리 + 가는 휩 안테나
   for (const [f, r, up, kind] of masts) {
     const h = mastsUp ? up : blended ? 0.06 : 0.35
     const x = sToX(cls, sailS + sailChord * f)
-    const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 24), mastMat))
-    mast.position.set(x, sailTop + h / 2 - 0.1, 0)
+    const y0 = sailTop - 0.1
+    const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.85, h, 28), mastMat))
+    mast.position.set(x, y0 + h / 2, 0)
     group.add(mast)
     if (!mastsUp) continue
-    let head
-    if (kind === 'optronic') head = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.25, r * 1.25, 0.7, 24), headMat)
-    else if (kind === 'radar') head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.35), headMat)
-    else if (kind === 'satcom') head = new THREE.Mesh(new THREE.SphereGeometry(r * 1.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), headMat)
-    else if (kind === 'snorkel') head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.7), headMat)
-    else head = new THREE.Mesh(new THREE.ConeGeometry(r * 0.5, 0.9, 16), headMat)
-    head.position.set(x, sailTop + h + 0.2, 0)
-    group.add(shadowed(head))
+    const sleeve = lathe([[0.001, 0], [r * 1.3, 0], [r * 1.22, 0.35], [r * 1.02, 0.5], [0.001, 0.5]], mastMat)
+    sleeve.position.set(x, y0, 0)
+    group.add(sleeve)
+    const top = y0 + h
+    if (kind === 'optronic') {
+      // 센서 머리: 굵어진 원통 + 앞쪽 어두운 창 + 둥근 뚜껑
+      const head = lathe([[0.001, 0], [r * 0.85, 0], [r * 1.25, 0.18], [r * 1.25, 0.78], [r * 1.05, 0.95], [0.001, 1.0]], headMat)
+      head.position.set(x, top, 0)
+      const win = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.27, r * 1.27, 0.26, 24, 1, true, -0.7, 1.4), glassMat)
+      win.position.set(x, top + 0.5, 0)
+      win.rotation.y = Math.PI / 2
+      group.add(head, win)
+    } else if (kind === 'radar') {
+      // 작은 평판 레이더: 가로 막대 안테나
+      const head = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.16, 0.22), headMat))
+      head.position.set(x, top + 0.12, 0)
+      const pod = lathe([[0.001, 0], [r * 1.1, 0], [r * 1.1, 0.3], [0.001, 0.42]], headMat)
+      pod.position.set(x, top - 0.3, 0)
+      group.add(head, pod)
+    } else if (kind === 'satcom') {
+      const head = lathe([[0.001, 0], [r * 1.35, 0], [r * 1.5, 0.25], [r * 1.2, 0.6], [0.001, 0.72]], headMat)
+      head.position.set(x, top, 0)
+      group.add(head)
+    } else if (kind === 'snorkel') {
+      // 굵은 흡기관: 위가 열린 테두리
+      const pipe = lathe([[r * 0.95, 0], [r * 1.12, 0], [r * 1.12, 0.9], [r * 1.22, 1.0], [r * 1.22, 1.15], [r * 0.95, 1.15]], headMat)
+      pipe.position.set(x, top - 0.4, 0)
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(r * 0.95, 28), new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 1 }))
+      hole.rotation.x = -Math.PI / 2
+      hole.position.set(x, top + 0.6, 0)
+      group.add(pipe, hole)
+    } else {
+      // 통신 마스트: 가늘어지는 머리 + 휩 안테나
+      const head = lathe([[0.001, 0], [r * 1.05, 0], [r * 0.9, 0.5], [r * 0.4, 0.9], [0.001, 0.95]], headMat)
+      head.position.set(x, top, 0)
+      group.add(head)
+    }
+    if (kind === 'comms' || kind === 'radar') {
+      const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, kind === 'comms' ? 3.2 : 1.8, 8), headMat)
+      whip.position.set(x, top + (kind === 'comms' ? 2.4 : 1.1), 0)
+      group.add(whip)
+    }
   }
 
   // 함교탑 수평타
@@ -357,12 +395,33 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     }
   }
 
+  // 선수 아래 옆구리 그릴(3,000톤급 진수 사진의 함수 하부 격자 개구부)
+  if (!stealth) {
+    const c = document.createElement('canvas')
+    c.width = 64
+    c.height = 256
+    const g = c.getContext('2d')
+    g.fillStyle = '#07090a'
+    g.fillRect(0, 0, 64, 256)
+    g.fillStyle = '#4a5056'
+    for (let k = 1; k < 8; k += 1) g.fillRect(0, k * 32 - 3, 64, 6)
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    const grilleMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })
+    for (const side of [1, -1]) {
+      const a = side * 1.98
+      const grille = new THREE.Mesh(hullBand(cls, L * 0.115, L * 0.115 + 1.8, a - side * 0.07, a + side * 0.07, 0.025, 4, 8), grilleMat)
+      group.add(grille)
+    }
+  }
+
   // 측면 소나 배열(어두운 띠)
   if (cls.flank) {
     const flankMat = solid(0x1a1d20, { roughness: 0.4, clearcoat: 0.4, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
     for (const side of [1, -1]) {
-      const a = side > 0 ? 1.42 : -1.72
-      const band = new THREE.Mesh(hullBand(cls, L * 0.24, L * 0.63, a, a + 0.3, 0.035, 8, 40), flankMat)
+      // 1·2차 측면도의 옆구리 선: 선체 중앙선보다 아래, 함수 뒤에서 기관실 앞까지 길게
+      const a = side > 0 ? 1.84 : -1.96
+      const band = new THREE.Mesh(hullBand(cls, L * 0.17, L * 0.72, a, a + 0.12, 0.035, 8, 60), flankMat)
       band.receiveShadow = true
       group.add(band)
     }
@@ -401,7 +460,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   // 추진기
   const spinner = new THREE.Group()
   const sternX = sToX(cls, L)
-  const bronze = new THREE.MeshPhysicalMaterial({ color: 0x8a6c45, metalness: 0.92, roughness: 0.32, clearcoat: 0.2, envMapIntensity: 1.2 })
+  const bronze = new THREE.MeshPhysicalMaterial({ color: 0x7f6446, metalness: 0.9, roughness: 0.4, clearcoat: 0.15, envMapIntensity: 1.1 })
   addCaustics(bronze, uniforms)
   if (cls.propulsor === 'pumpjet') {
     const ductR = R * 0.4
@@ -432,16 +491,17 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   } else {
     const tipR = R * 0.43
     for (let k = 0; k < 7; k += 1) {
-      const blade = shadowed(new THREE.Mesh(propBladeGeometry({ hub: R * 0.11, tip: tipR, pitch: tipR * 2.6, skew: 0.62, chordMax: tipR * 0.5, thick: 0.07 }), bronze))
+      const blade = shadowed(new THREE.Mesh(propBladeGeometry({ hub: R * 0.11, tip: tipR, pitch: tipR * 2.4, skew: 0.55, chordMax: tipR * 0.62, thick: 0.08 }), bronze))
       blade.rotation.x = (k / 7) * Math.PI * 2
       spinner.add(blade)
     }
     const hub = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.12, R * 0.09, 1.3, 32), bronze))
     hub.rotation.z = Math.PI / 2
     spinner.add(hub)
-    const cap = shadowed(new THREE.Mesh(new THREE.SphereGeometry(R * 0.12, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), bronze))
+    // 보스 캡: 날개 뒤에서 원뿔처럼 모이는 유선형
+    const hr = R * 0.12
+    const cap = shadowed(new THREE.Mesh(new THREE.LatheGeometry([[0.001, 0], [hr, 0], [hr * 0.97, hr * 0.5], [hr * 0.78, hr * 1.1], [hr * 0.42, hr * 1.55], [0.001, hr * 1.75]].map(([a, b]) => new THREE.Vector2(a, b)), 40), bronze))
     cap.rotation.z = Math.PI / 2
-    cap.scale.set(1, 1.6, 1)
     cap.position.x = -0.65
     spinner.add(cap)
     spinner.position.x = sternX - 0.9

@@ -54,7 +54,7 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
     for (let i = 0; i < radial; i += 1) {
       const a = j * (radial + 1) + i
       const b = a + radial + 1
-      index.push(a, a + 1, b, b, a + 1, b + 1)
+      index.push(a, b, a + 1, b, b + 1, a + 1)
     }
   }
   const geometry = new THREE.BufferGeometry()
@@ -287,7 +287,7 @@ export function sailGeometry(chord, thick, height) {
  * 스큐 프로펠러 날개 한 장. 축은 X, 날개는 +Y 방향으로 뻗는다.
  * 반경 ρ마다 나선 위의 얇은 단면을 놓고 끝으로 갈수록 뒤로 휘게(skew) 한다.
  */
-export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thick = 0.06, radialSeg = 18, chordSeg = 20 }) {
+export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thick = 0.06, radialSeg = 32, chordSeg = 28 }) {
   const positions = []
   const index = []
   const loop = sectionLoop(chordSeg, thick)
@@ -295,7 +295,8 @@ export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thic
   for (let j = 0; j <= radialSeg; j += 1) {
     const f = j / radialSeg
     const rho = hub * 0.92 + (tip - hub * 0.92) * f
-    const chord = chordMax * (0.55 + 0.85 * Math.sin(Math.PI * (0.18 + 0.72 * f))) * (1 - 0.88 * f ** 6)
+    // 넓은 언월도형 날개: 뿌리는 좁고 0.6~0.7R에서 가장 넓으며, 끝은 둥글게 모인다
+    const chord = chordMax * (0.5 + 0.8 * Math.sin(Math.PI * (0.12 + 0.7 * f))) * Math.sqrt(Math.max(0.02, 1 - f ** 3.2))
     const beta = Math.atan(pitch / (TAU * rho))
     const theta0 = skew * f * f
     for (let i = 0; i < n; i += 1) {
