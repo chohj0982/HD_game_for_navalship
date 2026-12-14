@@ -9,7 +9,6 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
-import { Water } from 'three/examples/jsm/objects/Water.js'
 import { buildWarship } from '../fleet-ops/warship.js'
 
 const q = new URLSearchParams(location.search)
@@ -59,21 +58,25 @@ function buildSea() {
   const sky = new Sky()
   sky.scale.setScalar(5000)
   const u = sky.material.uniforms
-  u.turbidity.value = 4
-  u.rayleigh.value = 1.4
-  u.mieCoefficient.value = 0.004
+  u.turbidity.value = 2.2
+  u.rayleigh.value = 2.6
+  u.mieCoefficient.value = 0.002
   u.mieDirectionalG.value = 0.82
   const elev = Number(q.get('sunEl') || 24)
   const azim = Number(q.get('sunAz') || 140)
   const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elev), THREE.MathUtils.degToRad(azim))
   u.sunPosition.value.copy(sunDir)
   g.add(sky)
+  // 바다: 짙은 남색 + 잔물결 노멀맵 + 하늘 환경 반사(거울 반사 대신 거칠기로 흐리게)
   const waterNormals = noiseNormalTexture()
-  const water = new Water(new THREE.PlaneGeometry(8000, 8000), {
-    textureWidth: 1024, textureHeight: 1024, waterNormals, sunDirection: sunDir.clone(), sunColor: 0xfff2dd, waterColor: 0x0b2f44, distortionScale: 3.6, fog: false,
-  })
+  waterNormals.repeat.set(220, 220)
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(8000, 8000),
+    new THREE.MeshPhysicalMaterial({ color: '#0b3550', roughness: 0.22, metalness: 0, normalMap: waterNormals, normalScale: new THREE.Vector2(0.55, 0.55), clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 6 }),
+  )
   water.rotation.x = -Math.PI / 2
-  water.material.uniforms.size.value = Number(q.get('wsize') || 1.6)
+  water.receiveShadow = true
+  water.material.uniforms = { time: { value: 0 } }
   g.add(water)
   g.userData = { sky, water, sunDir }
   return g
@@ -87,7 +90,7 @@ function noiseNormalTexture() {
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647)
   // 넓은 스펙트럼(긴 너울 + 잔물결), 진폭 ∝ 1/k
   for (let i = 0; i < 90; i += 1) {
-    const k = 2 + Math.pow(r(), 1.6) * 60
+    const k = 2 + Math.pow(r(), 1.8) * 40
     const a = r() * 6.283
     waves.push({ kx: Math.round(Math.cos(a) * k), ky: Math.round(Math.sin(a) * k * 0.7), a: 1.6 / k, p: r() * 6.283 })
   }
@@ -100,7 +103,7 @@ function noiseNormalTexture() {
   for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) {
     const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]
     const dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]
-    const n = new THREE.Vector3(-dx * 2.2, -dy * 2.2, 1).normalize()
+    const n = new THREE.Vector3(-dx * 0.9, -dy * 0.9, 1).normalize()
     const i = (y * N + x) * 4
     data[i] = (n.x * 0.5 + 0.5) * 255
     data[i + 1] = (n.y * 0.5 + 0.5) * 255
@@ -122,15 +125,17 @@ function setScene(m) {
     scene.add(sea)
     const rt = pmrem.fromScene(sea.userData.sky, 0, 1, 4000)
     scene.environment = rt.texture
-    scene.environmentIntensity = 0.45
+    scene.environmentIntensity = Number(q.get('env') || 0.12)
     scene.background = null
     sun.position.copy(sea.userData.sunDir).multiplyScalar(400)
-    sun.intensity = 2.6
-    fill.intensity = 0.25
-    renderer.toneMappingExposure = Number(q.get('exp') || 0.72)
+    sun.intensity = 1.7
+    fill.intensity = 0.18
+    scene.fog = new THREE.Fog('#d3dde4', 900, 4200)
+    renderer.toneMappingExposure = Number(q.get('exp') || 0.62)
     if (ship) ship.position.y = 0
   } else {
     scene.add(studio)
+    scene.fog = null
     scene.environment = roomEnv
     scene.environmentIntensity = 0.4
     scene.background = new THREE.Color(q.get('bg') || '#eceef0')

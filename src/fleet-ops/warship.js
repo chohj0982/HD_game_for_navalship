@@ -665,7 +665,7 @@ function ensign(group, f) {
 // ── 스텔스 구축함형 ───────────────────────────────────
 function stealthDestroyer(up, team) {
   const spec = {
-    L: 154, B: 17.2, Bwl: 16.2, T: 5.2, Dmid: 6.9, Dbow: 10.0, Dstern: 6.2,
+    L: 154, B: 17.2, Bwl: 16.2, T: 5.2, Dmid: 7.6, Dbow: 11.2, Dstern: 7.4,
     stemRake: 0.07, forefoot: 0.13, knuckle: 0.62, knuckleFlare: 0.78, knuckleFwd: 0.22,
     entryWL: 0.5, entryDeck: 0.33, transomWL: 0.78, transomDeck: 0.88,
     dome: { len: 13, h: 3.4, w: 3.3, protrude: 2.6, drop: 0.7 },
@@ -694,11 +694,11 @@ function stealthDestroyer(up, team) {
   // 긴 01 상부 구조(옆벽 크게 기움)
   const s0 = vx - vc * 0.5 - 3
   const s1 = -56
-  const y01 = D(-10) + 2.8
+  const y01 = D(-10) + 3.0
   const poly1 = edgePoly(f, s1, s0, 0.35, 3, D(-10)).map(([x, z]) => (x > s0 - 0.1 ? [x, z * 0.55] : [x, z]))
-  const d1 = deckBlock(f, poly1, null, 0.22, y01)
+  const d1 = deckBlock(f, poly1, null, 0.12, y01)
   put(group, d1.geo, P)
-  for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1.y0, y01 - d1.y0, 0.22, 2.4, dark, i)
+  for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1.y0, y01 - d1.y0, 0.12, 2.4, dark, i)
 
   // 근접 방어(함교 앞 단)
   const cx = s0 - 2.5
@@ -710,8 +710,8 @@ function stealthDestroyer(up, team) {
   const bx1 = s0 - 6
   const bx0 = bx1 - 20
   const bPoly = chamferRect(bx0, bx1, 6.4, 3.4, 1.5)
-  const bS = [0.22, 0.5, 0.6, 0.5, 0.22, 0.3, 0.15, 0.3]
-  const bH = 6.2
+  const bS = [0.1, 0.32, 0.4, 0.32, 0.1, 0.2, 0.08, 0.2]
+  const bH = 7.8
   put(group, block(bPoly, y01, bH, bS), P)
   const y02 = y01 + bH
   for (const i of [1, 2, 3]) {
@@ -732,7 +732,7 @@ function stealthDestroyer(up, team) {
   const mx = bx0 + 8
   const mPoly = chamferRect(mx - 3.4, mx + 3.0, 3.0, 0.9, 0.9)
   const mS = [0.14, 0.18, 0.2, 0.18, 0.14, 0.14, 0.1, 0.14]
-  const mH = 11.5
+  const mH = 12.5
   put(group, block(mPoly, y02, mH, mS), P)
   const mTop = offsetPoly(mPoly, mS.map((s) => s * mH))
   const ym = y02 + mH
@@ -755,9 +755,9 @@ function stealthDestroyer(up, team) {
 
   // 넓은 연돌(앞뒤·옆이 모두 기운 덩어리, 위 검은 배기 그릴)
   const fx = -12
-  const fPoly = chamferRect(fx - 7, fx + 7, 4.4, 1.6, 1.6)
-  const fS = [0.2, 0.3, 0.3, 0.3, 0.2, 0.3, 0.3, 0.3]
-  const fH = 6.8
+  const fPoly = chamferRect(fx - 8, fx + 8, 5.4, 1.6, 1.6)
+  const fS = [0.1, 0.2, 0.15, 0.2, 0.1, 0.2, 0.15, 0.2]
+  const fH = 8.6
   put(group, block(fPoly, y01, fH, fS), paint(dark))
   const fg = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 4.2), M.grille())
   fg.rotation.x = -Math.PI / 2
@@ -795,10 +795,11 @@ function stealthDestroyer(up, team) {
     group.add(d)
   }
   // 후방 마스트(격자) + 회전 레이더
-  const ax = -36
-  put(group, block(chamferRect(ax - 4, ax + 4, 3.0, 0.8, 0.8), y01, 2.6, 0.18), P)
+  const ax = -39
+  const aBase = y01 + 4.6
+  put(group, block(chamferRect(ax - 3.5, ax + 3.5, 2.8, 0.8, 0.8), aBase, 2.2, 0.15), P)
   const am = new THREE.Group()
-  am.position.set(ax, y01 + 2.6, 0)
+  am.position.set(ax, aBase + 2.2, 0)
   group.add(am)
   const legs = [[1.2, 1.2], [1.2, -1.2], [-1.2, 1.2], [-1.2, -1.2]].map(([a, b]) => new THREE.Vector3(a, 0, b))
   const apex = new THREE.Vector3(0, 7.5, 0)
@@ -814,17 +815,17 @@ function stealthDestroyer(up, team) {
 
   // 격납고 + 근접 방어
   const hx0 = s1
-  const hx1 = -44
+  const hx1 = -33
   const hPoly = edgePoly(f, hx0, hx1, 0.35, 3, y01).map(([x, z]) => [x, z * 0.9])
-  const hH = 3.0
-  put(group, block(hPoly, y01, hH, 0.2), P)
-  roofRail(group, offsetPoly(hPoly, 0.2 * hH), y01 + hH, [])
+  const hH = 4.6
+  put(group, block(hPoly, y01, hH, 0.12), P)
+  roofRail(group, offsetPoly(hPoly, 0.12 * hH), y01 + hH, [])
   const ch = up.ram ? ramLauncher() : ciwsHeavy()
-  ch.position.set(-49, y01 + hH, 0)
+  ch.position.set(-49.5, y01 + hH, 0)
   group.add(ch)
   if (ciwsLv >= 1) {
     const c = ciwsGun()
-    c.position.set(-40, y01, 0)
+    c.position.set(-29, y01, 0)
     group.add(c)
   }
   if (ciwsLv >= 2) {
@@ -852,7 +853,7 @@ function stealthDestroyer(up, team) {
   if (aswLv >= 2) towedArray(group, f)
   deckRails(group, f, [[s0 + 1, f.xBow - 15], [f.xAft + 0.4, s1 - 0.4]])
   const railPts = []
-  for (let x = s1 + 0.5; x <= s0 - 0.5; x += 2) railPts.push(new THREE.Vector3(x, y01, f.halfBreadth(x, D(-10)) - 0.35 - 0.22 * 2.8))
+  for (let x = s1 + 0.5; x <= s0 - 0.5; x += 2) railPts.push(new THREE.Vector3(x, y01, f.halfBreadth(x, D(-10)) - 0.35 - 0.12 * 3.0))
   for (const s of [-1, 1]) railing(group, railPts.map((p) => new THREE.Vector3(p.x, p.y, p.z * s)))
   ensign(group, f)
   group.userData = { length: f.L, beam: f.B, rotor, spin: group.getObjectByName('spin') }
