@@ -85,7 +85,10 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
             <h2 id="plan-name" tabindex="-1">${ship.name}${ship.designation ? ` <span>${ship.designation}</span>` : ''}</h2>
             <span>${completed ? '✓ 수집 완료' : `${owned().length} / ${ship.parts.length} 장착`}</span>
           </div>
-          <p class="plan-summary">${ship.summary}</p>
+          <div class="plan-intro">
+            <p class="plan-summary">${ship.summary}</p>
+            <button class="utility" type="button" data-action="guide" data-guide-ship="${ship.id}">함정 도감 <span aria-hidden="true">↗</span></button>
+          </div>
           <div class="ship-plan" data-fitted="${fitted ? 'true' : 'false'}">
             <canvas width="${planWidth * 2}" height="${planHeight * 2}" aria-hidden="true"></canvas>
             <div class="ship-stations" role="group" aria-label="${area.name} 장착 위치">
