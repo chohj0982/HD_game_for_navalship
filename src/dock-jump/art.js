@@ -7,6 +7,7 @@ const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
   evening: { sky: '#46518c', horizon: '#ffd5a2', hill: '#817fa5', shop: '#535677', sea: '#296d8b', wash: '#8ebac5', light: '#ffeab7' },
 }
+const airRollDuration = .32
 
 const wrap = (index, width) => ((index % width) + width) % width
 const drawRange = (camera, width, step, offset, paint) => {
@@ -364,22 +365,36 @@ function avatar(ctx, x, y, pose, runner) {
     return
   }
 
-  ctx.rotate(pose.hurt ? -.14 : pose.air ? .11 : .045)
   const hip = -14.5 * runner.legLength
   const shoulder = hip - 15.5
+  const roll = pose.roll ?? 0
+  const tuck = Math.sin(roll * Math.PI)
+  if (roll) {
+    const pivotY = shoulder + 3
+    ctx.translate(2, pivotY)
+    ctx.rotate(roll * 2 * Math.PI)
+    ctx.translate(-2, -pivotY)
+  }
+  ctx.rotate(pose.hurt ? -.14 : pose.air ? .11 : .045)
   const body = 9.8 * runner.build
   const lead = stride * 10
   const heel = pose.air ? 7 : Math.abs(stride) * 5
-  const backX = pose.still ? -6 : -lead - 3
-  const frontX = pose.still ? 4 : lead + 2.5
-  const backY = -2 - (stride > 0 ? heel : 0)
-  const frontY = -2 - (stride < 0 ? heel : 0)
-  limb(ctx, [[-4, hip], [backX * .66, hip * .49 - heel * .3], [backX, backY]], runner.shade, 6 * runner.build)
+  const backX = pose.still ? -6 : -lead - 3 + tuck * 10
+  const frontX = pose.still ? 4 : lead + 2.5 - tuck * 2
+  const backY = -2 - (stride > 0 ? heel : 0) - tuck * 7
+  const frontY = -2 - (stride < 0 ? heel : 0) - tuck * 12
+  limb(ctx, [
+    [-4, hip], [backX * .66 + tuck * 2, hip * .49 - heel * .3 - tuck * 4], [backX, backY],
+  ], runner.shade, 6 * runner.build)
   boot(ctx, backX, backY, '#765447')
-  limb(ctx, [[3.4, hip], [frontX * .6 + 2, hip * .51], [frontX, frontY]], runner.suit, 6.5 * runner.build)
+  limb(ctx, [[3.4, hip], [frontX * .6 + 2 + tuck * 4, hip * .51 - tuck * 8], [frontX, frontY]], runner.suit, 6.5 * runner.build)
   boot(ctx, frontX, frontY, '#ac7650')
 
-  limb(ctx, [[-body + 2, shoulder + 4], [-body - 3 - lead * .5, shoulder + 11], [-body - 6 - lead * .35, shoulder + 10 - heel * .4]], runner.skin, 4.8)
+  limb(ctx, [
+    [-body + 2, shoulder + 4],
+    [-body - 3 - lead * .5 + tuck * 8, shoulder + 11],
+    [-body - 6 - lead * .35 + tuck * 13, shoulder + 10 - heel * .4 + tuck * 6],
+  ], runner.skin, 4.8)
   round(ctx, -body - 1, shoulder, 2 * body + 2, 17.8, [6, 6, 4, 4], runnerInk)
   round(ctx, -body + .35, shoulder + .9, 2 * body - .7, 15.6, [5, 5, 4, 3], runner.suit)
   round(ctx, -body + 2.8, shoulder + 2.6, 3.4, 11.1, 1.2, runner.tint)
@@ -387,8 +402,12 @@ function avatar(ctx, x, y, pose, runner) {
   round(ctx, -body + 1.2, shoulder + 12.3, 2 * body - 2.3, 2.2, 1, runner.shade)
   round(ctx, -.8, shoulder + 6.2, 3, 2.6, .7, '#edf1dc')
 
-  runnerHead(ctx, 1.8, shoulder - 6.8, runner)
-  limb(ctx, [[body - 1, shoulder + 5], [body + 4 + lead * .48, shoulder + 10], [body + 7 + lead * .5, shoulder + 7.5 - heel * .55]], runner.skin, 5.2)
+  runnerHead(ctx, 1.8, shoulder - 6.8 + tuck * 2, runner)
+  limb(ctx, [
+    [body - 1, shoulder + 5],
+    [body + 4 + lead * .48 - tuck * 3, shoulder + 10],
+    [body + 7 + lead * .5 - tuck * 7, shoulder + 7.5 - heel * .55 + tuck * 9],
+  ], runner.skin, 5.2)
   if (pose.cargo === 'production') {
     round(ctx, -body - 9, shoulder + 2, 14, 16, 3, runnerInk)
     round(ctx, -body - 8, shoulder + 3, 12, 14, 2, '#bd855a')
@@ -437,6 +456,7 @@ export function mountTrack(canvas, reduce, record) {
   const ghostRunner = findRunner(record?.runner)
   let size
   let particles = []
+  let airRollStart = -Infinity
   const resize = () => {
     const bounds = canvas.getBoundingClientRect()
     const width = Math.max(1, bounds.width)
@@ -452,6 +472,7 @@ export function mountTrack(canvas, reduce, record) {
 
   return {
     burst(run, event) {
+      if (event === 'air' && !reduce) airRollStart = run.motionTime
       const skill = `${run.runner?.id}:${event}`
       const activeSkill = skill === 'gu:jump' || skill === 'kim:slide' || skill === 'jo:bolt'
       if (reduce || !activeSkill && !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
@@ -496,8 +517,10 @@ export function mountTrack(canvas, reduce, record) {
       }
       if (run.recovery <= 0) {
         if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
+        const progress = (run.motionTime - airRollStart) / airRollDuration
+        const roll = !run.floor && run.jumps === 2 && progress < 1 ? progress : 0
         avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
-          cargo: jobs[run.stage].id, slide: isSliding(run) }, run.runner)
+          cargo: jobs[run.stage].id, slide: isSliding(run), roll }, run.runner)
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {

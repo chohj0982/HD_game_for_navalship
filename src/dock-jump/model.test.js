@@ -150,7 +150,7 @@ test('조 인턴은 땅에서 조금 높은 부품까지 한 번만 회수한다
   assert.ok(finder.x < standard.x)
 })
 
-test('기 인턴은 속도에 체력을 쓰고 힌 인턴은 속도를 낮춰 체력을 아낀다', () => {
+test('기 인턴은 속도에 체력을 쓰고 한 인턴은 속도를 낮춰 체력을 아낀다', () => {
   const standard = newRun(practice)
   const sprinter = newRun(practice, findRunner('gi'))
   const steady = newRun(practice, findRunner('hin'))
