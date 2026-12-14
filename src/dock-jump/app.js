@@ -1,15 +1,18 @@
 import './styles.css'
-import { courses, jobs, shipParts } from './courses.js'
-import { mountTrack, paintDock } from './art.js'
+import { courses, jobs } from './courses.js'
+import { mountTrack, paintRunner } from './art.js'
+import { collectedShips, findShip, restoreFleet, shipPlans } from './fleet.js'
+import { paintShipPlan } from './fleet-art.js'
+import { mountFleetDesigner } from './fleet-ui.js'
 import { answerGate, breaks, chooseBreak, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun } from './model.js'
+import { findRunner, runners } from './runners.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
 const homeButton = document.querySelector('#dock-home')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-const storageKey = 'dock-jump-save-v2'
+const storageKey = 'dock-jump-save-v3'
 const step = 1 / 120
-const emptySave = () => ({ bolts: 0, ship: 0, records: {} })
 function fmt(seconds) {
   if (!Number.isFinite(seconds)) return '—'
   const centiseconds = Math.round(seconds * 100)
@@ -19,28 +22,31 @@ function fmt(seconds) {
 }
 
 function readSave() {
-  try {
-    const current = localStorage.getItem(storageKey)
-    const saved = JSON.parse(current ?? localStorage.getItem('dock-jump-save-v1'))
-    if (Number.isInteger(saved?.bolts) && saved.bolts >= 0 && Number.isInteger(saved.ship) &&
-      saved.ship >= 0 && saved.ship <= shipParts.length && saved.records && typeof saved.records === 'object') {
+  for (const key of [storageKey, 'dock-jump-save-v2', 'dock-jump-save-v1']) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key))
+      if (!Number.isInteger(saved?.bolts) || saved.bolts < 0) continue
       const records = {}
-      for (const { id } of current ? courses : []) {
-        const record = saved.records[id]
+      for (const { id } of key === 'dock-jump-save-v1' ? [] : courses) {
+        const record = saved.records?.[id]
         if (Number.isFinite(record?.time) && record.time > 0 && Array.isArray(record.ghost)) records[id] = record
       }
-      return { bolts: saved.bolts, ship: saved.ship, records }
-    }
-  } catch {}
-  return emptySave()
+      const previousLevel = key !== storageKey && Number.isInteger(saved.ship) ? Math.max(0, Math.min(3, saved.ship)) : 0
+      return {
+        bolts: saved.bolts, records, runner: findRunner(saved.runner).id,
+        fleet: restoreFleet(saved.fleet, previousLevel),
+        shipPlan: findShip(saved.shipPlan ?? (previousLevel ? 'frigate' : '')).id,
+      }
+    } catch {}
+  }
+  return { bolts: 0, records: {}, runner: runners[0].id, fleet: restoreFleet(), shipPlan: shipPlans[0].id }
 }
 
-let save = readSave()
+const save = readSave()
 let selected = courses[0]
 let run = null
 let frame = 0
 let track = null
-let observeDock = null
 let session = null
 let audio = null
 let sound = false
@@ -56,7 +62,8 @@ function unlocked(course) {
 function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
-    slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766] }[event]
+    slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
+    install: [396, 620], launch: [396, 594, 792, 990] }[event]
   if (!notes) return
   for (const [index, frequency] of notes.entries()) {
     const at = audio.currentTime + index * .044
@@ -77,9 +84,7 @@ function playSound(event) {
 function closeScreen() {
   cancelAnimationFrame(frame)
   track?.close()
-  observeDock?.disconnect()
   track = null
-  observeDock = null
   session = null
 }
 
@@ -92,7 +97,7 @@ function showHub(focusAction = '') {
   closeScreen()
   run = null
   app.dataset.screen = 'hub'
-  const upgrade = shipParts[save.ship]
+  const ship = findShip(save.shipPlan)
   app.innerHTML = `
     <section class="cover">
       <div class="cover-copy">
@@ -117,23 +122,104 @@ function showHub(focusAction = '') {
           `).join('')}
         </div>
       </section>
-      <section class="workshop" aria-labelledby="workshop-title">
-        <div class="section-head"><h2 id="workshop-title">나의 부두</h2><span class="wallet"><i aria-hidden="true"></i> ${save.bolts} 부품</span></div>
-        <canvas class="dock-model" role="img" aria-label="부두에서 조립 중인 내 배. ${save.ship}단계 완성."></canvas>
-        <div class="workshop-foot">
-          <span>${upgrade ? `${save.ship} / 3 조립` : '배 완성'}</span>
-          ${upgrade ? `<button class="utility" type="button" data-action="build" ${save.bolts < upgrade.cost ? 'disabled' : ''}>${upgrade.name} 조립 · ${upgrade.cost} 부품</button>` : ''}
-        </div>
+      <section class="design-hub" aria-labelledby="design-hub-title">
+        <div class="section-head"><h2 id="design-hub-title">나의 함정 디자인</h2><span class="wallet"><i aria-hidden="true"></i> ${save.bolts} 부품</span></div>
+        <button class="design-launch" type="button" data-action="design" style="--ship-accent: ${ship.tint}">
+          <canvas width="450" height="158" aria-hidden="true"></canvas>
+          <span><small>함정 컬렉션 ${collectedShips(save.fleet)} / ${shipPlans.length}척</small><strong>설계실 열기 <b aria-hidden="true">→</b></strong></span>
+        </button>
       </section>
     </div>
   `
-  const model = app.querySelector('.dock-model')
-  observeDock = new ResizeObserver(() => paintDock(model, save.ship))
-  observeDock.observe(model)
-  paintDock(model, save.ship)
+  paintShipPlan(app.querySelector('.design-launch canvas'), ship, { miniature: true })
   if (focusAction === 'course') app.querySelector(`[data-course="${selected.id}"]`).focus({ preventScroll: true })
-  else if (focusAction === 'build') (app.querySelector('[data-action="build"]:enabled') || app.querySelector('h1')).focus({ preventScroll: true })
+  else if (focusAction === 'design') app.querySelector('[data-action="design"]').focus()
+  else if (focusAction === 'start') {
+    app.querySelector('[data-action="start"]').focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }
   else heading()
+}
+
+function showDesign() {
+  closeScreen()
+  run = null
+  app.dataset.screen = 'design'
+  mountFleetDesigner(app, save, (complete) => {
+    writeSave()
+    playSound(complete ? 'launch' : 'install')
+  }, writeSave)
+  heading()
+}
+
+function showCrew() {
+  closeScreen()
+  run = null
+  app.dataset.screen = 'crew'
+  app.innerHTML = `
+    <section class="crew" aria-labelledby="crew-title">
+      <header class="crew-header">
+        <div><p>${selected.title}</p><h1 id="crew-title" tabindex="-1">인턴 선택</h1></div>
+        <button class="utility crew-back" type="button" data-action="hub"><span aria-hidden="true">‹</span> 메인으로</button>
+      </header>
+      <form class="crew-form">
+        <div class="crew-stage">
+          <div class="crew-platform" aria-hidden="true">
+            <canvas class="crew-portrait" width="384" height="384"></canvas>
+          </div>
+          <div class="crew-profile" aria-live="polite" aria-atomic="true">
+            <p class="crew-feature"></p>
+            <h2></h2>
+            <p class="crew-skill"></p>
+            <p class="crew-strength"></p>
+            <p class="crew-tradeoff"></p>
+          </div>
+        </div>
+        <fieldset class="crew-lineup" aria-label="달릴 인턴">
+          ${runners.map((runner) => `
+            <label class="crew-option" style="--crew-color: ${runner.tint}">
+              <input type="radio" name="runner" value="${runner.id}" aria-label="${runner.name}" ${runner.id === save.runner ? 'checked' : ''}>
+              <canvas width="144" height="144" aria-hidden="true"></canvas>
+              <strong>${runner.name}</strong>
+            </label>
+          `).join('')}
+        </fieldset>
+        <button class="primary crew-start" type="submit"><span></span><span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+  `
+  const form = app.querySelector('.crew-form')
+  const stage = form.querySelector('.crew-stage')
+  const art = form.querySelector('.crew-portrait')
+  const feature = stage.querySelector('.crew-feature')
+  const name = stage.querySelector('h2')
+  const skill = stage.querySelector('.crew-skill')
+  const strength = stage.querySelector('.crew-strength')
+  const tradeoff = stage.querySelector('.crew-tradeoff')
+  const launch = form.querySelector('.crew-start span')
+  const showRunner = () => {
+    const runner = findRunner(form.elements.runner.value)
+    stage.style.setProperty('--crew-color', runner.tint)
+    paintRunner(art, runner)
+    feature.textContent = runner.feature
+    name.textContent = runner.name
+    skill.textContent = runner.skill
+    strength.textContent = runner.strength
+    tradeoff.textContent = runner.tradeoff
+    launch.textContent = `${runner.name}으로 달리기`
+  }
+  for (const tile of form.querySelectorAll('.crew-option')) {
+    paintRunner(tile.querySelector('canvas'), findRunner(tile.querySelector('input').value))
+  }
+  form.addEventListener('change', showRunner)
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    save.runner = findRunner(form.elements.runner.value).id
+    writeSave()
+    startRun()
+  })
+  showRunner()
+  heading()
 }
 
 function updateHud() {
@@ -276,7 +362,7 @@ function drawLoop(now) {
       updateHud()
     }
   }
-  track.draw(run, session.ghost)
+  track.draw(run)
   if (run.done) showFinish()
   else frame = requestAnimationFrame(drawLoop)
 }
@@ -284,12 +370,16 @@ function drawLoop(now) {
 function startRun() {
   closeScreen()
   app.dataset.screen = 'race'
-  run = newRun(selected)
+  const runner = findRunner(save.runner)
+  run = newRun(selected, runner)
   const prior = save.records[selected.id]
   app.innerHTML = `
     <section class="race" aria-label="${selected.title} 타임어택">
       <div class="race-top">
-        <p class="race-zone" data-zone>${jobs[0].label}</p>
+        <div class="race-identity">
+          <canvas class="race-portrait" width="88" height="88" style="--crew-color: ${runner.tint}" aria-hidden="true"></canvas>
+          <div><p class="race-runner">${runner.name}</p><p class="race-zone" data-zone>${jobs[0].label}</p></div>
+        </div>
         <div class="race-values">
           <span class="race-clock" data-time>00:00.00</span>
           <span class="race-cargo" aria-label="수집한 부품"><i aria-hidden="true"></i><span data-cargo>0</span></span>
@@ -314,7 +404,7 @@ function startRun() {
           <h2 id="pause-dialog">일시정지</h2>
           <button type="button" class="primary" data-action="resume">이어 달리기</button>
           <button type="button" class="utility" data-action="restart">다시 달리기</button>
-          <button type="button" class="utility" data-action="hub">부두로 돌아가기</button>
+          <button type="button" class="utility" data-action="hub">메인으로 돌아가기</button>
         </div>
       </div>
       <div class="race-controls" aria-label="달리기 조작">
@@ -331,9 +421,10 @@ function startRun() {
   const canvas = app.querySelector('.track')
   const jumpButton = app.querySelector('.jump')
   const slideButton = app.querySelector('.slide')
-  track = mountTrack(canvas, reduce)
+  paintRunner(app.querySelector('.race-portrait'), runner, true)
+  track = mountTrack(canvas, reduce, prior)
   session = {
-    ghost: prior?.ghost, elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
+    elapsed: app.querySelector('[data-time]'), cargo: app.querySelector('[data-cargo]'),
     progress: app.querySelector('[data-progress]'), zone: app.querySelector('[data-zone]'), goal: app.querySelector('[data-goal]'),
     energy: app.querySelector('[data-energy]'), energyNumber: app.querySelector('[data-energy-number]'),
     stations: [...app.querySelectorAll('.dispatch-track li')], controls: app.querySelector('.race-controls'), slideButton,
@@ -361,7 +452,7 @@ function startRun() {
   slideButton.addEventListener('click', (event) => {
     if (event.detail === 0) slideDown()
   })
-  track.draw(run, session.ghost)
+  track.draw(run)
   updateHud()
   heading()
   frame = requestAnimationFrame(drawLoop)
@@ -398,14 +489,14 @@ function pause(paused) {
 }
 
 function showFinish() {
-  const course = run.course
+  const { course, runner } = run
   const old = save.records[course.id]
   const best = !old || run.time < old.time
   const first = !old
   const reachedNext = first && course.id === 'yard'
   const targetBonus = run.time <= course.target && (!old || old.time > course.target) ? 8 : 0
   const received = run.parts + (first ? 8 : 0) + targetBonus
-  if (best) save.records[course.id] = { time: run.time, ghost: run.ghost }
+  if (best) save.records[course.id] = { time: run.time, ghost: run.ghost, runner: runner.id }
   save.bolts += received
   writeSave()
   const clear = {
@@ -423,7 +514,7 @@ function showFinish() {
   app.dataset.screen = 'finish'
   app.innerHTML = `
     <section class="finish-card">
-      <div class="finish-photo"><div class="finish-copy"><p>${course.title}</p><h1 tabindex="-1">완주!</h1></div></div>
+      <div class="finish-photo"><div class="finish-copy"><p>${course.title} · ${runner.name}</p><h1 tabindex="-1">완주!</h1></div></div>
       <div class="finish-body">
         <div class="finish-time"><strong>${fmt(clear.time)}</strong><span>${best ? '최고 기록' : `최고 ${fmt(old.time)}`}</span></div>
         <dl class="run-stats">
@@ -437,7 +528,9 @@ function showFinish() {
         ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
         <div class="finish-actions">
           <button class="primary" type="button" data-action="restart">다시 달리기 <span aria-hidden="true">↻</span></button>
-          <button class="utility" type="button" data-action="hub">부두로</button>
+          <button class="utility" type="button" data-action="design">함정 디자인</button>
+          <button class="utility" type="button" data-action="crew">인턴 바꾸기</button>
+          <button class="utility" type="button" data-action="hub">메인으로</button>
           ${reachedNext ? '<button class="utility" type="button" data-action="next-course">저녁 시운전 →</button>' : ''}
         </div>
         <details class="record-card" open>
@@ -456,29 +549,32 @@ app.addEventListener('click', (event) => {
   const button = event.target.closest('button[data-action]')
   if (!button || button.disabled) return
   const { action, course, value } = button.dataset
-  if (action === 'start' || action === 'restart') startRun()
+  if (action === 'start' || action === 'crew') showCrew()
+  else if (action === 'restart') startRun()
+  else if (action === 'design') showDesign()
   else if (action === 'course') {
     selected = courses.find((candidate) => candidate.id === course && unlocked(candidate)) ?? selected
     showHub('course')
-  } else if (action === 'build') {
-    const upgrade = shipParts[save.ship]
-    if (!upgrade || save.bolts < upgrade.cost) return
-    save.bolts -= upgrade.cost
-    save.ship += 1
-    writeSave()
-    showHub('build')
   } else if (action === 'answer') respond(value)
   else if (action === 'rest') dismissBreak(value)
   else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
-  else if (action === 'hub') showHub()
+  else if (action === 'hub') showHub(app.dataset.screen === 'crew' ? 'start' : app.dataset.screen === 'design' ? 'design' : '')
   else if (action === 'next-course') {
     selected = courses[1]
-    startRun()
+    showCrew()
   }
 })
 
 document.addEventListener('keydown', (event) => {
+  if (app.dataset.screen === 'design' && event.key === 'Escape') {
+    event.preventDefault()
+    showHub('design')
+  }
+  if (app.dataset.screen === 'crew' && event.key === 'Escape') {
+    event.preventDefault()
+    showHub('start')
+  }
   if (!session || run.gate !== null || run.breakType) return
   if (event.key === 'Escape') {
     event.preventDefault()

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, startSlide, tickRun } from './model.js'
+import { findRunner } from './runners.js'
 
 const practice = { length: 3000, speed: 267, hazards: [], bolts: [], surfaces: [{ start: -200, end: 3000, height: 0 }] }
 
@@ -107,4 +108,53 @@ test('착지 직전에 누른 슬라이드는 바닥에 닿을 때 시작한다'
   assert.equal(isSliding(run), false)
   advance(run, 16)
   assert.equal(isSliding(run), true)
+})
+
+test('구 인턴은 첫 점프가 높고 공중 점프는 낮다', () => {
+  const standard = newRun(practice)
+  const tall = newRun(practice, findRunner('gu'))
+  for (const run of [standard, tall]) {
+    queueJump(run)
+    advance(run, 22)
+  }
+  assert.ok(tall.y > standard.y + 8)
+  for (const run of [standard, tall]) {
+    queueJump(run)
+    advance(run, 1)
+  }
+  assert.ok(tall.vy < standard.vy)
+  assert.equal(jumpsLeft(tall), 0)
+})
+
+test('김 인턴은 체력을 더 써서 길고 빠르게 슬라이드한다', () => {
+  const standard = newRun(practice)
+  const slider = newRun(practice, findRunner('kim'))
+  for (const run of [standard, slider]) {
+    assert.equal(startSlide(run), true)
+    advance(run, 65)
+  }
+  assert.equal(isSliding(standard), false)
+  assert.equal(isSliding(slider), true)
+  assert.ok(slider.x > standard.x + 12)
+  assert.ok(slider.energy < standard.energy)
+})
+
+test('조 인턴은 땅에서 조금 높은 부품까지 한 번만 회수한다', () => {
+  const course = { ...practice, bolts: [{ x: 145, y: 61, value: 2 }] }
+  const standard = newRun(course)
+  const finder = newRun(course, findRunner('jo'))
+  advance(standard, 65)
+  advance(finder, 65)
+  assert.equal(standard.parts, 0)
+  assert.equal(finder.parts, 2)
+  assert.ok(finder.x < standard.x)
+})
+
+test('기 인턴은 속도에 체력을 쓰고 힌 인턴은 속도를 낮춰 체력을 아낀다', () => {
+  const standard = newRun(practice)
+  const sprinter = newRun(practice, findRunner('gi'))
+  const steady = newRun(practice, findRunner('hin'))
+  for (const run of [standard, sprinter, steady]) advance(run, 600)
+  assert.ok(sprinter.x > standard.x && standard.x > steady.x)
+  assert.ok(sprinter.energy < standard.energy && standard.energy < steady.energy)
 })

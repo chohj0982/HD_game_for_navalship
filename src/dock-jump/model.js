@@ -7,16 +7,20 @@ const airJumpSpeed = 426
 const coyoteTime = .115
 const bufferTime = .12
 const tiredAt = 25
-const slideSeconds = .48
+const standardTuning = {
+  pace: 1, drain: 1, groundJump: 1, airJump: 1,
+  slideTime: .48, slidePace: 1.05, slideCost: 2, reachX: 24, reachY: 27,
+}
 
 export const breaks = {
   lunch: { title: '점심시간', action: '점심 먹기', restore: 36, cost: 3.2 },
   rest: { title: '휴게시간', action: '잠깐 쉬기', restore: 22, cost: 1.8 },
 }
 
-export function newRun(course) {
+export function newRun(course, runner = null) {
+  const tuning = { ...standardTuning, ...runner?.tuning }
   return {
-    course, x: 72, y: 0, vx: course.speed * .7, vy: 0, time: 0, motionTime: 0,
+    course, runner, tuning, x: 72, y: 0, vx: course.speed * tuning.pace * .7, vy: 0, time: 0, motionTime: 0,
     floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
@@ -47,11 +51,11 @@ export function releaseJump(run) {
 
 export function startSlide(run) {
   if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || !run.floor || run.slideDelay > 0) return false
-  run.slide = slideSeconds
-  run.slideDelay = slideSeconds + .21
+  run.slide = run.tuning.slideTime
+  run.slideDelay = run.slide + .21
   run.slideBuffer = 0
   run.buffer = 0
-  spendEnergy(run, 2)
+  spendEnergy(run, run.tuning.slideCost)
   run.events.push('slide')
   return true
 }
@@ -77,7 +81,7 @@ function jump(run) {
   if (!run.buffer || !jumpsLeft(run)) return
   const grounded = run.floor || run.coyote > 0
   run.jumps = grounded ? 1 : 2
-  run.vy = grounded ? jumpSpeed : airJumpSpeed
+  run.vy = grounded ? jumpSpeed * run.tuning.groundJump : airJumpSpeed * run.tuning.airJump
   run.floor = null
   run.slide = 0
   run.coyote = 0
@@ -114,8 +118,9 @@ function settle(run, floor, wasGrounded) {
 }
 
 function collect(run) {
+  const { reachX, reachY } = run.tuning
   for (const [index, part] of run.course.bolts.entries()) {
-    if (run.collected.has(index) || Math.abs(run.x - part.x) > 24 || Math.abs(run.y + 22 - part.y) > 27) continue
+    if (run.collected.has(index) || Math.abs(run.x - part.x) > reachX || Math.abs(run.y + 22 - part.y) > reachY) continue
     run.collected.add(index)
     run.parts += part.value
     run.events.push('bolt')
@@ -213,7 +218,7 @@ export function tickRun(run, seconds) {
       run.x = run.safeX
       run.vy = 0
       run.y = 0
-      run.vx = run.course.speed * .61
+      run.vx = run.course.speed * run.tuning.pace * .61
       run.jumps = 0
       run.floor = run.course.surfaces.find((floor) => floor.height === 0 && run.x >= floor.start && run.x <= floor.end)
       run.coyote = coyoteTime
@@ -231,8 +236,8 @@ export function tickRun(run, seconds) {
   run.slideBuffer = Math.max(0, run.slideBuffer - seconds)
   const parcel = run.stage === 2 ? .96 : 1
   const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
-  const pace = run.course.speed * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1) * (isSliding(run) ? 1.05 : 1)
-  spendEnergy(run, seconds * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
+  const pace = run.course.speed * run.tuning.pace * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1)
+  spendEnergy(run, seconds * run.tuning.drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
   const previousY = run.y

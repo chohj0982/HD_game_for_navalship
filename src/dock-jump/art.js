@@ -1,41 +1,11 @@
 import { ghostPosition, isSliding, obstacleBottom, obstacleX } from './model.js'
 import { jobs } from './courses.js'
+import { findRunner } from './runners.js'
+import { oval, polygon, round, stroke } from './canvas-shapes.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
   evening: { sky: '#46518c', horizon: '#ffd5a2', hill: '#817fa5', shop: '#535677', sea: '#296d8b', wash: '#8ebac5', light: '#ffeab7' },
-}
-
-function polygon(ctx, points, fill) {
-  ctx.beginPath()
-  ctx.moveTo(...points[0])
-  for (const point of points.slice(1)) ctx.lineTo(...point)
-  ctx.closePath()
-  ctx.fillStyle = fill
-  ctx.fill()
-}
-
-function stroke(ctx, points, color, width = 1) {
-  ctx.beginPath()
-  ctx.moveTo(...points[0])
-  for (const point of points.slice(1)) ctx.lineTo(...point)
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.stroke()
-}
-
-function round(ctx, x, y, w, h, radius, fill) {
-  ctx.beginPath()
-  ctx.roundRect(x, y, w, h, radius)
-  ctx.fillStyle = fill
-  ctx.fill()
-}
-
-function oval(ctx, x, y, w, h, fill) {
-  ctx.beginPath()
-  ctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2)
-  ctx.fillStyle = fill
-  ctx.fill()
 }
 
 const wrap = (index, width) => ((index % width) + width) % width
@@ -45,31 +15,21 @@ const drawRange = (camera, width, step, offset, paint) => {
   for (let i = first; i < last; i += 1) paint(i * step - camera * offset, i)
 }
 
-function paintedShip(ctx, x, y, scale = 1, progress = 3) {
+function paintedShip(ctx, x, y, scale = 1) {
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(scale, scale)
-  if (progress > 0) {
-    polygon(ctx, [[-95, -9], [100, -9], [82, 19], [-72, 19]], '#1b6572')
-    polygon(ctx, [[-95, -15], [105, -15], [100, -8], [-95, -8]], '#b7dcc9')
-    stroke(ctx, [[-80, 11], [84, 11]], '#3b9a9c', 4)
-    stroke(ctx, [[-79, -22], [78, -22]], '#d2e8d4', 2)
-  } else {
-    ctx.setLineDash([6, 5])
-    stroke(ctx, [[-95, -15], [100, -15], [81, 19], [-72, 19], [-95, -15]], '#a3cfcdac', 2)
-    ctx.setLineDash([])
-  }
-  if (progress > 1) {
-    polygon(ctx, [[-35, -18], [-27, -50], [34, -50], [54, -18]], '#f3e6c6')
-    polygon(ctx, [[-23, -45], [30, -45], [43, -28], [-29, -28]], '#346784')
-    stroke(ctx, [[-7, -44], [-10, -29]], '#b6d8d2', 2)
-    stroke(ctx, [[14, -44], [16, -29]], '#b6d8d2', 2)
-  }
-  if (progress > 2) {
-    stroke(ctx, [[21, -49], [21, -72], [39, -72]], '#3e606a', 3)
-    oval(ctx, 39, -72, 11, 11, '#ffde7a3d')
-    oval(ctx, 39, -72, 4, 4, '#fff2a1')
-  }
+  polygon(ctx, [[-95, -9], [100, -9], [82, 19], [-72, 19]], '#1b6572')
+  polygon(ctx, [[-95, -15], [105, -15], [100, -8], [-95, -8]], '#b7dcc9')
+  stroke(ctx, [[-80, 11], [84, 11]], '#3b9a9c', 4)
+  stroke(ctx, [[-79, -22], [78, -22]], '#d2e8d4', 2)
+  polygon(ctx, [[-35, -18], [-27, -50], [34, -50], [54, -18]], '#f3e6c6')
+  polygon(ctx, [[-23, -45], [30, -45], [43, -28], [-29, -28]], '#346784')
+  stroke(ctx, [[-7, -44], [-10, -29]], '#b6d8d2', 2)
+  stroke(ctx, [[14, -44], [16, -29]], '#b6d8d2', 2)
+  stroke(ctx, [[21, -49], [21, -72], [39, -72]], '#3e606a', 3)
+  oval(ctx, 39, -72, 11, 11, '#ffde7a3d')
+  oval(ctx, 39, -72, 4, 4, '#fff2a1')
   ctx.restore()
 }
 
@@ -309,45 +269,151 @@ function nut(ctx, part, clock, index) {
   ctx.restore()
 }
 
-function avatar(ctx, x, y, pose, ghost = false) {
-  const stride = pose.air ? .62 : Math.sin(pose.time * (pose.fast ? 21 : 16))
-  const bob = pose.air ? 0 : Math.abs(stride) * 2.4
+const runnerInk = '#192733'
+const hairInk = '#302735'
+
+function runnerHead(ctx, x, y, runner, scale = 1) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(scale, scale)
+  const longHair = runner.hair === 'bob'
+  const swept = runner.hair === 'sweep'
+  if (longHair) {
+    round(ctx, -13, -7, 19, 21, [7, 5, 8, 8], runnerInk)
+    round(ctx, -11.7, -7, 17, 19, [7, 5, 7, 6], '#654051')
+  }
+  oval(ctx, .1, -.1, 12.6, 11.1, runnerInk)
+  oval(ctx, 2, 0, 11, 9.7, runner.skin)
+  oval(ctx, 11.7, 1.2, 2.9, 2.6, runner.skin)
+  oval(ctx, -9, 2.3, 3.8, 3.9, runner.skin)
+  oval(ctx, -9.4, 2.7, 1.4, 2, '#c47b6b')
+  polygon(ctx, [[-10, -7], [9, -8], [5, -3.9], [-1, -2.8], [-4.1, 1.2], [-7.6, -.4], [-9.4, -.4]], hairInk)
+  if (longHair) {
+    round(ctx, -12.4, -4, 4.7, 16, [2, 3, 3, 4], '#512f43')
+    stroke(ctx, [[-10.6, 1.3], [-10.6, 6.4], [-9.5, 8.6]], '#8b5d6b', 1.15)
+  } else if (runner.hair === 'part') {
+    polygon(ctx, [[-8, -5.1], [2.3, -5.4], [-1.3, -.8], [-3, -2.7], [-6.9, -.8]], '#564050')
+  }
+  oval(ctx, -.4, 4, 2.25, 1.35, '#e9927b')
+  stroke(ctx, [[6, 5.6], [8.3, 6.35], [10.4, 5.2]], '#9c524a', 1.05)
+  if (runner.hair === 'frames') {
+    round(ctx, .2, -3.7, 7.9, 7.5, 1.65, '#302831')
+    round(ctx, 8.5, -3.6, 6, 7.1, 1.45, '#302831')
+    stroke(ctx, [[-5, -2], [.6, -.8], [12, -.8]], '#302831', 1.6)
+    round(ctx, 1.9, -2.5, 4.7, 4.9, .75, '#f6ddbd')
+    round(ctx, 9.7, -2.4, 3.6, 4.6, .65, '#f6ddbd')
+    oval(ctx, 5.25, -.1, .95, 1.6, runnerInk)
+    oval(ctx, 12, -.1, .75, 1.45, runnerInk)
+  } else {
+    oval(ctx, 4.2, -.75, 1.85, 2.7, '#fff6dc')
+    oval(ctx, 10.2, -.95, 1.48, 2.45, '#fff6dc')
+    oval(ctx, 4.8, -.6, 1.16, 2.1, runnerInk)
+    oval(ctx, 10.7, -.8, .98, 1.92, runnerInk)
+    if (longHair) stroke(ctx, [[2.65, -2.2], [3.6, -3.55], [5.4, -3.25]], hairInk, .95)
+  }
+
+  const capX = swept ? -17 : -13.7
+  const capY = swept ? -1.5 : 0
+  const capWidth = swept ? 22.5 : 27.9
+  round(ctx, capX, -18.2 + capY, capWidth, 13.9, [10, 11, 2, 2], runnerInk)
+  round(ctx, capX + 1.2, -17 + capY, capWidth - 2.4, 11.8, [9, 9, 1, 1], runner.helmet)
+  round(ctx, capX + 6.1, -16.4 + capY, 6, 5.6, [3, 2, 1, 1], '#ffffff47')
+  round(ctx, capX - 1, -8.6 + capY, capWidth + 4, 4.1, 2, runnerInk)
+  round(ctx, capX, -8.5 + capY, capWidth + 1.9, 2.7, 1.2, runner.visor)
+  if (swept) {
+    ctx.beginPath()
+    ctx.moveTo(-3, -4)
+    ctx.bezierCurveTo(-4, -10, 1, -15, 8, -17.4)
+    ctx.quadraticCurveTo(12, -18.9, 15.5, -21)
+    ctx.quadraticCurveTo(17, -12, 11.5, -7)
+    ctx.quadraticCurveTo(4, -6.6, -3, -4)
+    ctx.fillStyle = hairInk
+    ctx.fill()
+    stroke(ctx, [[3.9, -10.4], [8.4, -13.4], [12.2, -15.4]], '#815449', 1.4)
+  }
+  ctx.restore()
+}
+
+function limb(ctx, points, fill, width) {
+  stroke(ctx, points, runnerInk, width + 2.3)
+  stroke(ctx, points, fill, width)
+}
+
+function boot(ctx, x, y, fill) {
+  round(ctx, x - 4, y - 5.3, 13, 7, 2.8, runnerInk)
+  round(ctx, x - 2.7, y - 4.9, 10.6, 4.25, [2, 3, 2, 1], fill)
+  round(ctx, x + 2, y - 4.6, 3.7, 1.55, .7, '#e8c5a2')
+}
+
+function avatar(ctx, x, y, pose, runner) {
+  const stride = pose.still ? 0 : pose.air ? .72 : Math.sin(pose.time * (pose.fast ? 21 : 16))
+  const bob = pose.air || pose.slide ? 0 : Math.abs(stride) * 1.6
   ctx.save()
   ctx.translate(x, y - bob)
-  if (ghost) ctx.globalAlpha = .4
-  const teal = ghost ? '#70f2f1' : '#008783'
-  const boot = ghost ? '#4ea8b9' : '#734833'
-  const glove = ghost ? '#c2ffff' : '#ffdb9b'
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  if (pose.ghost) ctx.globalAlpha = .38
   if (pose.slide) {
-    oval(ctx, -7, -3, 22, 3, '#b6e2d169')
-    stroke(ctx, [[-4, -6], [-19, -3], [-23, -5]], boot, 6)
-    stroke(ctx, [[-8, -6], [5, -12]], teal, 12)
-    oval(ctx, 12, -13, 7, 5, glove)
-    round(ctx, 7, -20, 15, 6, 3, '#ffa64b')
-    stroke(ctx, [[8, -9], [18, -6]], glove, 4)
+    limb(ctx, [[-2, -9], [-13, -5], [-21, -4]], runner.shade, 6)
+    boot(ctx, -22, -2, '#9b6a50')
+    limb(ctx, [[-6, -8], [5, -11]], runner.suit, 11)
+    stroke(ctx, [[-2, -12], [3, -13.3]], runner.tint, 2.5)
+    limb(ctx, [[6, -10], [13, -6], [21, -8]], runner.skin, 4.4)
+    runnerHead(ctx, 14.8, -11, runner, .74)
     ctx.restore()
     return
   }
-  ctx.rotate(pose.hurt ? -.13 : pose.air ? .10 : .045)
-  const lead = stride * 11
-  const kick = pose.air ? 6 : Math.abs(stride) * 6
-  stroke(ctx, [[-5, -18], [4 - lead, -10], [-lead, -3 - kick]], boot, 6)
-  stroke(ctx, [[5, -18], [lead, -10 - kick], [lead + 6, -3]], boot, 6)
-  round(ctx, lead + 1, -5, 11, 5, 2, '#332e32')
-  stroke(ctx, [[-5, -28], [-5 - lead, -21 - kick], [-9 - lead, -22]], '#e8c193', 5.6)
-  round(ctx, -9, -31, 19, 18, 5, teal)
-  round(ctx, -5, -29, 4.3, 12, 2, '#ffc86f')
-  round(ctx, 3, -29, 4.3, 12, 2, '#ffc86f')
-  oval(ctx, 5, -37, 10, 8.4, ghost ? '#adffff' : '#eeb586')
-  oval(ctx, 10.5, -37.6, 1.4, 2, '#182d3c')
-  round(ctx, -8, -47, 22, 11, [6, 7, 1, 1], ghost ? '#99ffed' : '#ff9a39')
-  round(ctx, -10, -38.5, 27, 3.7, 2, ghost ? '#d2ffed' : '#f6c367')
-  stroke(ctx, [[6, -27], [12 + lead / 2, -21], [14 + lead / 2, -24 - kick]], glove, 6)
+
+  ctx.rotate(pose.hurt ? -.14 : pose.air ? .11 : .045)
+  const hip = -14.5 * runner.legLength
+  const shoulder = hip - 15.5
+  const body = 9.8 * runner.build
+  const lead = stride * 10
+  const heel = pose.air ? 7 : Math.abs(stride) * 5
+  const backX = pose.still ? -6 : -lead - 3
+  const frontX = pose.still ? 4 : lead + 2.5
+  const backY = -2 - (stride > 0 ? heel : 0)
+  const frontY = -2 - (stride < 0 ? heel : 0)
+  limb(ctx, [[-4, hip], [backX * .66, hip * .49 - heel * .3], [backX, backY]], runner.shade, 6 * runner.build)
+  boot(ctx, backX, backY, '#765447')
+  limb(ctx, [[3.4, hip], [frontX * .6 + 2, hip * .51], [frontX, frontY]], runner.suit, 6.5 * runner.build)
+  boot(ctx, frontX, frontY, '#ac7650')
+
+  limb(ctx, [[-body + 2, shoulder + 4], [-body - 3 - lead * .5, shoulder + 11], [-body - 6 - lead * .35, shoulder + 10 - heel * .4]], runner.skin, 4.8)
+  round(ctx, -body - 1, shoulder, 2 * body + 2, 17.8, [6, 6, 4, 4], runnerInk)
+  round(ctx, -body + .35, shoulder + .9, 2 * body - .7, 15.6, [5, 5, 4, 3], runner.suit)
+  round(ctx, -body + 2.8, shoulder + 2.6, 3.4, 11.1, 1.2, runner.tint)
+  round(ctx, body - 6, shoulder + 2.6, 3.5, 11.1, 1.2, runner.tint)
+  round(ctx, -body + 1.2, shoulder + 12.3, 2 * body - 2.3, 2.2, 1, runner.shade)
+  round(ctx, -.8, shoulder + 6.2, 3, 2.6, .7, '#edf1dc')
+
+  runnerHead(ctx, 1.8, shoulder - 6.8, runner)
+  limb(ctx, [[body - 1, shoulder + 5], [body + 4 + lead * .48, shoulder + 10], [body + 7 + lead * .5, shoulder + 7.5 - heel * .55]], runner.skin, 5.2)
   if (pose.cargo === 'production') {
-    round(ctx, -16, -30, 14, 17, 3, '#ae744d')
-    stroke(ctx, [[-11, -28], [-11, -15]], '#f5c681', 3)
+    round(ctx, -body - 9, shoulder + 2, 14, 16, 3, runnerInk)
+    round(ctx, -body - 8, shoulder + 3, 12, 14, 2, '#bd855a')
+    stroke(ctx, [[-body - 4, shoulder + 5], [-body - 4, shoulder + 15]], '#f7cb88', 2.4)
   } else if (pose.cargo) {
-    round(ctx, -14, -28, 9, 12, 1.6, pose.cargo === 'detail' ? '#91ddeb' : '#f2e4bb')
+    round(ctx, -body - 6, shoulder + 4, 9, 12.5, 1.6, runnerInk)
+    round(ctx, -body - 5, shoulder + 5, 7, 10.5, 1, pose.cargo === 'detail' ? '#91ddeb' : '#f2e4bb')
+    stroke(ctx, [[-body - 3, shoulder + 8], [-body, shoulder + 8]], '#527284', .9)
+  }
+  ctx.restore()
+}
+
+export function paintRunner(canvas, runner, faceOnly = false) {
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.save()
+  ctx.translate(canvas.width / 2, canvas.height * (faceOnly ? .57 : .9))
+  const scale = canvas.height / (faceOnly ? 40 : 72)
+  ctx.scale(scale, scale)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  if (faceOnly) runnerHead(ctx, -1, 0, runner)
+  else {
+    oval(ctx, 0, 1.7, 19, 3.05, '#071c374a')
+    avatar(ctx, -1, 0, { still: true }, runner)
   }
   ctx.restore()
 }
@@ -366,8 +432,9 @@ function finishGate(ctx, x) {
   ctx.fillText('보고', x, -124)
 }
 
-export function mountTrack(canvas, reduce) {
+export function mountTrack(canvas, reduce, record) {
   const ctx = canvas.getContext('2d')
+  const ghostRunner = findRunner(record?.runner)
   let size
   let particles = []
   const resize = () => {
@@ -385,14 +452,16 @@ export function mountTrack(canvas, reduce) {
 
   return {
     burst(run, event) {
-      if (reduce || !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
-      const color = { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
+      const skill = `${run.runner?.id}:${event}`
+      const activeSkill = skill === 'gu:jump' || skill === 'kim:slide' || skill === 'jo:bolt'
+      if (reduce || !activeSkill && !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
+      const color = activeSkill ? run.runner.tint : { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
       for (let i = 0; i < 6; i += 1) {
         particles.push({ x: run.x, y: run.y + (event === 'bolt' ? 24 : 4), at: run.time,
           vx: -94 + i * 24, vy: 43 + Math.sin(i) * 65, color })
       }
     },
-    draw(run, ghost) {
+    draw(run) {
       const { width, height, ratio } = size
       const desiredWidth = width < 550 ? 475 : Math.min(820, width * 1.09)
       const scale = Math.min(width / desiredWidth, height / 345)
@@ -421,14 +490,14 @@ export function mountTrack(canvas, reduce) {
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
       const station = run.course.length - 395
       if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
-      const prior = ghostPosition(ghost, run.time)
+      const prior = ghostPosition(record?.ghost, run.time)
       if (prior && prior.x > camera - 50 && prior.x < camera + worldWidth + 50 && prior.y > -60) {
-        avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: run.time, slide: prior.slide }, true)
+        avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: reduce ? 0 : run.time, slide: prior.slide, ghost: true }, ghostRunner)
       }
       if (run.recovery <= 0) {
         if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
         avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
-          cargo: jobs[run.stage].id, slide: isSliding(run) })
+          cargo: jobs[run.stage].id, slide: isSliding(run) }, run.runner)
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {
@@ -441,22 +510,4 @@ export function mountTrack(canvas, reduce) {
     },
     close() { observer.disconnect() },
   }
-}
-
-export function paintDock(canvas, progress) {
-  const bounds = canvas.getBoundingClientRect()
-  if (!bounds.width || !bounds.height) return
-  const ratio = Math.min(2, devicePixelRatio || 1)
-  canvas.width = Math.round(bounds.width * ratio)
-  canvas.height = Math.round(bounds.height * ratio)
-  const ctx = canvas.getContext('2d')
-  const field = 450
-  const scale = bounds.width / field
-  const height = bounds.height / scale
-  ctx.setTransform(scale * ratio, 0, 0, scale * ratio, 0, 0)
-  drawHarbor(ctx, field, height * 1.5, height * .64, 0, 0, inks.day)
-  oval(ctx, field * .54, height * .72, 110, 11, '#123e5763')
-  paintedShip(ctx, field * .54, height * .68, Math.min(1.33, height / 91), progress)
-  polygon(ctx, [[0, height], [0, height * .72], [137, height * .76], [158, height]], '#34556a')
-  stroke(ctx, [[0, height * .72], [137, height * .76]], '#f7c789', 2.8)
 }
