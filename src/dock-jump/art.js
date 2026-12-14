@@ -1,12 +1,17 @@
-import { ghostPosition, isSliding, obstacleBottom, obstacleX } from './model.js'
+import { activeUltimate, ghostPosition, isBoarding, isEvading, isSliding, obstaclePosition } from './model.js'
 import { jobs } from './courses.js'
 import { findRunner } from './runners.js'
 import { oval, polygon, round, stroke } from './canvas-shapes.js'
+import { makeBlueprintSheets } from './blueprints.js'
+import { makeShipSprite, paintShipSprite } from './fleet-art.js'
+import { paintBreach, paintPotion, paintRide } from './ultimate-art.js'
+import { boardingKick, boardingTime } from './ultimates.js'
 
 const inks = {
   day: { sky: '#4b9fd6', horizon: '#e7f4e2', hill: '#6bacc6', shop: '#47778e', sea: '#288fa8', wash: '#70d4d7', light: '#fff4c8' },
   evening: { sky: '#46518c', horizon: '#ffd5a2', hill: '#817fa5', shop: '#535677', sea: '#296d8b', wash: '#8ebac5', light: '#ffeab7' },
 }
+const airRollDuration = .32
 
 const wrap = (index, width) => ((index % width) + width) % width
 const drawRange = (camera, width, step, offset, paint) => {
@@ -149,38 +154,68 @@ function propLabel(ctx, text, x, y, color = '#f7ffe9', size = 12) {
   ctx.fillText(text, x, y)
 }
 
-function designOffice(ctx, width, field, ground, camera, detailed) {
+function requirementsOffice(ctx, width, field, ground, camera) {
   const paint = ctx.createLinearGradient(0, 0, 0, ground)
-  paint.addColorStop(0, detailed ? '#102f4a' : '#9fc9d0')
-  paint.addColorStop(1, detailed ? '#397b91' : '#eaf2db')
+  paint.addColorStop(0, '#52788e')
+  paint.addColorStop(.62, '#92bdbd')
+  paint.addColorStop(1, '#c8dbc6')
   ctx.fillStyle = paint
   ctx.fillRect(0, 0, width, field)
-  ctx.fillStyle = detailed ? '#133649' : '#617f87'
-  ctx.fillRect(0, ground - 14, width, field - ground + 14)
-  drawRange(camera, width, 233, .53, (x, index) => {
-    const top = ground - 213 + wrap(index, 2) * 21
-    round(ctx, x + 17, top, 183, 153, 9, detailed ? '#163851' : '#729ca7')
-    round(ctx, x + 23, top + 6, 171, 134, 5, detailed ? '#225371' : '#c4e6e2')
-    if (detailed) {
-      for (let line = 1; line <= 7; line += 1) {
-        stroke(ctx, [[x + 25 + line * 21, top + 8], [x + 25 + line * 21, top + 138]], '#75c6da40')
+  ctx.fillStyle = '#668591'
+  ctx.fillRect(0, ground - 13, width, field - ground + 13)
+  drawRange(camera, width, 342, .39, (x, index) => {
+    const top = ground - 227
+    round(ctx, x + 12, top + 4, 314, 151, 7, '#29475e52')
+    round(ctx, x + 8, top, 314, 148, 7, '#3c6072')
+    if (wrap(index, 2) === 0) {
+      round(ctx, x + 14, top + 6, 302, 135, 4, '#dae4d3')
+      round(ctx, x + 25, top + 16, 137, 24, 4, '#557d79')
+      propLabel(ctx, '선주 요구 검토', x + 93, top + 32, '#f4f4d9', 13)
+      for (const [i, label] of ['POR', 'POS', 'BS', '계약서'].entries()) {
+        const left = x + 25 + i * 69
+        round(ctx, left, top + 52, 57, 36, 3, ['#d8ba89', '#acc8c7', '#c0d19e', '#dbc1af'][i])
+        stroke(ctx, [[left + 10, top + 79], [left + 44, top + 79]], '#63817e9c', 1)
+        propLabel(ctx, label, left + 28, top + 72, '#365660', 12)
       }
-      for (let line = 1; line <= 6; line += 1) {
-        stroke(ctx, [[x + 23, top + 7 + line * 19], [x + 193, top + 7 + line * 19]], '#75c6da40')
-      }
-      stroke(ctx, [[x + 44, top + 83], [x + 70, top + 44], [x + 153, top + 44], [x + 174, top + 77], [x + 84, top + 91], [x + 44, top + 83]], '#a2e3dc', 2)
-      stroke(ctx, [[x + 127, top + 49], [x + 127, top + 78], [x + 155, top + 78]], '#dcbe80', 2)
-      propLabel(ctx, '배치도', x + 110, top + 121, '#b8d8e3', 13)
+      stroke(ctx, [[x + 33, top + 101], [x + 83, top + 109], [x + 279, top + 109], [x + 267, top + 124],
+        [x + 60, top + 124], [x + 33, top + 101]], '#648e8d', 2)
+      stroke(ctx, [[x + 102, top + 108], [x + 116, top + 96], [x + 173, top + 96], [x + 189, top + 108]], '#648e8d', 1.4)
+      stroke(ctx, [[x + 41, top + 119], [x + 285, top + 119]], '#7da5a19c', 1)
     } else {
-      polygon(ctx, [[x + 23, top + 124], [x + 58, top + 100], [x + 100, top + 111], [x + 139, top + 91], [x + 193, top + 108], [x + 193, top + 140], [x + 23, top + 140]], '#a2cccf')
-      stroke(ctx, [[x + 106, top + 7], [x + 106, top + 139]], '#668d9a', 3)
-      stroke(ctx, [[x + 24, top + 72], [x + 193, top + 72]], '#668d9a', 3)
-      ctx.fillStyle = '#c7ab84'
-      ctx.fillRect(x - 17, ground - 38, 176, 10)
-      ctx.fillStyle = '#536d7a'
-      ctx.fillRect(x + 7, ground - 30, 8, 22)
-      ctx.fillRect(x + 138, ground - 30, 8, 22)
+      round(ctx, x + 14, top + 6, 302, 135, 4, '#b5d4d4')
+      polygon(ctx, [[x + 15, top + 109], [x + 81, top + 78], [x + 142, top + 105],
+        [x + 231, top + 75], [x + 315, top + 98], [x + 315, top + 140], [x + 15, top + 140]], '#83b0b9')
+      polygon(ctx, [[x + 183, top + 6], [x + 222, top + 6], [x + 140, top + 140], [x + 101, top + 140]], '#d8ebe551')
+      stroke(ctx, [[x + 113, top + 7], [x + 113, top + 139]], '#507683', 4)
+      stroke(ctx, [[x + 218, top + 7], [x + 218, top + 139]], '#507683', 4)
+      stroke(ctx, [[x + 16, top + 65], [x + 314, top + 65]], '#507683', 4)
     }
+    const desk = ground - 51
+    polygon(ctx, [[x + 34, desk], [x + 304, desk], [x + 324, desk + 13], [x + 18, desk + 13]], '#ad987f')
+    round(ctx, x + 24, desk + 11, 292, 8, 2, '#73818a')
+    stroke(ctx, [[x + 47, desk + 18], [x + 47, ground - 9], [x + 288, ground - 9], [x + 288, desk + 18]], '#536e7f', 5)
+    polygon(ctx, [[x + 130, desk - 4], [x + 218, desk - 4], [x + 230, desk + 6], [x + 117, desk + 6]], '#d9e1ce')
+    round(ctx, x + 268, desk - 20, 20, 22, 3, '#4d7886')
+    round(ctx, x + 288, desk - 16, 13, 18, 3, '#7d9997')
+    stroke(ctx, [[x + 89, desk], [x + 89, desk - 31], [x + 110, desk - 43], [x + 128, desk - 31]], '#617c84', 3)
+    stroke(ctx, [[x + 119, desk - 31], [x + 138, desk - 31]], '#f0c38b', 5)
+  })
+}
+
+function detailedOffice(ctx, width, field, ground, camera, sheets) {
+  const wall = ctx.createLinearGradient(0, 0, 0, ground)
+  wall.addColorStop(0, '#102b44')
+  wall.addColorStop(1, '#3c7886')
+  ctx.fillStyle = wall
+  ctx.fillRect(0, 0, width, field)
+  ctx.fillStyle = '#233f52'
+  ctx.fillRect(0, ground - 19, width, field - ground + 19)
+  drawRange(camera, width, 386, .58, (x, index) => {
+    const y = ground - 226 + wrap(index, 2) * 6
+    round(ctx, x + 21, y + 6, 354, 202, 7, '#0e263d9c')
+    ctx.drawImage(sheets[wrap(index, sheets.length)], x + 16, y, 354, 202)
+    round(ctx, x + 158, y - 2, 71, 5, 2, '#84a9b6')
+    stroke(ctx, [[x + 8, ground - 18], [x + 376, ground - 18]], '#81a5ae', 2)
   })
 }
 
@@ -202,7 +237,31 @@ function trialBridge(ctx, width, ground, camera) {
   })
 }
 
-function obstacleArt(ctx, obstacle, x, bottom) {
+function flyingPaper(ctx, obstacle, position, reduce) {
+  const { x, bottom, age } = position
+  const { width, height, overhead, label } = obstacle
+  const y = -bottom - height / 2
+  const accent = overhead ? '#a0e7d9' : '#ffd196'
+  stroke(ctx, [[x + width / 2 + 8, y - 5], [x + width / 2 + 47, y - 5]], '#f4ffff9c', 2.2)
+  stroke(ctx, [[x + width / 2 + 5, y + 4], [x + width / 2 + 34, y + 4]], '#cdeaeeb8', 1.5)
+  ctx.save()
+  ctx.translate(x, y)
+  if (!reduce) ctx.rotate(.08 * Math.sin(age * 12) + .035)
+  round(ctx, -width / 2 - 2, -height / 2 - 1, width + 4, height + 3, 4, '#233e53')
+  round(ctx, -width / 2, -height / 2, width, height, 3, '#fff6dc')
+  round(ctx, -width / 2 + 2, -height / 2 + 2, 14, height - 4, 2, accent)
+  polygon(ctx, [[width / 2 - 8, -height / 2], [width / 2, -height / 2 + 7], [width / 2 - 8, -height / 2 + 7]], '#b7ccc2')
+  propLabel(ctx, overhead ? '↓' : '↑', -width / 2 + 9, 4.5, '#28414f', 13)
+  propLabel(ctx, label, 7.8, 4, '#243b4d', label === '계약서' ? 11.5 : 15)
+  ctx.restore()
+}
+
+function obstacleArt(ctx, obstacle, position, reduce) {
+  const { x, bottom } = position
+  if (obstacle.kind === 'paper') {
+    flyingPaper(ctx, obstacle, position, reduce)
+    return
+  }
   const y = -bottom
   const left = x - obstacle.width / 2
   const width = obstacle.width
@@ -212,17 +271,6 @@ function obstacleArt(ctx, obstacle, x, bottom) {
     round(ctx, left, y - height, width, height, 4, '#213c50')
     stroke(ctx, [[left + 3, y - 4], [left + width - 3, y - 4]], '#ffc175', 4)
     propLabel(ctx, '↓ 슬라이드', x, y - 10, '#fff0c2', 10)
-    return
-  }
-  if (obstacle.look === 'files' || obstacle.look === 'plans') {
-    const top = y - height
-    round(ctx, left, top, width, height, 4, '#536e84')
-    round(ctx, left + 4, top + 3, width - 8, height - 7, 2, '#fff0ca')
-    for (let row = 8; row < height - 6; row += 7) {
-      stroke(ctx, [[left + 6, top + row], [left + width - 6, top + row]], '#b8c0aa', 1.5)
-    }
-    round(ctx, left + 8, top + 7, width - 16, height - 14, 2, obstacle.look === 'files' ? '#e3c48a' : '#6999b0')
-    propLabel(ctx, obstacle.look === 'files' ? '요구' : '도면', x, y - height / 2 + 4, obstacle.look === 'files' ? '#4c493d' : '#e9ffff')
     return
   }
   if (obstacle.look === 'spec' || obstacle.look === 'reel') {
@@ -350,6 +398,7 @@ function avatar(ctx, x, y, pose, runner) {
   const bob = pose.air || pose.slide ? 0 : Math.abs(stride) * 1.6
   ctx.save()
   ctx.translate(x, y - bob)
+  if (pose.scale) ctx.scale(pose.scale, pose.scale)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (pose.ghost) ctx.globalAlpha = .38
@@ -364,22 +413,36 @@ function avatar(ctx, x, y, pose, runner) {
     return
   }
 
-  ctx.rotate(pose.hurt ? -.14 : pose.air ? .11 : .045)
   const hip = -14.5 * runner.legLength
   const shoulder = hip - 15.5
+  const roll = pose.roll ?? 0
+  const tuck = Math.sin(roll * Math.PI)
+  if (roll) {
+    const pivotY = shoulder + 3
+    ctx.translate(2, pivotY)
+    ctx.rotate(roll * 2 * Math.PI)
+    ctx.translate(-2, -pivotY)
+  }
+  ctx.rotate(pose.hurt ? -.14 : pose.air ? .11 : .045)
   const body = 9.8 * runner.build
   const lead = stride * 10
   const heel = pose.air ? 7 : Math.abs(stride) * 5
-  const backX = pose.still ? -6 : -lead - 3
-  const frontX = pose.still ? 4 : lead + 2.5
-  const backY = -2 - (stride > 0 ? heel : 0)
-  const frontY = -2 - (stride < 0 ? heel : 0)
-  limb(ctx, [[-4, hip], [backX * .66, hip * .49 - heel * .3], [backX, backY]], runner.shade, 6 * runner.build)
+  const backX = pose.still ? -6 : -lead - 3 + tuck * 10
+  const frontX = pose.still ? 4 : lead + 2.5 - tuck * 2
+  const backY = -2 - (stride > 0 ? heel : 0) - tuck * 7
+  const frontY = -2 - (stride < 0 ? heel : 0) - tuck * 12
+  limb(ctx, [
+    [-4, hip], [backX * .66 + tuck * 2, hip * .49 - heel * .3 - tuck * 4], [backX, backY],
+  ], runner.shade, 6 * runner.build)
   boot(ctx, backX, backY, '#765447')
-  limb(ctx, [[3.4, hip], [frontX * .6 + 2, hip * .51], [frontX, frontY]], runner.suit, 6.5 * runner.build)
+  limb(ctx, [[3.4, hip], [frontX * .6 + 2 + tuck * 4, hip * .51 - tuck * 8], [frontX, frontY]], runner.suit, 6.5 * runner.build)
   boot(ctx, frontX, frontY, '#ac7650')
 
-  limb(ctx, [[-body + 2, shoulder + 4], [-body - 3 - lead * .5, shoulder + 11], [-body - 6 - lead * .35, shoulder + 10 - heel * .4]], runner.skin, 4.8)
+  limb(ctx, [
+    [-body + 2, shoulder + 4],
+    [-body - 3 - lead * .5 + tuck * 8, shoulder + 11],
+    [-body - 6 - lead * .35 + tuck * 13, shoulder + 10 - heel * .4 + tuck * 6],
+  ], runner.skin, 4.8)
   round(ctx, -body - 1, shoulder, 2 * body + 2, 17.8, [6, 6, 4, 4], runnerInk)
   round(ctx, -body + .35, shoulder + .9, 2 * body - .7, 15.6, [5, 5, 4, 3], runner.suit)
   round(ctx, -body + 2.8, shoulder + 2.6, 3.4, 11.1, 1.2, runner.tint)
@@ -387,8 +450,12 @@ function avatar(ctx, x, y, pose, runner) {
   round(ctx, -body + 1.2, shoulder + 12.3, 2 * body - 2.3, 2.2, 1, runner.shade)
   round(ctx, -.8, shoulder + 6.2, 3, 2.6, .7, '#edf1dc')
 
-  runnerHead(ctx, 1.8, shoulder - 6.8, runner)
-  limb(ctx, [[body - 1, shoulder + 5], [body + 4 + lead * .48, shoulder + 10], [body + 7 + lead * .5, shoulder + 7.5 - heel * .55]], runner.skin, 5.2)
+  runnerHead(ctx, 1.8, shoulder - 6.8 + tuck * 2, runner)
+  limb(ctx, [
+    [body - 1, shoulder + 5],
+    [body + 4 + lead * .48 - tuck * 3, shoulder + 10],
+    [body + 7 + lead * .5 - tuck * 7, shoulder + 7.5 - heel * .55 + tuck * 9],
+  ], runner.skin, 5.2)
   if (pose.cargo === 'production') {
     round(ctx, -body - 9, shoulder + 2, 14, 16, 3, runnerInk)
     round(ctx, -body - 8, shoulder + 3, 12, 14, 2, '#bd855a')
@@ -432,11 +499,21 @@ function finishGate(ctx, x) {
   ctx.fillText('보고', x, -124)
 }
 
+function handoffSign(ctx, x) {
+  stroke(ctx, [[x + 20, -5], [x + 20, -78], [x - 10, -78]], '#3f6579', 3.6)
+  round(ctx, x - 41, -91, 62, 23, 4, '#1d6262')
+  propLabel(ctx, '인계', x - 10, -75, '#e1ffdb', 12)
+}
+
 export function mountTrack(canvas, reduce, record) {
   const ctx = canvas.getContext('2d')
   const ghostRunner = findRunner(record?.runner)
   let size
   let particles = []
+  let blueprints
+  let supportShip
+  let airRollStart = -Infinity
+  let departure
   const resize = () => {
     const bounds = canvas.getBoundingClientRect()
     const width = Math.max(1, bounds.width)
@@ -452,12 +529,16 @@ export function mountTrack(canvas, reduce, record) {
 
   return {
     burst(run, event) {
+      if (event === 'air' && !reduce) airRollStart = run.motionTime
+      if (event === 'dismount' && !reduce) departure = { x: run.x + 24, y: -run.y, at: run.motionTime }
       const skill = `${run.runner?.id}:${event}`
       const activeSkill = skill === 'gu:jump' || skill === 'kim:slide' || skill === 'jo:bolt'
-      if (reduce || !activeSkill && !['bolt', 'land', 'air', 'hit', 'shortcut', 'fall', 'slide'].includes(event)) return
-      const color = activeSkill ? run.runner.tint : { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
+      const rideEvent = ['board', 'board-flip', 'ultimate', 'dash-evade', 'ultimate-guard'].includes(event)
+      const color = activeSkill ? run.runner.tint : rideEvent ? run.ship.tint
+        : { bolt: '#ffd276', land: '#dcf5e2', air: '#fff0bd', hit: '#ff9c78', shortcut: '#85f1db', fall: '#aae6f2', slide: '#b2e1d9' }[event]
+      if (reduce || !color) return
       for (let i = 0; i < 6; i += 1) {
-        particles.push({ x: run.x, y: run.y + (event === 'bolt' ? 24 : 4), at: run.time,
+        particles.push({ x: run.x, y: run.y + (event === 'bolt' || rideEvent ? 24 : 4), at: run.time,
           vx: -94 + i * 24, vy: 43 + Math.sin(i) * 65, color })
       }
     },
@@ -470,7 +551,8 @@ export function mountTrack(canvas, reduce, record) {
       const ground = field * .73 + Math.max(0, run.y + 60 - field * .7) * .55
       const camera = run.x - worldWidth * .24
       ctx.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
-      if (run.stage < 2) designOffice(ctx, worldWidth, field, ground, camera, run.stage === 1)
+      if (run.stage === 0) requirementsOffice(ctx, worldWidth, field, ground, camera)
+      else if (run.stage === 1) detailedOffice(ctx, worldWidth, field, ground, camera, blueprints ??= makeBlueprintSheets())
       else drawHarbor(ctx, worldWidth, field, ground, camera, run.motionTime, inks[run.stage === 3 || run.course.id === 'quay' ? 'evening' : 'day'])
       if (run.stage === 3) trialBridge(ctx, worldWidth, ground, camera)
       ctx.save()
@@ -479,15 +561,24 @@ export function mountTrack(canvas, reduce, record) {
       for (const deck of run.course.decks) {
         if (!deck.fast && Math.abs(deck.start - camera - worldWidth / 2) < worldWidth / 2) directionSign(ctx, deck.start + 32, deck.height)
       }
-      for (const obstacle of run.course.hazards) {
-        const x = obstacleX(obstacle, run.motionTime)
-        if (x > camera - 110 && x < camera + worldWidth + 110) obstacleArt(ctx, obstacle, x, obstacleBottom(obstacle, run.motionTime))
+      for (const [index, obstacle] of run.course.hazards.entries()) {
+        const impact = run.breaches.get(index)
+        const position = impact ?? obstaclePosition(run, obstacle)
+        if (!position || position.x < camera - 110 || position.x > camera + worldWidth + 110) continue
+        if (impact) paintBreach(ctx, obstacle, impact, run.motionTime, run.ship.tint, reduce)
+        else obstacleArt(ctx, obstacle, position, reduce)
       }
       for (const [index, part] of run.course.bolts.entries()) {
         if (run.collected.has(index) || part.x < camera - 20 || part.x > camera + worldWidth + 20) continue
         nut(ctx, part, reduce ? 0 : run.time, index)
       }
+      for (const [index, potion] of (run.course.potions ?? []).entries()) {
+        if (run.potions.has(index) || potion.x < camera - 25 || potion.x > camera + worldWidth + 25) continue
+        paintPotion(ctx, potion, run.motionTime, reduce)
+      }
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
+      const handoff = run.course.stops[run.stage]
+      if (run.quizzes[run.stage] && handoff > camera - 60 && handoff < camera + worldWidth + 60) handoffSign(ctx, handoff)
       const station = run.course.length - 395
       if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
       const prior = ghostPosition(record?.ghost, run.time)
@@ -495,9 +586,43 @@ export function mountTrack(canvas, reduce, record) {
         avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: reduce ? 0 : run.time, slide: prior.slide, ghost: true }, ghostRunner)
       }
       if (run.recovery <= 0) {
-        if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
-        avatar(ctx, run.x, -run.y, { air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
-          cargo: jobs[run.stage].id, slide: isSliding(run) }, run.runner)
+        const power = activeUltimate(run)
+        const boarding = isBoarding(run)
+        if (departure) {
+          const age = run.motionTime - departure.at
+          if (age < .34) {
+            ctx.save()
+            ctx.globalAlpha = (1 - age / .34) * .8
+            paintShipSprite(ctx, supportShip, departure.x + age * (run.vx + 230), departure.y + 26 * age, 192)
+            ctx.restore()
+          } else departure = null
+        }
+        if (run.ride) {
+          supportShip ??= makeShipSprite(run.ship)
+          const submerged = isEvading(run, power) || run.ship.ultimate.id === 'dive'
+          const pilot = paintRide(ctx, run, supportShip, boarding, submerged, reduce)
+          if (boarding) {
+            const approach = (run.motionTime - run.ride.startedAt) / boardingTime
+            const roll = reduce ? 0 : Math.max(0, (approach - boardingKick) / (1 - boardingKick))
+            avatar(ctx, run.x + (pilot.x - run.x) * approach ** 3, -run.y - 24 * approach ** 2,
+              { air: true, roll, scale: 1 - .28 * approach, cargo: jobs[run.stage].id }, run.runner)
+          } else avatar(ctx, pilot.x, pilot.y, { still: true, scale: .72 }, run.runner)
+        } else {
+          if (run.floor) oval(ctx, run.x, -run.y + 1, 15, 3, '#102c4066')
+          if (run.guardUntil > run.motionTime) {
+            oval(ctx, run.x, -run.y - 23, 26, 31, '#c1ffb13b')
+            ctx.beginPath()
+            ctx.ellipse(run.x, -run.y - 23, 26, 31, .12, -.32, Math.PI * 1.68)
+            ctx.strokeStyle = '#d9ffbd'
+            ctx.lineWidth = 2
+            ctx.stroke()
+          }
+          const progress = (run.motionTime - airRollStart) / airRollDuration
+          const roll = !run.floor && run.jumps === 2 && progress < 1 ? progress : 0
+          avatar(ctx, run.x, -run.y, {
+            air: !run.floor, fast: run.floor?.fast, time: reduce ? 0 : run.motionTime, hurt: run.hurt > 0,
+            cargo: jobs[run.stage].id, slide: isSliding(run), roll }, run.runner)
+        }
       }
       particles = particles.filter((particle) => run.time - particle.at < .38)
       for (const particle of particles) {

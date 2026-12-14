@@ -1,3 +1,5 @@
+import { ultimates } from './ultimates.js'
+
 export const planWidth = 560
 export const planHeight = 250
 
@@ -30,6 +32,41 @@ const modules = {
   lights: { name: '항해등', role: '다른 배가 어두울 때 우리 배의 방향을 알아보게 해요.', clue: '배의 옆에서 불빛이 보이는 함교 측면을 찾으세요.' },
 }
 
+const submarineAreas = [
+  { id: 'hull', name: '선체', stations: [
+    { id: 'shell', label: '선수 외피', x: 128, y: 166 },
+    { id: 'bulkheads', label: '선체 내부', x: 287, y: 176 },
+    { id: 'drive', label: '선미 추진부', x: 471, y: 167 },
+  ] },
+  { id: 'deck', name: '상부', stations: [
+    { id: 'bridge', label: '상부탑', x: 239, y: 116 },
+    { id: 'exhaust', label: '흡기 마스트대', x: 318, y: 79 },
+    { id: 'aft', label: '선미 조종부', x: 437, y: 126 },
+  ] },
+  { id: 'navigation', name: '항해', stations: [
+    { id: 'radar', label: '선수 감지부', x: 125, y: 143 },
+    { id: 'radio', label: '통신대', x: 327, y: 92 },
+    { id: 'lights', label: '관측대', x: 225, y: 81 },
+  ] },
+]
+
+const submarineModules = {
+  ...modules,
+  shell: { name: '압력선체', role: '물속에서 사람과 장비가 있는 내부 공간을 보호해요.', clue: '선수에서 선미까지 이어지는 바깥 골격입니다.' },
+  drive: { name: '수중 추진기', role: '물을 뒤로 밀어 잠수함을 움직여요.', clue: '선미의 추진부를 확인하세요.' },
+  bridge: { name: '상부탑', role: '선체 윗부분에서 관측과 통신에 쓰이는 마스트를 받쳐요.', clue: '선체 위쪽으로 솟은 부분입니다.' },
+  exhaust: { name: '흡기 마스트', role: '수면 위 공기가 들어오는 통로예요.', clue: '상부탑에서 공기 통로가 올라가는 자리예요.' },
+  aft: { name: '조종타', role: '물속에서 잠수함이 움직이는 방향을 바꿔요.', clue: '선미에서 물의 흐름에 닿는 자리입니다.' },
+  radar: { name: '항해 소나', role: '소리를 이용해 주변 수중 환경을 파악해요.', clue: '선수 쪽 감지부에 배치하세요.' },
+  radio: { name: '통신 마스트', role: '통신에 쓰는 신호를 주고받아요.', clue: '뒤쪽 마스트대에 달아요.' },
+  lights: { name: '관측 마스트', role: '수면 위 주변을 살필 때 쓰는 장치예요.', clue: '앞쪽 마스트대에 달아요.' },
+}
+
+export const starterShip = {
+  id: 'ulsan', name: '울산함', tint: '#a3efad', hullColor: '#497984',
+  parts: assemblyAreas.flatMap((area) => area.stations), ultimate: ultimates.ulsan,
+}
+
 export const shipPlans = [
   {
     id: 'opv', name: '원해경비함', designation: 'OPV', tint: '#81e4d1', hullColor: '#42767e',
@@ -49,11 +86,22 @@ export const shipPlans = [
     aft: { name: '헬기 격납고', role: '헬기를 날씨와 해풍으로부터 보호하고 점검하는 공간이에요.', clue: '뒤쪽 비행갑판과 이어지는 실내 작업 자리를 찾으세요.' },
     costs: [50, 65, 78, 86, 77, 96, 83, 87, 98],
   },
+  {
+    id: 'hds1500', name: 'HDS-1500', designation: '잠수함', submarine: true, tint: '#b69bff', hullColor: '#4e5d8e',
+    summary: '잠수함의 선체, 상부탑, 항해 장비를 조립해요.',
+    costs: [44, 57, 62, 63, 42, 63, 78, 61, 70],
+  },
+  {
+    id: 'hds3000', name: 'HDS-3000', designation: '잠수함', submarine: true, tint: '#71d8ff', hullColor: '#3e657d',
+    summary: '긴 선체와 상부 마스트를 갖춘 게임용 잠수함 모형이에요.',
+    costs: [54, 73, 80, 74, 63, 72, 96, 80, 98],
+  },
 ].map(({ costs, aft, ...ship }) => {
-  const parts = assemblyAreas.flatMap((area) => area.stations.map(({ id }) => ({
-    id, area: area.id, ...(id === 'aft' ? aft : modules[id]),
+  const areas = ship.submarine ? submarineAreas : assemblyAreas
+  const parts = areas.flatMap((area) => area.stations.map(({ id }) => ({
+    id, area: area.id, ...(ship.submarine ? submarineModules[id] : id === 'aft' ? aft : modules[id]),
   }))).map((part, index) => ({ ...part, cost: costs[index] }))
-  return { ...ship, parts, total: costs.reduce((sum, cost) => sum + cost, 0) }
+  return { ...ship, areas, parts, ultimate: ultimates[ship.id], total: costs.reduce((sum, cost) => sum + cost, 0) }
 })
 
 export function findShip(id) {
@@ -69,7 +117,22 @@ export function restoreFleet(saved, previousLevel = 0) {
 }
 
 export function collectedShips(fleet) {
-  return shipPlans.filter((ship) => fleet[ship.id].length === ship.parts.length).length
+  return readyShips(fleet).length - 1
+}
+
+export function readyShips(fleet) {
+  return [starterShip, ...shipPlans.filter((ship) => ship.parts.every(({ id }) => fleet[ship.id]?.includes(id)))]
+}
+
+export function equippedShip(fleet, id) {
+  return readyShips(fleet).find((ship) => ship.id === id) ?? starterShip
+}
+
+export function equipShip(save, id) {
+  const ship = equippedShip(save.fleet, id)
+  if (ship.id !== id) return false
+  save.equippedShip = id
+  return true
 }
 
 export function installPart(save, shipId, partId, stationId) {
