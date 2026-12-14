@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, startSlide, tickRun } from './model.js'
+import { answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun } from './model.js'
 import { findRunner } from './runners.js'
 
 const practice = { length: 3000, speed: 267, hazards: [], bolts: [], surfaces: [{ start: -200, end: 3000, height: 0 }] }
@@ -97,6 +97,38 @@ test('슬라이드로 낮은 적재함을 통과할 수 있고 연속 활성화�
   advance(walking, 85)
   assert.equal(sliding.collisions, 0)
   assert.equal(walking.collisions, 1)
+})
+
+test('요구 문건은 접근할 때만 나타나 오른쪽에서 왼쪽으로 이동하다 사라진다', () => {
+  const paper = { kind: 'paper', x: 420, width: 56, height: 28, bottom: 7 }
+  const run = newRun({ ...practice, hazards: [paper] })
+  assert.equal(obstaclePosition(run, paper), null)
+  advance(run, 60)
+  const visible = obstaclePosition(run, paper)
+  assert.ok(visible.x > run.x)
+  advance(run, 24)
+  assert.ok(obstaclePosition(run, paper).x < visible.x)
+  advance(run, 390)
+  assert.equal(obstaclePosition(run, paper), null)
+})
+
+test('높이가 다른 요구 문건은 점프와 슬라이드로 각각 피할 수 있다', () => {
+  for (const [bottom, dodge] of [[7, queueJump], [28, startSlide]]) {
+    const paper = { kind: 'paper', x: 420, width: 56, height: 28, bottom }
+    const course = { ...practice, hazards: [paper] }
+    const runner = newRun(course)
+    const walking = newRun(course)
+    while (runner.time < 3) {
+      const position = obstaclePosition(runner, paper)
+      if (position && position.x - runner.x < 96) break
+      advance(runner, 1)
+    }
+    dodge(runner)
+    advance(runner, 120)
+    advance(walking, 270)
+    assert.equal(runner.collisions, 0)
+    assert.equal(walking.collisions, 1)
+  }
 })
 
 test('착지 직전에 누른 슬라이드는 바닥에 닿을 때 시작한다', () => {

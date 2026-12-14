@@ -86,12 +86,12 @@ h1[tabindex="-1"]:focus { outline: none; }
   display: grid;
   position: relative;
   align-items: center;
-  min-height: clamp(21rem, 35vw, 28rem);
+  min-height: clamp(21rem, 39vw, 31rem);
   padding: clamp(1.4rem, 5vw, 4.3rem);
   overflow: hidden;
   border: 1px solid #628597;
   border-radius: 1.3rem;
-  background: linear-gradient(90deg, #0b2536e7 0%, #0c273da6 30%, #1a425030 57%, transparent 74%), var(--cover) center 54% / cover no-repeat;
+  background: linear-gradient(90deg, #0b2536e7 0%, #0c273da6 30%, #1a425030 57%, transparent 74%), var(--cover) center 31% / cover no-repeat;
   box-shadow: 0 1.1rem 2.1rem #0819235c;
 }
 .cover-copy { display: grid; align-content: center; justify-items: start; gap: .58rem; }
