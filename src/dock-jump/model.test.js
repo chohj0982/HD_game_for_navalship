@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun } from './model.js'
 import { findRunner } from './runners.js'
+import { courses } from './courses.js'
+import { drawQuizzes, quizBonus } from './quizzes.js'
 
 const practice = { length: 3000, speed: 267, hazards: [], bolts: [], surfaces: [{ start: -200, end: 3000, height: 0 }] }
 
@@ -57,9 +59,11 @@ test('점심시간에는 기록과 체력이 멈추고, 회복을 고르면 정�
   const run = newRun({ ...practice, stops: [150, 290, 620, 1000], voltage: 24, lampOn: true })
   run.energy = 50
   while (run.gate === null && run.time < 4) advance(run, 1)
+  assert.equal(run.gate, 0)
+  assert.equal(answerGate(run, run.quizzes[0].answer), true)
+  while (run.gate === null && run.time < 4) advance(run, 1)
   assert.equal(run.gate, 1)
-  assert.equal(answerGate(run, '12'), false)
-  assert.equal(answerGate(run, '24'), true)
+  assert.equal(answerGate(run, run.quizzes[1].answer), true)
   assert.equal(run.breakType, 'lunch')
   const { energy, time, motionTime } = run
   advance(run, 120)
@@ -69,6 +73,62 @@ test('점심시간에는 기록과 체력이 멈추고, 회복을 고르면 정�
   assert.equal(run.time, time + 3.2)
   assert.equal(run.motionTime, motionTime)
   assert.equal(chooseBreak(run, true), false)
+})
+
+test('연속 플레이에서 문항을 바꾸고 선택지를 섞어도 정답 연결을 유지한다', () => {
+  const first = drawQuizzes([], () => 0)
+  const next = drawQuizzes(first, () => 0)
+  const sameQuestion = drawQuizzes([], (() => {
+    const values = [0, .99, .99]
+    let index = 0
+    return () => values[index++ % values.length]
+  })())
+  assert.equal(first.length, 3)
+  for (const [stage, quiz] of first.entries()) {
+    assert.notEqual(quiz.id, next[stage].id)
+    assert.equal(quiz.id, sameQuestion[stage].id)
+    assert.notDeepEqual(quiz.choices, sameQuestion[stage].choices)
+    assert.equal(
+      quiz.choices.find((choice) => choice.value === quiz.answer).text,
+      sameQuestion[stage].choices.find((choice) => choice.value === sameQuestion[stage].answer).text,
+    )
+  }
+})
+
+test('세 설계 단계에 퀴즈가 한 번씩 나오고 시운전 보고는 이어진다', () => {
+  const run = newRun({ ...practice, stops: [160, 360, 580, 850], lampOn: false })
+  for (const stage of [0, 1, 2, 3]) {
+    while (run.gate === null && run.time < 8) advance(run, 1)
+    assert.equal(run.gate, stage)
+    const before = [run.time, run.motionTime, run.energy, run.x]
+    advance(run, 120)
+    assert.deepEqual([run.time, run.motionTime, run.energy, run.x], before)
+    const quiz = run.quizzes[stage]
+    const parts = run.parts
+    const wrong = stage === 1
+    const choice = quiz ? quiz.choices.find((option) => (option.value === quiz.answer) !== wrong).value : 'different'
+    assert.equal(answerGate(run, choice), true)
+    assert.equal(answerGate(run, choice), false)
+    assert.equal(run.parts, parts + (quiz && !wrong ? quizBonus : 0))
+    assert.equal(run.time, before[0])
+    if (stage === 1 || stage === 2) assert.equal(chooseBreak(run, false), true)
+  }
+  assert.equal(run.done, true)
+  assert.deepEqual(run.quizAnswers.map(({ stage, correct }) => [stage, correct]), [[0, true], [1, false], [2, true]])
+  assert.deepEqual(run.handedOff, [0, 1, 2, 3])
+})
+
+test('확장 코스는 구간마다 주행 거리를 1.5배로 늘리고 물길 폭을 유지한다', () => {
+  const original = [
+    { stops: [1465, 2905, 4820, 6900], gaps: [128, 160, 155, 200] },
+    { stops: [1480, 3405, 5215, 7720], gaps: [175, 215, 230, 225] },
+  ]
+  for (const [index, course] of courses.entries()) {
+    assert.deepEqual(course.stops, original[index].stops.map((stop) => Math.round(stop * 1.5)))
+    assert.equal(course.length, course.stops.at(-1))
+    assert.deepEqual(course.ground.slice(1).map(([start], gap) => start - course.ground[gap][1]), original[index].gaps)
+    assert.notEqual(course.recordId, course.id)
+  }
 })
 
 test('체력이 낮으면 감속하고 휴식을 건너뛰면 시간과 체력이 그대로 이어진다', () => {

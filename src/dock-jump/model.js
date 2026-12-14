@@ -1,3 +1,5 @@
+import { drawQuizzes, quizBonus } from './quizzes.js'
+
 export const ghostInterval = .12
 export const runnerBody = { width: 23, height: 39 }
 const hitRadius = runnerBody.width / 2
@@ -18,7 +20,7 @@ export const breaks = {
   rest: { title: '휴게시간', action: '잠깐 쉬기', restore: 22, cost: 1.8 },
 }
 
-export function newRun(course, runner = null) {
+export function newRun(course, runner = null, quizzes = drawQuizzes()) {
   const tuning = { ...standardTuning, ...runner?.tuning }
   return {
     course, runner, tuning, x: 72, y: 0, vx: course.speed * tuning.pace * .7, vy: 0, time: 0, motionTime: 0,
@@ -26,7 +28,7 @@ export function newRun(course, runner = null) {
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     paperStarts: new Map(),
     hurt: 0, recovery: 0, safeX: 72, done: false,
-    stage: 0, gate: null, handedOff: [], corrections: 0,
+    stage: 0, gate: null, handedOff: [], corrections: 0, quizzes, quizAnswers: [],
     energy: 100, breakType: null, breaksTaken: [],
     slide: 0, slideDelay: 0, slideBuffer: 0,
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
@@ -225,8 +227,16 @@ export function chooseBreak(run, take) {
 
 export function answerGate(run, value) {
   if (run.gate === null || run.done) return false
-  const expected = run.gate === 1 ? String(run.course.voltage) : run.course.lampOn ? 'normal' : 'different'
-  if (value !== expected) {
+  const quiz = run.quizzes[run.gate]
+  let quizEvent
+  if (quiz) {
+    const choice = quiz.choices.find((option) => option.value === value)
+    if (!choice) return false
+    const correct = choice.value === quiz.answer
+    run.quizAnswers.push({ stage: run.gate, quiz, choice, correct })
+    if (correct) run.parts += quizBonus
+    quizEvent = correct ? 'quiz-right' : 'quiz-miss'
+  } else if (value !== (run.course.lampOn ? 'normal' : 'different')) {
     run.corrections += 1
     run.time += 1.2
     updateGhost(run)
@@ -234,6 +244,7 @@ export function answerGate(run, value) {
   }
   run.gate = null
   handOff(run)
+  if (quizEvent) run.events.push(quizEvent)
   return true
 }
 
@@ -266,7 +277,8 @@ export function tickRun(run, seconds) {
   const parcel = run.stage === 2 ? .96 : 1
   const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
   const pace = run.course.speed * run.tuning.pace * parcel * stamina * (run.floor?.fast ? 1.24 : 1) * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1)
-  spendEnergy(run, seconds * run.tuning.drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
+  const drain = (run.course.staminaRate ?? 1) * run.tuning.drain
+  spendEnergy(run, seconds * drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
   releasePapers(run)
@@ -296,13 +308,11 @@ export function tickRun(run, seconds) {
   const stop = run.course.stops?.[run.stage]
   if (stop !== undefined && run.x >= stop && run.recovery === 0) {
     run.x = stop
-    if (run.stage === 1 || run.stage === 3) {
-      run.gate = run.stage
-      run.buffer = 0
-      run.holding = false
-      run.slideBuffer = 0
-      run.events.push('gate')
-    } else handOff(run)
+    run.gate = run.stage
+    run.buffer = 0
+    run.holding = false
+    run.slideBuffer = 0
+    run.events.push('gate')
   } else if (!run.course.stops && run.x >= run.course.length) {
     run.done = true
     run.events.push('finish')

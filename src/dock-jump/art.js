@@ -495,6 +495,12 @@ function finishGate(ctx, x) {
   ctx.fillText('보고', x, -124)
 }
 
+function handoffSign(ctx, x) {
+  stroke(ctx, [[x + 20, -5], [x + 20, -78], [x - 10, -78]], '#3f6579', 3.6)
+  round(ctx, x - 41, -91, 62, 23, 4, '#1d6262')
+  propLabel(ctx, '인계', x - 10, -75, '#e1ffdb', 12)
+}
+
 export function mountTrack(canvas, reduce, record) {
   const ctx = canvas.getContext('2d')
   const ghostRunner = findRunner(record?.runner)
@@ -555,6 +561,8 @@ export function mountTrack(canvas, reduce, record) {
         nut(ctx, part, reduce ? 0 : run.time, index)
       }
       if (run.course.length - 100 < camera + worldWidth) finishGate(ctx, run.course.length)
+      const handoff = run.course.stops[run.stage]
+      if (run.quizzes[run.stage] && handoff > camera - 60 && handoff < camera + worldWidth + 60) handoffSign(ctx, handoff)
       const station = run.course.length - 395
       if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
       const prior = ghostPosition(record?.ghost, run.time)
