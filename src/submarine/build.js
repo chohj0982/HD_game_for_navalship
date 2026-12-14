@@ -104,7 +104,7 @@ export function hullPoint(cls, s, phi, lift = 0) {
   return { position, normal }
 }
 
-export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
+export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false }) {
   const group = new THREE.Group()
   group.name = cls.id
   const L = cls.length
@@ -161,17 +161,32 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
 
   // 마스트 덮개(잠항 중이라 대부분 내려간 상태)
   const mastMat = solid(0x2b2f33, { roughness: 0.5 }, uniforms)
+  // 참고 단면도의 세일 위 마스트: 광학 마스트 2, 레이더, 통신, 위성통신, 스노클.
+  // 도크에서는 올린 상태, 잠항 중에는 덮개 높이만 보인다.
   const masts = [
-    [0.18, 0.32, 0.9],
-    [0.3, 0.26, 1.5],
-    [0.42, 0.22, 0.6],
-    [0.55, 0.3, 1.1],
-    [0.66, 0.18, 0.4],
+    [0.16, 0.26, 3.4, 'optronic'],
+    [0.27, 0.24, 3.9, 'optronic'],
+    [0.38, 0.22, 3.0, 'radar'],
+    [0.48, 0.2, 3.6, 'comms'],
+    [0.57, 0.3, 2.6, 'satcom'],
+    [0.7, 0.42, 3.3, 'snorkel'],
   ]
-  for (const [f, r, h] of masts) {
-    const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, h, 24), mastMat))
-    mast.position.set(sToX(cls, sailS + sailChord * f), sailTop + h / 2 - 0.1, 0)
+  const headMat = solid(0x24282c, { roughness: 0.45 }, uniforms)
+  for (const [f, r, up, kind] of masts) {
+    const h = mastsUp ? up : 0.35
+    const x = sToX(cls, sailS + sailChord * f)
+    const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 24), mastMat))
+    mast.position.set(x, sailTop + h / 2 - 0.1, 0)
     group.add(mast)
+    if (!mastsUp) continue
+    let head
+    if (kind === 'optronic') head = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.25, r * 1.25, 0.7, 24), headMat)
+    else if (kind === 'radar') head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.35), headMat)
+    else if (kind === 'satcom') head = new THREE.Mesh(new THREE.SphereGeometry(r * 1.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), headMat)
+    else if (kind === 'snorkel') head = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.7), headMat)
+    else head = new THREE.Mesh(new THREE.ConeGeometry(r * 0.5, 0.9, 16), headMat)
+    head.position.set(x, sailTop + h + 0.2, 0)
+    group.add(shadowed(head))
   }
 
   // 함교탑 수평타

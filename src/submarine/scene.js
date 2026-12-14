@@ -229,7 +229,7 @@ export class SubScene {
     const longest = Math.max(...ids.map((id) => SUB_CLASSES[id].length))
     ids.forEach((id, i) => {
       const data = SUB_CLASSES[id]
-      const sub = buildSubmarine(data, { tail: mode === 'compare' ? data.tail : tail || data.tail, uniforms: this.uniforms })
+      const sub = buildSubmarine(data, { tail: mode === 'compare' ? data.tail : tail || data.tail, uniforms: this.uniforms, mastsUp: mode !== 'dive' })
       sub.bands.visible = bands
       const blockH = 1.5
       if (mode === 'dive') {
