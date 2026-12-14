@@ -15,6 +15,7 @@ app.innerHTML = `
   </header>
   <section class="sub-panel" aria-label="함형 설정">
     <div class="row" role="group" aria-label="함급">
+      <button data-cls="x">첨단 HDS-X급</button>
       <button data-cls="n">차세대 HDS-N급</button>
       <button data-cls="k3000">3,000톤급 HDS-3000급</button>
     </div>
@@ -78,7 +79,7 @@ function render() {
   const tail = state.tail || cls.tail
   const compare = state.mode === 'compare'
   document.body.className = `mode-${state.mode}`
-  document.querySelector('#sub-title').textContent = compare ? '차세대 HDS-N급 vs 3,000톤급' : cls.name
+  document.querySelector('#sub-title').textContent = compare ? '첨단 · 차세대 · 3,000톤급 비교' : cls.name
   document.querySelector('#sub-tag').textContent = compare ? '같은 축척 · 선수를 맞춰 길이와 지름 차이를 비교' : cls.tagline
   for (const b of app.querySelectorAll('[data-cls]')) b.setAttribute('aria-pressed', String(b.dataset.cls === state.cls))
   for (const b of app.querySelectorAll('[data-tail]')) {
@@ -93,7 +94,7 @@ function render() {
   if (state.panel === 'lessons') {
     info.innerHTML = `<ol class="lessons">${LESSONS.map(([h, t]) => `<li><b>${h}</b> ${t}</li>`).join('')}</ol>`
   } else {
-    const list = compare ? [SUB_CLASSES.n, SUB_CLASSES.k3000] : [cls]
+    const list = compare ? [SUB_CLASSES.x, SUB_CLASSES.n, SUB_CLASSES.k3000] : [cls]
     info.innerHTML = list
       .map(
         (c) => `<dl class="stats"><dt class="cap">${c.short}</dt>${c.stats

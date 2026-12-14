@@ -1,6 +1,6 @@
 // 잠수함 3D 형상 생성기(three.js 절차적 모델). 실제 도면이 아니라 공개 사진 수준의 일반 형태만 따른다.
 import * as THREE from 'three'
-import { bowDrop, hullRadius } from './classes.js'
+import { bowDrop, hullRadius, sectionRadius } from './classes.js'
 
 const TAU = Math.PI * 2
 
@@ -43,9 +43,9 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
   const index = []
   for (let j = 0; j <= lengthwise; j += 1) {
     const s = s0 + (s1 - s0) * (j / lengthwise)
-    const r = hullRadius(cls, s) + lift
     for (let i = 0; i <= radial; i += 1) {
       const phi = phi0 + (phi1 - phi0) * (i / radial)
+      const r = sectionRadius(cls, s, phi) + lift
       positions.push(sToX(cls, s), r * Math.cos(phi) + bowDrop(cls, s), r * Math.sin(phi))
       uvs.push(i / radial, j / lengthwise)
     }
@@ -430,4 +430,120 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2) {
   geometry.setIndex(index)
   geometry.computeVertexNormals()
   return { geometry, shape: sh }
+}
+
+/**
+ * 스텔스 선체: 팔각 면마다 따로 점을 둬서 모서리(차인선)가 또렷하게 보이게 한다.
+ * 함수 끝은 평평한 팔각 면으로 닫는다.
+ */
+export function stealthHullGeometry(cls, perFacet = 10, lengthwise = 240) {
+  const L = cls.length
+  const positions = []
+  const uvs = []
+  const index = []
+  const ss = stations(cls, lengthwise)
+  ss[0] = 0
+  const facets = 8
+  const step = TAU / facets
+  const rows = ss.length
+  for (let k = 0; k < facets; k += 1) {
+    const base = positions.length / 3
+    const phi0 = k * step - step / 2
+    for (let j = 0; j < rows; j += 1) {
+      const s = ss[j]
+      for (let i = 0; i <= perFacet; i += 1) {
+        const phi = phi0 + (step * i) / perFacet
+        const r = Math.max(sectionRadius(cls, s, phi), 0.0001)
+        positions.push(sToX(cls, s), r * Math.cos(phi) + bowDrop(cls, s), r * Math.sin(phi))
+        uvs.push(phi / TAU, s / L)
+      }
+    }
+    const w = perFacet + 1
+    for (let j = 0; j < rows - 1; j += 1) {
+      for (let i = 0; i < perFacet; i += 1) {
+        const a = base + j * w + i
+        const b = a + w
+        index.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    }
+  }
+  // 함수 앞면(평평한 팔각)
+  const capBase = positions.length / 3
+  const y0 = bowDrop(cls, 0)
+  positions.push(L / 2, y0, 0)
+  uvs.push(0.5, 0)
+  const ring = facets * perFacet
+  for (let n = 0; n <= ring; n += 1) {
+    const phi = -step / 2 + (TAU * n) / ring
+    const r = sectionRadius(cls, 0, phi)
+    positions.push(L / 2, r * Math.cos(phi) + y0, r * Math.sin(phi))
+    uvs.push(0.5 + 0.1 * Math.sin(phi), 0.1 * Math.cos(phi))
+  }
+  for (let n = 0; n < ring; n += 1) index.push(capBase, capBase + 1 + n, capBase + 1 + n + 1)
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/**
+ * 블렌디드 세일(첨단 개념): 낮고 길며, 앞쪽은 선체에서 길게 비탈져 올라오고
+ * 뒤끝은 둥글게 서서 윗모서리가 뒤로 살짝 나온 입술 모양이다.
+ * 밑동이 넓게 벌어져 선체와 이어지는 필릿처럼 보인다.
+ * 국부 좌표: 앞전 밑동 x=0, 뒤쪽 -X, 위 +Y. bury만큼 선체 속으로 묻힌다.
+ */
+export function blendedSailGeometry(chord, thick, height, bury = 1.4, cols = 72, around = 40) {
+  const positions = []
+  const index = []
+  const uvs = []
+  const ramp = 0.46
+  const heightAt = (u) => {
+    // 앞 비탈: 오목하게 시작해 볼록하게 이어지는 S곡선
+    const t = Math.min(1, u / ramp)
+    const front = t * t * (3 - 2 * t)
+    const rear = u < 0.93 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((u - 0.93) / 0.07, 2)), 0.5)
+    return height * (0.04 + 0.96 * Math.pow(front, 0.8)) * rear
+  }
+  const widthAt = (u) => {
+    const le = 0.25 + 0.75 * Math.pow(Math.min(1, u / (ramp * 0.9)), 0.7)
+    const te = u < 0.9 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((u - 0.9) / 0.1, 2)), 0.5)
+    return (thick / 2) * le * Math.max(te, 0.02)
+  }
+  for (let j = 0; j <= cols; j += 1) {
+    const u = j / cols
+    const h = Math.max(heightAt(u), 0.001)
+    const w = Math.max(widthAt(u), 0.001)
+    for (let i = 0; i <= around; i += 1) {
+      // θ: 오른쪽 밑동(0) → 정상(π/2) → 왼쪽 밑동(π)
+      const th = (i / around) * Math.PI
+      const c = Math.cos(th)
+      const sn = Math.sin(th)
+      const n = 2.8
+      const zN = Math.sign(c) * Math.pow(Math.abs(c), 2 / n)
+      const yN = Math.pow(sn, 2 / n)
+      // 아래로 갈수록 벌어지는 필릿
+      const flare = 1 + 0.75 * Math.pow(1 - yN, 3)
+      // 윗앞 모서리가 살짝 앞으로 나온 입술
+      const lip = -chord * 0.02 * Math.pow(yN, 5) * Math.max(0, (u - 0.85) / 0.15)
+      positions.push(-u * chord + lip, -bury + (h + bury) * yN, w * zN * flare)
+      uvs.push(i / around, u)
+    }
+  }
+  const w = around + 1
+  for (let j = 0; j < cols; j += 1) {
+    for (let i = 0; i < around; i += 1) {
+      const a = j * w + i
+      const b = a + w
+      index.push(a, a + 1, b, b, a + 1, b + 1)
+    }
+  }
+  // 앞쪽 닫기(앞전은 폭이 0으로 모이므로 따로 캡 불필요), 뒤끝도 폭·높이가 0으로 모인다.
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return { geometry, heightAt, widthAt }
 }

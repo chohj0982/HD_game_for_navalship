@@ -225,7 +225,7 @@ export class SubScene {
     this.subs = []
     this.blocks.clear()
     const { mode, cls, tail, bands } = this.config
-    const ids = mode === 'compare' ? ['n', 'k3000'] : [cls]
+    const ids = mode === 'compare' ? ['x', 'n', 'k3000'] : [cls]
     const longest = Math.max(...ids.map((id) => SUB_CLASSES[id].length))
     ids.forEach((id, i) => {
       const data = SUB_CLASSES[id]
@@ -235,7 +235,7 @@ export class SubScene {
       if (mode === 'dive') {
         sub.group.position.set(0, 0, 0)
       } else {
-        const z = mode === 'compare' ? (i === 0 ? -12 : 12) : 0
+        const z = mode === 'compare' ? (i - (ids.length - 1) / 2) * 20 : 0
         sub.group.position.set(mode === 'compare' ? (longest - data.length) / 2 : 0, data.beam / 2 + blockH, z)
         const blockMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 })
         for (let s = data.length * 0.12; s < data.length * 0.86; s += 7.5) {
@@ -325,7 +325,7 @@ export class SubScene {
       hero: dive
         ? { pos: p(L * 0.86, -R * 0.8, L * 1.12), target: new THREE.Vector3(L * 0.03, y0 + R * 0.25, 0) }
         : compare
-          ? { pos: p(L * 0.62, L * 0.42, L * 0.78), target: new THREE.Vector3(L * 0.03, y0 * 0.5, 0) }
+          ? { pos: p(L * 0.7, L * 0.5, L * 0.98), target: new THREE.Vector3(L * 0.03, y0 * 0.5, 0) }
           : { pos: p(L * 0.55, L * 0.2, L * 0.68), target: new THREE.Vector3(0, y0 * 0.6, 0) },
       side: { pos: p(L * 0.08, R * 0.4, L * 1.3), target: new THREE.Vector3(0, y0 + R * 0.2, 0) },
       bow: { pos: p(L * 0.66, R * 1.6, L * 0.3), target: new THREE.Vector3(L * 0.22, y0 + R * 0.3, 0) },
