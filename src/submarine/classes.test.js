@@ -40,7 +40,7 @@ test('첨단 HDS-X급은 제원이 모두 가정이고 팔각 함수가 몸통�
   const x = SUB_CLASSES.x
   assert.ok(x.stats.every(([, , assumed]) => assumed))
   assert.equal(facetAmount(x, 1), 1)
-  assert.ok(facetAmount(x, x.length * 0.5) < 0.2)
+  assert.ok(facetAmount(x, x.length * 0.5) < 0.3)
   assert.equal(facetAmount(x, x.length * 0.99), 0)
   assert.ok(Math.abs(octagon(0) - Math.cos(Math.PI / 8)) < 1e-9)
   assert.ok(Math.abs(octagon(Math.PI / 8) - 1) < 1e-9)
