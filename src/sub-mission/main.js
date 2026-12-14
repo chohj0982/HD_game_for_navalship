@@ -67,7 +67,7 @@ function showLaunch() {
         <h1 tabindex="-1">설계실에서<br>첫 잠항까지</h1>
         <p>잠수함 설계 다섯 분야 중 하나를 맡아 요구를 정리하고, 링 블록을 조립하고, 잠항 시운전에서 직접 확인하세요.</p>
       </div>
-      <canvas class="hero-sub" width="900" height="400" aria-hidden="true"></canvas>
+      <canvas class="hero-sub" width="1600" height="712" aria-hidden="true"></canvas>
       <ol class="hero-route" role="list" aria-label="네 가지 미션">
         ${stages.map(({ label }, index) => `<li><span>${index + 1}</span>${label}</li>`).join('')}
       </ol>
@@ -126,7 +126,7 @@ function showLaunch() {
 }
 
 function paintHeroSub(canvas) {
-  const sprite = subSprite(SUB_CLASSES.k3000, { view: 'hero', width: 900, height: 400 })
+  const sprite = subSprite(SUB_CLASSES.k3000, { view: 'hero', width: 1600, height: 712 })
   if (sprite) canvas.getContext('2d').drawImage(sprite.canvas, 0, 0)
   else canvas.hidden = true
 }
@@ -241,7 +241,7 @@ function showResult() {
         <div class="score-tile"><span>설계품질</span><strong>${total}<small>%</small></strong><em class="rank-stars" aria-label="별 ${stars}개 / 12">${'★'.repeat(stars)}${'☆'.repeat(12 - stars)}</em><b class="rank-title">${rank}</b></div>
       </div>
       <div class="team-banner" role="status">${firstClear ? `새 도감 등록 · ${themes[run.theme].role}설계` : '도감 기록 갱신 확인'} · 설계팀 ${teamDone} / ${Object.keys(themes).length}${teamComplete ? ' · <strong>잠수함 설계팀 완성!</strong>' : ''}</div>
-      <canvas class="result-sub" width="900" height="400" aria-hidden="true"></canvas>
+      <canvas class="result-sub" width="1600" height="712" aria-hidden="true"></canvas>
       <canvas class="completed-hull" role="img" aria-label="직접 조립한 세 층의 완성 모형. ${run.assembly.orientation}."></canvas>
     </section>
     <section class="bench debrief-record" aria-labelledby="record-title">

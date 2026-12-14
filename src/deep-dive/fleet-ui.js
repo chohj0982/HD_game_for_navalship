@@ -1,5 +1,5 @@
 // 나의 잠수함 디자인. 공동개발자의 함정 설계실(src/dock-jump/fleet-ui.js)과 같은 조작(부품 고르기 → 도면 위치 → 장착)을 잠수함에 맞췄다.
-import { assemblyAreas, collectedSubs, findSub, installPart, subPlans, subStats } from './fleet.js'
+import { assemblyAreas, collectedSubs, findSub, installPart, spotFor, subPlans, subStats } from './fleet.js'
 import { paintSubPart, paintSubPlan, stationPoint } from './fleet-art.js'
 
 const statNames = [['quiet', '정숙'], ['sonar', '청음'], ['battery', '축전지'], ['move', '기동']]
@@ -44,7 +44,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
     status.dataset.state = installed || matches ? 'match' : station ? 'miss' : ''
     if (installed) status.textContent = fitted && !nextPart() ? `${sub.short} 컬렉션에 등록했어요!` : `${part.name} 장착 완료`
     else if (!station) status.textContent = '부품을 끌어 놓거나 도면에서 장착 위치를 고르세요.'
-    else if (!matches) status.textContent = `${area.stations.find(({ id }) => id === station).label}에는 맞지 않아요. ${part.clue}`
+    else if (!matches) status.textContent = `${spotFor(sub, area.stations.find(({ id }) => id === station)).label}에는 맞지 않아요. ${part.clue}`
     else if (!ready) status.textContent = '위치 확인. 압력선체를 먼저 장착하세요.'
     else if (shortfall) status.textContent = `위치 확인. 부품이 ${shortfall}개 더 필요해요.`
     else status.textContent = `위치 확인. 장착 후 부품 ${save.bolts - part.cost}개가 남아요.`
@@ -92,7 +92,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
                 const point = stationPoint(sub, spot, tail())
                 return `<button class="ship-station" type="button" data-station="${spot.id}" aria-pressed="false"
                   style="--pin-x: ${point.x * 100}%; --pin-y: ${point.y * 100}%">
-                  <span class="station-aim" aria-hidden="true"><i></i></span><span class="station-name">${spot.label}</span>
+                  <span class="station-aim" aria-hidden="true"><i></i></span><span class="station-name">${spotFor(sub, spot).label}</span>
                 </button>`
               }).join('')}
             </div>
