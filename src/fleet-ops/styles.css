@@ -298,3 +298,15 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .radio p { margin: .15rem 0 0; font-size: .86rem; line-height: 1.45; }
 .radio.out { opacity: 0; transition: opacity .35s; }
 #ui a { pointer-events: auto; } a.chip { text-decoration: none; }
+
+/* 한반도 실제 해역 작전 */
+.mission-group { max-width: 60rem; width: 100%; margin: 1.1rem auto 0; padding: 0 1rem; font-size: 1rem; color: #eaf6ff; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.mission-group small { font-size: .74rem; font-weight: 500; color: var(--muted); }
+.sea-card { border-color: color-mix(in srgb, var(--sea) 55%, transparent); }
+.sea-card .rank { background: var(--sea); color: #0b1620; }
+.sea-thumb { width: 100%; height: auto; aspect-ratio: 320 / 196; border-radius: 12px; display: block; border: 1px solid #ffffff22; background: #0a2a40; }
+.depth-chip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 7.2rem); padding: .3rem .75rem; border-radius: 999px; background: #04121ccc; border: 1px solid #ffffff2a; font-size: .78rem; color: #dff3ff; pointer-events: none; white-space: nowrap; }
+.depth-chip b { color: var(--gold); }
+.depth-legend { display: flex; gap: .25rem; align-items: center; font-size: .66rem; color: #cfe3f1; }
+.depth-legend i { width: .9rem; height: .55rem; border-radius: 2px; display: inline-block; }
+.chips .depth { background: #1d6fa833; border: 1px solid #5ab4ff55; color: #cfeaff; }

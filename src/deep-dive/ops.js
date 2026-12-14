@@ -8,6 +8,15 @@ const moveCost = [1, 4, 8, 13]
 const key = (c, r) => `${c},${r}`
 export const distance = (a, b) => Math.max(Math.abs(a.c - b.c), Math.abs(a.r - b.r))
 
+import { seaOpsMissions } from './sea-ops.js'
+
+// 실제 해역 수심 규칙(게임 가정): 40m 미만은 깊게 잠항 불가, 200m 이상에서 깊게 잠항하면 변온층 아래로 숨어 소음 -1.
+export const SHOAL_DEPTH = 40
+export const DEEP_DEPTH = 200
+export const seabedAt = (mission, c, r) => mission.seabed?.[key(c, r)] ?? null
+export const isShoal = (mission, c, r) => { const d = seabedAt(mission, c, r); return d != null && d < SHOAL_DEPTH }
+export const isDeepWater = (mission, c, r) => { const d = seabedAt(mission, c, r); return d != null && d >= DEEP_DEPTH }
+
 export const missions = [
   {
     id: 'patrol', title: '해역 정찰 훈련', rank: '입문', turns: 22,
@@ -35,6 +44,9 @@ export const missions = [
     ],
   },
 ]
+
+// 한반도 실제 해역 작전 5개(황해·남해·동해·동중국해·태평양)
+missions.push(...seaOpsMissions)
 
 export function findMission(id) {
   return missions.find((mission) => mission.id === id) ?? missions[0]
@@ -80,8 +92,11 @@ export function reachable(ops) {
 /** 이번 행동의 소음(신호 세기). 이동 거리, 심도, 스노클이 키우고 정숙 능력치가 줄인다. */
 export function signature(ops, action) {
   const steps = action.type === 'move' ? action.steps : 0
-  const depth = action.depth ?? ops.depth
+  const at = action.type === 'move' && action.to ? action.to : ops.pos
+  const shoal = isShoal(ops.mission, at.c, at.r)
+  const depth = shoal ? 'shallow' : action.depth ?? ops.depth
   let value = steps + (depth === 'shallow' ? 1 : -1) - Math.floor(ops.stats.quiet / 2)
+  if (depth === 'deep' && isDeepWater(ops.mission, at.c, at.r)) value -= 1
   if (action.type === 'snorkel') value += 3
   if (action.type === 'attack') value += 1
   return value
@@ -154,6 +169,7 @@ export function canAttack(ops) {
 export function act(ops, action) {
   if (ops.done) return false
   if (action.type === 'depth') {
+    if (action.depth === 'deep' && isShoal(ops.mission, ops.pos.c, ops.pos.r)) return false
     ops.depth = action.depth
     return true
   }
@@ -166,15 +182,19 @@ export function act(ops, action) {
   if (action.type === 'snorkel' && ops.depth !== 'shallow') return false
   if (action.type === 'attack' && !canAttack(ops)) return false
   const sig = signature(ops, { ...action, steps })
+  const notes = []
   if (action.type === 'move') {
     ops.pos = { ...action.to }
+    if (ops.depth === 'deep' && isShoal(ops.mission, ops.pos.c, ops.pos.r)) {
+      ops.depth = 'shallow'
+      notes.push(`수심 약 ${seabedAt(ops.mission, ops.pos.c, ops.pos.r)}m · 얕아서 잠망경 심도로 부상`)
+    }
     ops.battery = Math.max(0, ops.battery - moveCost[steps])
   } else if (action.type === 'snorkel') {
     ops.battery = Math.min(ops.stats.battery, ops.battery + 35)
   } else {
     ops.battery = Math.max(0, ops.battery - 1)
   }
-  const notes = []
   if (action.type === 'attack') {
     ops.attacked = true
     notes.push('모의 공격 성공 · 훈련 표적에 명중 판정')

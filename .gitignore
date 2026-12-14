@@ -9,3 +9,5 @@ dist/*
 .env*
 .claude/settings.local.json
 !dist/fleet-ops.html
+.cache/
+!dist/seafloor.html

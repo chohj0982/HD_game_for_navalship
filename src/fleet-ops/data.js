@@ -1,6 +1,7 @@
 // 함대 작전 시뮬레이터 데이터. 모든 함명은 가상이고, 능력치는 게임용 추상값이다(실제 성능·전술 아님).
 // 함형 길이·폭 등 외형 비율만 공개 개요 수준을 참고했다(잠수함은 src/submarine/classes.js 출처 참고).
 
+import { SEA_MISSIONS } from './sea-missions.js'
 export const BUDGET = 100
 export const MAX_SHIPS = 4
 
@@ -193,6 +194,9 @@ MISSIONS.push(
     ],
   },
 )
+
+// 한반도 주변 실제 해저지형 작전 5개(황해·남해·동해·동중국해·태평양). 자유 작전에서 고른다.
+MISSIONS.push(...SEA_MISSIONS)
 
 export const CAMPAIGN = [
   {

@@ -80,6 +80,20 @@ function shoreTexture(mission) {
   g.fillStyle = '#000'
   g.fillRect(0, 0, canvas.width, canvas.height)
   const sx = canvas.width / w
+  // 실제 해역: 수심이 얕을수록 밝게(바다 셰이더가 얕은 물빛으로 칠한다). 칸 사이는 부드럽게 번진다.
+  if (mission.depth) {
+    g.filter = `blur(${Math.round(HEX * 0.9 * sx)}px)`
+    for (const [k, d] of Object.entries(mission.depth)) {
+      const [c, r] = k.split(',').map(Number)
+      const { x, z } = cellCenter({ c, r }, HEX)
+      const v = Math.max(0, Math.min(1, 1 - Math.log10(Math.max(10, d) / 10) / 2.6))
+      g.fillStyle = `rgb(${Math.round(v * 225)},0,0)`
+      g.beginPath()
+      g.arc((x + pad) * sx, (z + HEX + pad) * sx, HEX * 1.05 * sx, 0, Math.PI * 2)
+      g.fill()
+    }
+    g.filter = 'none'
+  }
   for (const k of mission.land) {
     const [c, r] = k.split(',').map(Number)
     const { x, z } = cellCenter({ c, r }, HEX)
@@ -176,6 +190,9 @@ function islandMesh(mission) {
     geo.dispose()
     const mesh = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }))
     mesh.position.set(x, 0, z)
+    // 실제 해역에서 격자보다 작은 섬(울릉도·독도 등)은 작게
+    const small = mission.islands?.find((i) => i.c === c && i.r === r)
+    if (small) mesh.scale.setScalar(small.tiny ? 0.42 : 0.7)
     mesh.castShadow = true
     mesh.receiveShadow = true
     group.add(mesh)
@@ -214,6 +231,29 @@ function labelSprite(text, color = '#ffffff', bg = 'rgba(8,24,38,.75)') {
   tex.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
   sprite.renderOrder = 20
+  return sprite
+}
+
+/** 지명 표지(섬은 흰 글씨, 해저 지형은 하늘색 기울임). */
+function nameSprite(text, kind) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 96
+  const g = canvas.getContext('2d')
+  const under = kind !== 'island'
+  g.font = `${under ? 'italic 600' : '800'} 54px system-ui, sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.lineWidth = 10
+  g.strokeStyle = 'rgba(2,18,30,.75)'
+  g.strokeText(text, 256, 50)
+  g.fillStyle = under ? '#bfe9ff' : '#ffffff'
+  g.fillText(text, 256, 50)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, opacity: under ? 0.75 : 0.95 }))
+  sprite.renderOrder = 19
+  sprite.scale.set(22, 4.1, 1)
   return sprite
 }
 
@@ -395,6 +435,14 @@ export class World {
       label.position.set(x, 10, z)
       this.mapGroup.add(raft, ring, label)
       this.rescueMarks.set(p.label, { raft, ring, label })
+    }
+    // 실제 해역: 섬·해저 지형 이름
+    for (const f of mission.labels ?? []) {
+      const at = mission.islands?.find((i) => i.name === f.name) ?? f.at
+      const { x, z } = cellCenter(at, HEX)
+      const tag = nameSprite(f.name, f.kind)
+      tag.position.set(x, f.kind === 'island' ? 13 : 3.5, z + (f.kind === 'island' ? 0 : HEX * 0.55))
+      this.mapGroup.add(tag)
     }
     if (mission.port) {
       const { x, z } = cellCenter(mission.port, HEX)

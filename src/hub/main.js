@@ -14,6 +14,7 @@ const games = {
     { href: './sub-mission.html', title: '첫 잠항까지', kind: '잠수함 설계 5개 분야', text: '선체·종합·전무장·기장·선장설계 중 하나를 맡아 링 블록 조립과 잠항 시운전까지 가요.', time: '6~8분' },
     { href: './deep-dive.html', title: '딥 다이브', kind: '잠항 러너 + 작전 시뮬레이터', text: '변온층과 탐지음을 피해 잠항하고, 직접 꾸민 잠수함으로 정찰 작전을 펼쳐요.', time: '1~5분' },
     { href: './submarine.html', title: '3D 잠수함 도크', kind: '3D 함형 관찰', text: '가상 HDS급 잠수함을 수중·도크·구획 보기로 돌려 보며 선체 구조를 살펴요.', time: '자유' },
+    { href: './seafloor.html', title: '한반도 해저지형 지도', kind: '게임 맵 원본 · 2D/3D', text: '얕은 황해부터 7,000m 해구까지, 다섯 바다의 해저지형과 단면을 보고 실제 해역 작전으로 이어가요.', time: '자유' },
   ],
 }
 

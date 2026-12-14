@@ -3,8 +3,10 @@ import './styles.css'
 import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats } from './data.js'
 import { key, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
+import { paintRelief } from '../seafloor/paint.js'
 import { alive, attack, canUseSkill, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
+import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
 const sim = { ...simAll, __d: hexDistance }
 import { sfx, setSound, soundOn } from './sound.js'
@@ -361,8 +363,9 @@ function missionSelect() {
       </header>
       <div class="brief-fleet">${fleet.map((s) => `<span style="--accent:${HULLS[s.hull].tint}"><b>${esc(s.name)}</b> ${HULLS[s.hull].short}</span>`).join('')}<em>${fleetCost(fleet)} / ${BUDGET}점</em></div>
       <p class="brief-note">자유 작전은 캠페인 작전도 모두 고를 수 있어요.</p>
+      <h3 class="mission-group">훈련 해역 '청해'(가상)</h3>
       <div class="mission-grid">
-        ${MISSIONS.map((m) => `<button class="mission-card" data-mission="${m.id}">
+        ${MISSIONS.filter((m) => !m.real).map((m) => `<button class="mission-card" data-mission="${m.id}">
           <span class="rank">${m.rank}</span>
           <h2>${m.title}</h2>
           <p>${m.brief}</p>
@@ -370,6 +373,18 @@ function missionSelect() {
           <b class="go">출격 ▶</b>
         </button>`).join('')}
       </div>
+      <h3 class="mission-group">한반도 실제 해역 <small>공개 수심 자료를 게임용으로 단순화한 지형</small></h3>
+      <div class="mission-grid sea-grid">
+        ${MISSIONS.filter((m) => m.real).map((m) => `<button class="mission-card sea-card" data-mission="${m.id}" style="--sea:${m.sea.color}">
+          <canvas class="sea-thumb" width="320" height="196" data-thumb="${m.id}" aria-hidden="true"></canvas>
+          <span class="rank">${m.sea.name}</span>
+          <h2>${m.title}</h2>
+          <p>${m.brief}</p>
+          <ul><li>${m.rounds}턴</li><li>대항군 ${m.red.length}척</li><li>칸 간격 약 ${m.real.spacing}km</li><li>최대 수심 약 ${Math.max(...Object.values(m.depth)).toLocaleString()}m</li></ul>
+          <b class="go">출격 ▶</b>
+        </button>`).join('')}
+      </div>
+      <p class="brief-note">수심 규칙: 40m 미만 얕은 바다에는 잠수함이 못 들어가요. 200m 이상 깊은 바다의 잠수함은 정숙 +1(변온층 아래로 숨기). 지형 출처: AWS Terrain Tiles(GEBCO·ETOPO1 등 공개 수심 합성).</p>
       <div class="howto">
         <h3>조작</h3>
         <ol>
@@ -383,6 +398,34 @@ function missionSelect() {
     </section>`
   ui.querySelector('[data-act="yard"]').onclick = () => { sfx('ui'); yard() }
   ui.querySelectorAll('[data-mission]').forEach((b) => (b.onclick = () => { sfx('launch'); startBattle(MISSIONS.find((m) => m.id === b.dataset.mission)) }))
+  ui.querySelectorAll('[data-thumb]').forEach((cv) => paintSeaThumb(cv, MISSIONS.find((m) => m.id === cv.dataset.thumb)))
+}
+
+/** 실제 해역 작전 카드의 미니 해도: 수심 음영 + 육각 작전 구역 + 거점 표시. */
+function paintSeaThumb(canvas, m) {
+  const r = m.real
+  const padLon = (r.east - r.west) * 0.08
+  const padLat = (r.north - r.south) * 0.08
+  const view = { west: r.west - padLon, east: r.east + padLon, north: r.north + padLat, south: r.south - padLat }
+  const map = paintRelief(canvas, view)
+  const g = canvas.getContext('2d')
+  g.strokeStyle = 'rgba(255,255,255,.85)'
+  g.setLineDash([5, 4])
+  g.lineWidth = 1.5
+  g.strokeRect(map.lonToX(r.west), map.latToY(r.north), map.lonToX(r.east) - map.lonToX(r.west), map.latToY(r.south) - map.latToY(r.north))
+  g.setLineDash([])
+  g.font = '700 11px system-ui, sans-serif'
+  for (const f of m.labels) {
+    const x = map.lonToX(f.lon)
+    const y = map.latToY(f.lat)
+    g.fillStyle = 'rgba(4,20,32,.7)'
+    const w = g.measureText(f.name).width + 8
+    g.fillRect(x - w / 2, y - 18, w, 15)
+    g.fillStyle = '#fff'
+    g.textAlign = 'center'
+    g.fillText(f.name, x, y - 7)
+    g.beginPath(); g.arc(x, y, 2.5, 0, Math.PI * 2); g.fill()
+  }
 }
 
 // ── 전투 ─────────────────────────────────────────────────
@@ -863,7 +906,17 @@ class Battle {
       <div class="chips">
         <span>기동 ${s.move}</span>${s.radar ? `<span>레이더 ${s.radar}</span>` : ''}<span>소나 ${s.sonar}</span>${s.stealth ? `<span>정숙 ${s.stealth}</span>` : ''}
         ${s.atkS ? `<span>대함 ${s.atkS}·${s.range}칸</span>` : ''}${s.atkU ? `<span>대잠 ${s.atkU}·${s.rangeU}칸</span>` : ''}${s.def ? `<span>방어 ${s.def}</span>` : ''}
+        ${this.depthChip(u)}
       </div>`
+  }
+
+  /** 실제 해역 작전: 그 함이 있는 칸의 수심과 효과. */
+  depthChip(u) {
+    const d = this.mission.depth?.[key(u.pos)]
+    if (d == null) return ''
+    const band = d < SHOAL_DEPTH ? '얕은 바다' : d < DEEP_DEPTH ? '대륙붕' : d < 1000 ? '대륙사면' : '심해'
+    const effect = u.kind === 'sub' && d >= DEEP_DEPTH ? ' · 정숙 +1' : ''
+    return `<span class="depth" title="공개 수심 자료를 단순화한 게임 값">수심 약 ${d.toLocaleString()}m · ${band}${effect}</span>`
   }
 
   finish() {
