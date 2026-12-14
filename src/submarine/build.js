@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { bowDrop, hullRadius, sectionRadius, tailAngles } from './classes.js'
 import { blendedSailGeometry, stealthHullGeometry, casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
-import { softDot, tileTextures } from './textures.js'
+import { draftMarkTexture, softDot, tileTextures } from './textures.js'
 
 let dotTex = null
 const bubbleTexture = () => (dotTex ||= softDot())
@@ -66,16 +66,20 @@ function tileMaterial(repeatX, repeatY, uniforms) {
     return c
   }
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x91969c,
+    color: 0x62676d,
     map: clone(set.map),
     roughnessMap: clone(set.roughnessMap),
     bumpMap: clone(set.bumpMap),
-    bumpScale: 0.5,
-    roughness: 0.82,
+    bumpScale: 0.6,
+    roughness: 0.7,
     metalness: 0.05,
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.55,
-    envMapIntensity: 0.9,
+    // 젖은 고무 타일처럼 곡면을 따라 흐르는 은은한 반사
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.42,
+    sheen: 0.12,
+    sheenRoughness: 0.6,
+    sheenColor: new THREE.Color(0x9fb4c4),
+    envMapIntensity: 1.05,
   })
   addCaustics(m, uniforms)
   return m
@@ -324,6 +328,32 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
       door.lookAt(position.clone().add(normal))
       door.scale.set(1.45, 1, 1)
       group.add(door)
+    }
+  }
+
+  // 흘수 표시: 용골에서 잰 높이(m)에 맞춰 선수·선미 양舷에 흰 숫자(도크 사진에서 흔히 보이는 표시)
+  {
+    const marks = [2, 4, 6, 8].filter((d) => d < D - 0.8)
+    const texCache = new Map()
+    for (const sFrac of [stealth ? 0.15 : 0.07, 0.86]) {
+      const s = L * sFrac
+      const r0 = hullRadius(cls, s)
+      const drop = bowDrop(cls, s)
+      for (const d of marks) {
+        const y = -R + d
+        if (Math.abs(y) > r0 * 0.92) continue
+        if (!texCache.has(d)) texCache.set(d, draftMarkTexture(`${d}M`))
+        const mat = new THREE.MeshBasicMaterial({ map: texCache.get(d), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, toneMapped: true })
+        for (const side of [1, -1]) {
+          const phi = side * Math.acos(y / r0)
+          const r = sectionRadius(cls, s, phi) + 0.03
+          const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.72), mat)
+          const pos = new THREE.Vector3(sToX(cls, s), r * Math.cos(phi) + drop, r * Math.sin(phi))
+          plate.position.copy(pos)
+          plate.lookAt(pos.clone().add(new THREE.Vector3(0, Math.cos(phi), Math.sin(phi))))
+          group.add(plate)
+        }
+      }
     }
   }
 
