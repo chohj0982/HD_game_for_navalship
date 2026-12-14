@@ -490,7 +490,7 @@ export function stealthHullGeometry(cls, perFacet = 10, lengthwise = 240) {
 
 /**
  * 블렌디드 세일(첨단 개념): 낮고 길며, 앞쪽은 선체에서 길게 비탈져 올라오고
- * 뒤끝은 둥글게 서서 윗모서리가 뒤로 살짝 나온 입술 모양이다.
+ * 뒤끝은 고래 등지느러미처럼 윗끝이 뒤로 휘어 나온 팁(낫 모양 뒷전)이다.
  * 밑동이 넓게 벌어져 선체와 이어지는 필릿처럼 보인다.
  * 국부 좌표: 앞전 밑동 x=0, 뒤쪽 -X, 위 +Y. bury만큼 선체 속으로 묻힌다.
  */
@@ -504,7 +504,9 @@ export function blendedSailGeometry(chord, thick, height, bury = 1.4, cols = 72,
     const t = Math.min(1, u / ramp)
     const front = t * t * (3 - 2 * t)
     const rear = u < 0.93 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((u - 0.93) / 0.07, 2)), 0.5)
-    return height * (0.04 + 0.96 * Math.pow(front, 0.8)) * rear
+    // 뒤쪽으로 갈수록 살짝 솟아 지느러미 팁이 위·뒤를 향한다
+    const peak = 1 + 0.1 * smooth(0.6, 0.95, u)
+    return height * (0.04 + 0.96 * Math.pow(front, 0.8)) * rear * peak
   }
   const widthAt = (u) => {
     const le = 0.25 + 0.75 * Math.pow(Math.min(1, u / (ramp * 0.9)), 0.7)
@@ -526,8 +528,12 @@ export function blendedSailGeometry(chord, thick, height, bury = 1.4, cols = 72,
       // 아래로 갈수록 벌어지는 필릿
       const flare = 1 + 0.75 * Math.pow(1 - yN, 3)
       // 윗앞 모서리가 살짝 앞으로 나온 입술
-      const lip = -chord * 0.02 * Math.pow(yN, 5) * Math.max(0, (u - 0.85) / 0.15)
-      positions.push(-u * chord + lip, -bury + (h + bury) * yN, w * zN * flare)
+      // 뒤끝: 고래 등지느러미처럼 윗끝은 뒤로 휘어 나오고(팁), 밑동은 앞으로 파여 들어간 낫 모양
+      const tail = smooth(0.72, 1, u)
+      const lip = -chord * 0.2 * Math.pow(yN, 2.2) * tail + chord * 0.07 * Math.pow(1 - yN, 1.5) * tail
+      // 팁 쪽은 얇아져 지느러미 끝처럼 보이게
+      const thin = 1 - 0.45 * tail * Math.pow(yN, 2)
+      positions.push(-u * chord + lip, -bury + (h + bury) * yN, w * zN * flare * thin)
       uvs.push(i / around, u)
     }
   }
