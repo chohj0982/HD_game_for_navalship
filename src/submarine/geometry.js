@@ -75,18 +75,26 @@ export function casingProfile(cls) {
   const s0 = cls.hull.casingStart * L
   const s1 = cls.hull.casingEnd * L
   const ramp = L * 0.07
-  // 앞쪽은 선수 곡면을 따라 짧게 올라오고, 뒤쪽은 길게 선체로 줄어든다.
-  const fade = (s) => smooth(s0, s0 + L * 0.07, s) * (1 - smooth(s1 - ramp, s1, s))
+  // 선수: 209·214급 계열처럼 갑판선이 길게 완만히 내려가 둥근 함수 끝으로 이어진다.
+  // 선체(초타원 2.7)보다 완만한 원호(지수 2)로 갑판선을 그리고, 둘의 차이만큼 트렁크가 솟는다.
+  const sb = L * 0.135
+  const topLine = (s) => {
+    const r = hullRadius(cls, s)
+    if (s < sb) {
+      const t = 1 - s / sb
+      return Math.max(r, (R + c0) * Math.sqrt(Math.max(0, 1 - t * t)))
+    }
+    return r + c0 * (1 - smooth(s1 - ramp, s1, s))
+  }
   const box = (s) => {
     const r = hullRadius(cls, s)
-    // 선수 곡면에서는 트렁크 높이도 선체 반지름에 맞춰 함께 줄여 턱이 생기지 않게 한다.
-    const f = fade(s) * (s < L * 0.5 ? (r / R) ** 10 : 1)
-    const top = r + c0 * f
-    return { r, f, top, half: Math.min(a0, r * 0.78) * (0.55 + 0.45 * f) }
+    const top = topLine(s)
+    const lift = top - r
+    return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * 0.78) }
   }
   const radiusAt = (s, phi) => {
     const { r, f, top, half } = box(s)
-    if (f <= 0.001) return r + 0.015
+    if (f <= 0.001 || s < 0) return r + 0.015
     const yc = top / 2
     const b = top / 2
     const n = 5
@@ -161,39 +169,65 @@ function sectionLoop(count, t) {
   return loop
 }
 
+export const NACA_0018 = 0.18
+
+/** NACA 4자리 대칭 익형 단면 중 시위 u0~u1 구간만 닫힌 다각형으로 돌려준다(타판 분할용). */
+function sectionPart(count, t, u0, u1) {
+  const upper = []
+  for (let i = 0; i <= count; i += 1) {
+    // 코사인 분포로 앞전을 촘촘하게
+    const k = (1 - Math.cos((i / count) * Math.PI)) / 2
+    const u = u0 + (u1 - u0) * k
+    upper.push([u, nacaHalf(u, t)])
+  }
+  const loop = [...upper]
+  for (let i = upper.length - 1; i >= 0; i -= 1) {
+    const [u, z] = upper[i]
+    if (z > 1e-6) loop.push([u, -z])
+  }
+  return loop
+}
+
 /**
- * 날개(타·수평타). 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y.
- * 끝단은 둥글게 줄여 닫는다.
+ * 타·수평타. 단면은 NACA 0018(최대 두께 18%, 시위 30% 지점), 평면은 직선 테이퍼 사다리꼴.
+ * 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y. 끝단은 평평하게 막는다.
+ * u0~u1로 시위 일부만 만들면 고정 안정판과 움직이는 타판을 나눠 그릴 수 있다.
  */
-export function finGeometry({ root, tip, span, sweep = 0, thick = 0.12, rootDepth = 0.6, chordSeg = 28, spanSeg = 14 }) {
-  const loop = sectionLoop(chordSeg, thick)
+export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 12, u0 = 0, u1 = 1 }) {
+  const loop = sectionPart(chordSeg, thick, u0, u1)
   const n = loop.length
   const positions = []
   const index = []
-  const rows = spanSeg + 4
-  for (let j = 0; j <= rows; j += 1) {
-    const tipRow = j > spanSeg
-    const k = tipRow ? (j - spanSeg) / 4 : 0
-    const f = tipRow ? 1 : j / spanSeg
-    const shrink = Math.cos((k * Math.PI) / 2)
-    const chord = root + (tip - root) * f
-    const y = -rootDepth + (span + rootDepth) * f + Math.sin((k * Math.PI) / 2) * thick * chord * 0.9
-    const le = -sweep * f
+  const total = span + rootDepth
+  for (let j = 0; j <= spanSeg; j += 1) {
+    const f = j / spanSeg
+    const y = -rootDepth + total * f
+    const g = Math.max(0, (y + rootDepth) / total)
+    const chord = root + (tip - root) * g
+    const le = -sweep * g
     for (let i = 0; i < n; i += 1) {
       const [u, z] = loop[i]
-      const uc = 0.5 + (u - 0.5) * (0.55 + 0.45 * shrink)
-      positions.push(le - uc * chord, y, z * chord * shrink)
+      positions.push(le - u * chord, y, z * chord)
     }
   }
-  for (let j = 0; j < rows; j += 1) {
+  for (let j = 0; j < spanSeg; j += 1) {
     for (let i = 0; i < n; i += 1) {
       const a = j * n + i
       const b = j * n + ((i + 1) % n)
-      const c = a + n
-      const d = b + n
-      index.push(a, c, b, b, c, d)
+      index.push(a, a + n, b, b, a + n, b + n)
     }
   }
+  // 끝단 덮개: 단면 중심에서 부채꼴
+  const tipStart = spanSeg * n
+  let cx = 0
+  let cz = 0
+  for (let i = 0; i < n; i += 1) {
+    cx += positions[(tipStart + i) * 3]
+    cz += positions[(tipStart + i) * 3 + 2]
+  }
+  const center = positions.length / 3
+  positions.push(cx / n, span, cz / n)
+  for (let i = 0; i < n; i += 1) index.push(tipStart + i, center, tipStart + ((i + 1) % n))
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(index)

@@ -178,7 +178,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const finMat = solid(0x3a3f45, { roughness: 0.8, clearcoat: 0 }, uniforms)
   if (cls.sail.planes) {
     for (const side of [1, -1]) {
-      const g = finGeometry({ root: sailChord * 0.27, tip: sailChord * 0.19, span: sailThick / 2 + D * 0.33, sweep: 0.35, thick: 0.13, rootDepth: 0 })
+      const g = finGeometry({ root: sailChord * 0.27, tip: sailChord * 0.21, span: sailThick / 2 + D * 0.3, sweep: 0.25, rootDepth: 0 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, sailS + sailChord * 0.16), deckAtSail + sailHeight * 0.58, 0)
@@ -189,7 +189,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
     for (const side of [1, -1]) {
       const s = L * 0.115
       const r = hullRadius(cls, s)
-      const g = finGeometry({ root: D * 0.3, tip: D * 0.2, span: D * 0.24, sweep: 0.3, thick: 0.12, rootDepth: r * 0.3 })
+      const g = finGeometry({ root: D * 0.3, tip: D * 0.22, span: D * 0.24, sweep: 0.3, rootDepth: r * 0.3 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, s), R * 0.28, side * r * 0.62)
@@ -230,7 +230,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const perSide = Math.ceil(cls.tubes / 2)
   for (const side of [1, -1]) {
     for (let k = 0; k < perSide; k += 1) {
-      const s = L * 0.032 + (k % 2) * 0.7
+      const s = L * 0.022 + (k % 2) * 0.5
       const phi = side * (1.25 + k * 0.32)
       const { position, normal } = hullPoint(cls, s, phi, 0.02)
       const door = new THREE.Mesh(doorGeo, doorMat)
@@ -258,11 +258,14 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const rAt = hullRadius(cls, finS)
   const spanOut = tail === 'x' ? D * 0.38 : D * 0.32
   for (const deg of tailAngles(tail)) {
-    const g = finGeometry({ root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.12, thick: 0.1, rootDepth: rAt * 0.95 })
-    const fin = shadowed(new THREE.Mesh(g, tailMat))
+    // NACA 0018 안정판(앞 62%) + 타판(뒤 35%), 사이에 경첩 틈
+    const planform = { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95 }
     const holder = new THREE.Group()
-    fin.position.set(0, rAt, 0)
-    holder.add(fin)
+    const fixed = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0, u1: 0.62 }), tailMat))
+    const flap = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0.645, u1: 1 }), tailMat))
+    fixed.position.set(0, rAt, 0)
+    flap.position.set(0, rAt, 0)
+    holder.add(fixed, flap)
     holder.rotation.x = THREE.MathUtils.degToRad(deg)
     holder.position.x = sToX(cls, finS)
     group.add(holder)

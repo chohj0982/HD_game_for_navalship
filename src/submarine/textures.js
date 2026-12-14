@@ -42,10 +42,10 @@ export function tileTextures(tilesX = 16, tilesY = 16, size = 1024) {
     for (let x = -1; x < tilesX; x += 1) {
       const px = x * tw + offset
       const py = y * th
-      const v = 63 + rand() * 2.5
+      const v = 64 + rand() * 1.2
       cc.fillStyle = `rgb(${v},${v + 3},${v + 6})`
       cc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
-      const r = 205 + rand() * 25
+      const r = 214 + rand() * 8
       rc.fillStyle = `rgb(${r},${r},${r})`
       rc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
       const grad = bc.createLinearGradient(px, py, px + tw, py + th)
