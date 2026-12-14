@@ -469,7 +469,7 @@ function startRun() {
           <span aria-hidden="true">≋</span> 정숙 항주
         </button>
         <button class="ultimate-button" type="button" data-state="charging" disabled aria-label="궁극기 ${ultimateFor(sub).name}. 설계 캡슐 ${chargeCapacity}개를 모으면 켤 수 있어요. Shift나 E 키로도 써요.">
-          <span aria-hidden="true">${ultimateFor(sub).icon}</span> ${ultimateFor(sub).name}
+          <span aria-hidden="true">${ultimateFor(sub).icon}</span> ${ultimateFor(sub).name} <kbd aria-hidden="true">Shift</kbd>
         </button>
       </div>
     </section>`

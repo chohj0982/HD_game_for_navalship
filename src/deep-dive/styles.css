@@ -141,3 +141,12 @@ body.deep-dive { background: radial-gradient(ellipse at 20% 0%, #1d4f6c, #08202f
 .fleet-lineup { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 760px) { .fleet-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fleet-lineup .tile-name { white-space: nowrap; font-size: clamp(.74rem, 1.5vw, .96rem); }
+
+/* 전술 기동(차징 궁극기) */
+.charge-pips { display: flex; gap: .28rem; }
+.charge-pips i { flex: 1; height: .62rem; border-radius: .2rem; background: #ffffff1f; border: 1px solid #9fdcff55; transition: background .2s, box-shadow .2s; }
+.charge-pips i[data-on="true"] { background: linear-gradient(90deg, #9fdcff, #e3d4ff); box-shadow: 0 0 .4rem #9fdcffaa; }
+.charge-pips[data-ready="true"] i { background: linear-gradient(90deg, #ffe27a, #fff3c4); box-shadow: 0 0 .5rem #ffe27a; animation: charge-glow .9s ease-in-out infinite alternate; }
+@keyframes charge-glow { to { box-shadow: 0 0 .9rem #ffe27a; } }
+.charge-row strong { color: #ffe9a8; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .charge-pips[data-ready="true"] i { animation: none; } }

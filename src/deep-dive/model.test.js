@@ -102,3 +102,26 @@ test('passing a ring at its depth rewards parts and missing costs time', () => {
   assert.equal(miss.rings.get(0), 'miss')
   assert.ok(miss.time > time + .8)
 })
+
+test('three design capsules charge a submarine-specific ultimate that lasts five seconds', async () => {
+  const { activateUltimate, activePower } = await import('./model.js')
+  const { subPlans } = await import('./fleet.js')
+  const sub = subPlans.find(({ id }) => id === 'm1800')
+  const run = newRun(courses[0], sub)
+  assert.equal(activateUltimate(run), false)
+  run.charge = 3
+  assert.equal(activateUltimate(run), true)
+  assert.equal(run.charge, 0)
+  assert.equal(activePower(run).name, '무음 잠항')
+  assert.ok(noiseLevel(run) < .1)
+  for (let i = 0; i < 6 * 60; i += 1) tickRun(run, 1 / 60)
+  assert.equal(activePower(run), null)
+  assert.ok(run.events.includes('ultimate-end'))
+})
+
+test('every course offers twelve capsules, three per stage', () => {
+  for (const course of courses) {
+    assert.equal(course.capsules.length, 12)
+    for (let stage = 0; stage < 4; stage += 1) assert.equal(course.capsules.filter((capsule) => capsule.stage === stage).length, 3)
+  }
+})
