@@ -133,6 +133,54 @@ function boat(group, x, y, z) {
   add(group, new THREE.BoxGeometry(2.4, 0.8, 1.4), mat('#ecedea'), x + 0.6, y + 0.9, z)
 }
 
+/** 선체 번호(가상)와 너클선, 상부 구조 옆면의 문·통풍구 같은 작은 디테일. */
+function hullDetail(group, L, deckY, halfBeamAt, number, team) {
+  if (number) {
+    const tex = canvasTexture(256, 128, (g, w, h) => {
+      g.fillStyle = '#ffffff'
+      g.font = 'bold 96px Arial, sans-serif'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.lineWidth = 6
+      g.strokeStyle = '#2b3036'
+      g.strokeText(number, w / 2, h / 2 + 4)
+      g.fillText(number, w / 2, h / 2 + 4)
+    })
+    const nx = L / 2 - L * 0.13
+    for (const s of [-1, 1]) {
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.5), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }))
+      plate.position.set(nx, deckY(nx) * 0.55, s * (halfBeamAt(nx) * 1.1 + 0.25))
+      plate.rotation.y = s > 0 ? 0 : Math.PI
+      group.add(plate)
+    }
+  }
+  const pts = []
+  for (const s of [-1, 1]) {
+    for (let x = -L / 2 + 2; x < L / 2 - 4; x += 2) {
+      const a = deckY(x) - 1.6
+      const b = deckY(x + 2) - 1.6
+      pts.push(x, a, s * halfBeamAt(x) * 1.115, x + 2, b, s * halfBeamAt(x + 2) * 1.115)
+    }
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+  group.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: team === 'red' ? '#5d6166' : '#7b858c' })))
+}
+
+function sideDetails(group, x0, x1, y0, halfW, every = 7) {
+  const door = mat('#6d767d')
+  const vent = mat('#4b5257')
+  let k = 0
+  for (let x = x0; x < x1; x += every) {
+    k += 1
+    for (const s of [-1, 1]) {
+      const isDoor = k % 3 === 0
+      const m = add(group, new THREE.BoxGeometry(isDoor ? 1.1 : 1.8, isDoor ? 2.0 : 0.7, 0.12), isDoor ? door : vent, x, y0 + (isDoor ? 1.1 : 2.6), s * halfW, false)
+      m.receiveShadow = false
+    }
+  }
+}
+
 function railings(group, L, deckY, halfBeamAt, from, to) {
   const pts = []
   for (let x = from; x < to; x += 1.6) {
@@ -294,6 +342,7 @@ function destroyer(up, team) {
   const h0 = 5.2
   add(group, deckhouse({ len: sLen, h: h0, w: B * 0.9, taper: 0.08, rakeF: 0.35, rakeA: 0, bevel: 0.3 }), mat(grey, { flatShading: true }), sx, y(sx), 0)
   const base0 = (x) => y(x) + h0
+  sideDetails(group, sBack + 4, sFront - 6, y(sx), B * 0.45 + 0.05)
 
   // 함교 블록(2단) — 위 블록 네 모서리에 팔각 레이더
   const bx = 20
@@ -358,6 +407,7 @@ function destroyer(up, team) {
   if (aswLv >= 1) rotor = helicopter(group, padX + 1, y(padX) + 0.05).getObjectByName('rotor')
   if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2.5, false).rotation.z = Math.PI / 2
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
+  hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '991' : '', team)
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
 }
@@ -432,6 +482,8 @@ function frigate(up, team) {
   let rotor = null
   if (aswLv >= 1) rotor = helicopter(group, padX + 1, y(padX) + 0.05).getObjectByName('rotor')
   if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2, false).rotation.z = Math.PI / 2
+  sideDetails(group, sx - 33, sx + 30, y(sx), B * 0.42 + 0.05, 6)
+  hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '831' : '', team)
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
