@@ -11,3 +11,4 @@ dist/*
 !dist/fleet-ops.html
 .cache/
 !dist/seafloor.html
+!dist/shipyard.html

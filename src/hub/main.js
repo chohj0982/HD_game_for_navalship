@@ -8,6 +8,7 @@ import { readProfile } from './profile.js'
 const games = {
   surface: [
     { href: './index.html', title: '첫 출항까지', kind: '네 단계 직무 체험', text: '선주 요구 → 도면 퍼즐 → 크레인 블록 탑재 → 시운전 보고까지 한 척을 완성해요.', time: '6~8분' },
+    { href: './shipyard.html', title: '조선소 블록 탑재', kind: '3D 조선소 · 블록에서 출항까지', text: '블록에 장비를 미리 넣고, 골리앗 크레인으로 블록을 뒤집어 도크에 쌓은 뒤 진수·안벽의장까지 한 척을 완성해요.', time: '4~6분' },
     { href: './dock-jump.html', title: '도크 점프', kind: '조선소 타임어택', text: '두 번의 점프로 조선소를 가로질러 작업물을 전달하고, 모은 부품으로 함정을 꾸며요.', time: '1분' },
   ],
   sub: [
