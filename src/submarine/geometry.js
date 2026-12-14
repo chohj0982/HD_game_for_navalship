@@ -331,3 +331,103 @@ export function ductGeometry(radius, length, thick = 0.14) {
   geometry.rotateZ(-Math.PI / 2)
   return geometry
 }
+
+/**
+ * 함교탑(세일) 정밀형. 참고 측면도·진수식 사진의 윤곽을 따른다.
+ * - 앞 모서리: 앞면은 거의 수직, 윗앞 모서리는 높이 28%·시위 12% 반경으로 둥글림
+ * - 밑동: 트렁크와 만나는 곳이 앞뒤·좌우로 벌어지는 필릿
+ * - 뒤 모서리: 아래로 갈수록 뒤로 벌어지는 경사, 윗뒤 모서리는 작게 둥글림
+ * - 평면: 둥근 앞전, 평행부, 뒤로 조금 좁아지다 뭉툭하게 끝남
+ * 국부 좌표: 앞전 밑동 x=0, 뒤쪽 -X, 위 +Y(갑판 y=0), 두께 Z. bury만큼 아래로 묻힌다.
+ */
+export function sailShape(chord, thick, height) {
+  const C = chord
+  const H = height
+  // 1차 사업 측면도 기준: 앞면은 거의 수직이고 윗앞 모서리만 중간 크기로 둥글다(브리지 창 자리).
+  const front = (v) => {
+    const flare = 0.05 * C * (1 - smooth(0, 0.14, v)) ** 2
+    let round = 0
+    if (v > 0.72) {
+      const w = Math.min(1, (v - 0.72) / 0.28)
+      round = 0.12 * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
+    }
+    return flare - round
+  }
+  // 뒷면은 아래로 갈수록 뒤로 벌어지는 경사(시위의 8%)와 밑동 필릿, 윗뒤 모서리는 작게 둥글림.
+  const rear = (v) => {
+    const rake = 0.08 * C * (1 - v)
+    const flare = 0.05 * C * (1 - smooth(0, 0.14, v)) ** 2
+    let round = 0
+    if (v > 0.93) {
+      const w = Math.min(1, (v - 0.93) / 0.07)
+      round = 0.025 * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
+    }
+    return -C - rake - flare + round
+  }
+  const width = (v) => thick * (1 + 0.55 * (1 - smooth(0, 0.2, v)) ** 2)
+  const half = (u) => {
+    if (u < 0.2) {
+      const t = 1 - u / 0.2
+      return Math.sqrt(Math.max(0, 1 - t * t))
+    }
+    if (u < 0.6) return 1
+    const t = (u - 0.6) / 0.4
+    return 1 - 0.42 * t ** 1.4
+  }
+  return { C, H, front, rear, width, half }
+}
+
+export function sailLoftGeometry(chord, thick, height, bury = 1.2) {
+  const sh = sailShape(chord, thick, height)
+  const cols = 56
+  const plan = []
+  for (let i = 0; i <= cols; i += 1) {
+    const u = (1 - Math.cos((i / cols) * Math.PI)) / 2
+    plan.push([u, sh.half(u)])
+  }
+  const loop = [...plan.map(([u, h]) => [u, h]), ...plan.slice(0, -1).reverse().map(([u, h]) => [u, -h])].slice(0, -1)
+  // 앞전 u=0이 위·아래 두 번 들어가지 않게 마지막 점(-0) 제거
+  const n = loop.length
+  const rows = []
+  const vs = []
+  const below = -bury / height
+  for (let i = 0; i <= 6; i += 1) vs.push(below + (0 - below) * (i / 6))
+  for (let i = 1; i <= 34; i += 1) {
+    const t = i / 34
+    vs.push(t < 0.5 ? 0.5 * (2 * t) ** 1.6 : 1 - 0.5 * (2 - 2 * t) ** 1.6)
+  }
+  for (const v of vs) rows.push({ v, k: 1, lift: 0 })
+  const rTop = Math.min(0.35, thick * 0.15)
+  for (let i = 1; i <= 5; i += 1) {
+    const a = (i / 5) * (Math.PI / 2)
+    rows.push({ v: 1, k: Math.cos(a), lift: rTop * Math.sin(a) })
+  }
+  const positions = []
+  for (const { v, k, lift } of rows) {
+    const vv = Math.max(v, 0)
+    const xf = sh.front(vv)
+    const xr = sh.rear(vv)
+    const w = sh.width(vv) / 2
+    const inset = (1 - k) * rTop
+    for (const [u, h] of loop) {
+      const x = xf - inset + (xr + inset - (xf - inset)) * u
+      positions.push(x, v * height + lift, h * w * k)
+    }
+  }
+  const index = []
+  for (let j = 0; j < rows.length - 1; j += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const a = j * n + i
+      const b = j * n + ((i + 1) % n)
+      index.push(a, b, a + n, b, b + n, a + n)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  const uvs = []
+  for (let p = 0; p < positions.length; p += 3) uvs.push(positions[p] / 3, positions[p + 1] / 3)
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return { geometry, shape: sh }
+}

@@ -1,7 +1,7 @@
 // 함형 데이터로 잠수함 한 척을 조립한다.
 import * as THREE from 'three'
 import { bowDrop, hullRadius, tailAngles } from './classes.js'
-import { casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailGeometry, sToX } from './geometry.js'
+import { casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
 import { softDot, tileTextures } from './textures.js'
 
 let dotTex = null
@@ -141,13 +141,27 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const deckAtSail = prof.deckHeight(sailS + sailChord * 0.4)
   const sailMat = tileMaterial(1.2, 1.2, uniforms)
   sailMat.color.set(0x989da3)
-  const sailGeo = sailGeometry(sailChord, sailThick, sailHeight + 1.2)
-  sailGeo.computeBoundingBox()
-  sailGeo.translate(0, -sailGeo.boundingBox.min.y, 0)
+  const { geometry: sailGeo } = sailLoftGeometry(sailChord, sailThick, sailHeight, 1.6)
   const sail = shadowed(new THREE.Mesh(sailGeo, sailMat))
-  sail.position.set(sToX(cls, sailS), deckAtSail - 1.2, 0)
+  sail.position.set(sToX(cls, sailS), deckAtSail - 0.05, 0)
   group.add(sail)
-  const sailTop = deckAtSail + sailHeight
+  // 세일 윗면 앞쪽 함교(브리지) 개구부와 바람막이
+  const bridgeHole = new THREE.Mesh(new THREE.BoxGeometry(sailChord * 0.13, 0.5, sailThick * 0.42), new THREE.MeshStandardMaterial({ color: 0x07090b, roughness: 0.9 }))
+  bridgeHole.position.set(sToX(cls, sailS) - sailChord * 0.2, deckAtSail + sailHeight + 0.05, 0)
+  group.add(bridgeHole)
+  const screen = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, sailThick * 0.4), solid(0x2a2e33, { roughness: 0.5 }, uniforms)))
+  screen.position.set(sToX(cls, sailS) - sailChord * 0.125, deckAtSail + sailHeight + 0.3, 0)
+  screen.rotation.z = -0.35
+  group.add(screen)
+  // 측면도에 보이는 세일 윗앞 브리지 창(좌우)
+  const windowMat = new THREE.MeshStandardMaterial({ color: 0x0a0c0e, roughness: 0.35, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 })
+  for (const side of [1, -1]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(sailChord * 0.075, 0.32), windowMat)
+    win.position.set(sToX(cls, sailS) - sailChord * 0.15, deckAtSail + sailHeight * 0.86, side * (0.93 * sailThick / 2 + 0.02))
+    if (side < 0) win.rotation.y = Math.PI
+    group.add(win)
+  }
+  const sailTop = deckAtSail + sailHeight + 0.15
   if (cls.sail.fillet) {
     const fillet = shadowed(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), sailMat))
     fillet.scale.set(sailChord * 0.42, 1.55, sailThick * 0.95)
@@ -193,10 +207,11 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const finMat = solid(0x3a3f45, { roughness: 0.8, clearcoat: 0 }, uniforms)
   if (cls.sail.planes) {
     for (const side of [1, -1]) {
-      const g = finGeometry({ root: sailChord * 0.27, tip: sailChord * 0.21, span: sailThick / 2 + D * 0.3, sweep: 0.25, rootDepth: 0 })
+      // 참고 사진: 세일 앞쪽 1/3, 높이 절반쯤. 시위는 세일 시위의 약 1/4, 밖으로 지름의 약 0.2배
+      const g = finGeometry({ root: sailChord * 0.25, tip: sailChord * 0.2, span: sailThick / 2 + D * 0.2, sweep: 0.2, rootDepth: 0 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
-      fin.position.set(sToX(cls, sailS + sailChord * 0.16), deckAtSail + sailHeight * 0.58, 0)
+      fin.position.set(sToX(cls, sailS + sailChord * 0.09), deckAtSail + sailHeight * 0.5, 0)
       group.add(fin)
     }
   }

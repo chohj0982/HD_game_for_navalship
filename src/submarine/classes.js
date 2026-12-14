@@ -31,7 +31,7 @@ export const SUB_CLASSES = {
     propulsor: 'prop',
     // 선체 형상(비율): 선수 길이, 선미 길이, 갑판 덮개 높이(지름 대비)
     hull: { bow: 0.066, stern: 0.26, casing: 0.065, casingWidth: 0.18, vlsHump: 0.02, casingStart: 0.01, casingEnd: 0.9 },
-    sail: { at: 0.29, chord: 0.15, height: 0.4, thick: 0.25, fillet: false, planes: true },
+    sail: { at: 0.27, chord: 0.155, height: 0.48, thick: 0.24, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
@@ -63,7 +63,7 @@ export const SUB_CLASSES = {
     tail: 'plus',
     propulsor: 'prop',
     hull: { bow: 0.071, stern: 0.27, casing: 0.065, casingWidth: 0.18, vlsHump: 0.015, casingStart: 0.008, casingEnd: 0.9 },
-    sail: { at: 0.3, chord: 0.16, height: 0.42, thick: 0.26, fillet: false, planes: true },
+    sail: { at: 0.265, chord: 0.17, height: 0.52, thick: 0.25, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
