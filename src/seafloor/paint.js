@@ -52,9 +52,10 @@ export function paintRelief(canvas, { west, east, north, south, isobaths = true,
       if (shade) {
         const ex = elev[y * w + Math.min(w - 1, x + 1)] - elev[y * w + Math.max(0, x - 1)]
         const ey = elev[Math.min(h - 1, y + 1) * w + x] - elev[Math.max(0, y - 1) * w + x]
-        const scale = (e < 0 ? 0.0009 : 0.004) * exaggerate / Math.max(0.2, kmPerPx)
-        // 북서쪽 빛
-        const s = Math.max(-0.45, Math.min(0.45, (-ex - ey) * scale))
+        const scale = (e < 0 ? 0.0011 : 0.0045) * exaggerate / Math.max(0.2, kmPerPx)
+        // 여러 방향 빛(북서 주광 + 서·북 보조광)을 섞어 해구·해저산이 또렷하게
+        const nw = (-ex - ey) * 0.7071
+        const s = Math.max(-0.5, Math.min(0.5, (nw * 0.6 - ex * 0.2 - ey * 0.2) * scale))
         col = col.map((v) => v * (1 + s))
       }
       if (isobaths && e < 0 && x > 0 && y > 0) {

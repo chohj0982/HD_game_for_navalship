@@ -6,6 +6,10 @@ import { SEA_MISSIONS } from '../fleet-ops/sea-missions.js'
 import { seaOpsMissions } from '../deep-dive/sea-ops.js'
 
 const root = document.querySelector('#atlas')
+// 해도 내부 해상도: 큰 화면은 1.4배, 작은 화면은 기본(그리는 시간과 메모리 절약)
+const CHART_SCALE = Math.min(innerWidth, innerHeight) < 700 ? 1 : 1.4
+const CHART_W = Math.round(960 * CHART_SCALE)
+const CHART_H = Math.round(800 * CHART_SCALE)
 const stats = seaStats()
 const MID = ((BOUNDS.north + BOUNDS.south) / 2) * (Math.PI / 180)
 const KM_LAT = 111
@@ -19,7 +23,7 @@ const SECTIONS = [
   { name: '동해에서 일본 해구까지', note: '일본분지 → 일본 열도 → 일본 해구', a: [135.0, 40.6], b: [145.6, 37.6] },
 ]
 
-const SEA_LABEL_AT = { 1: [122.6, 36.2], 2: [125.2, 29.2], 3: [127.6, 33.95], 4: [134.6, 40.0], 5: [138.6, 29.6] }
+const SEA_LABEL_AT = { 1: [122.6, 36.2], 2: [125.2, 29.2], 3: [127.6, 33.95], 4: [132.4, 40.3], 5: [138.6, 29.6] }
 
 root.innerHTML = `
   <header class="atlas-top">
@@ -42,14 +46,18 @@ root.innerHTML = `
         <label class="toggle"><input type="checkbox" data-opt="missions"> 게임 작전 구역</label>
       </div>
       <div class="map-frame" data-frame="chart">
-        <canvas class="chart" width="960" height="800" aria-label="한반도 주변 해저지형 음영도. 누르면 그 지점의 수심을 보여 줘요."></canvas>
-        <canvas class="chart-overlay" width="960" height="800" aria-hidden="true"></canvas>
+        <canvas class="chart" width="${CHART_W}" height="${CHART_H}" aria-label="한반도 주변 해저지형 음영도. 누르면 그 지점의 수심을 보여 줘요."></canvas>
+        <canvas class="chart-overlay" width="${CHART_W}" height="${CHART_H}" aria-hidden="true"></canvas>
       </div>
       <div class="map-frame" data-frame="relief" hidden>
         <canvas class="relief3d" aria-label="3D 해저지형. 끌어서 돌리고 휠·두 손가락으로 확대해요."></canvas>
+        <div class="fly" role="group" aria-label="바다로 이동">
+          <button data-fly="all">전체</button>${SEAS.map((s) => `<button data-fly="${s.id}" style="--sea:${s.color}">${s.short}</button>`).join('')}
+        </div>
         <div class="relief-ui">
           <label>수직 과장 <input type="range" min="8" max="60" value="28" data-exag></label>
-          <span>끌어서 회전 · 휠/두 손가락 확대</span>
+          <label><input type="checkbox" data-contours checked> 등심선</label>
+          <span>끌어서 회전 · 휠/두 손가락 확대 · Shift·오른쪽 끌기 이동</span>
         </div>
       </div>
       <p class="readout" role="status" aria-live="polite">지도를 누르면 그 지점의 수심과 해역이 보여요. 두 번 누르면 그 사이 단면을 그려요.</p>
@@ -97,14 +105,18 @@ const opts = { regions: true, missions: false }
 let map = null
 let picks = []
 
+let painted = null
 function drawChart() {
-  map = paintRelief(chart, { ...BOUNDS, regions: opts.regions })
+  painted = paintRelief(chart, { ...BOUNDS, regions: opts.regions })
   drawOverlay()
 }
 
 function drawOverlay() {
   const g = overlay.getContext('2d')
+  g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, overlay.width, overlay.height)
+  g.setTransform(CHART_SCALE, 0, 0, CHART_SCALE, 0, 0)
+  map = { lonToX: (lon) => painted.lonToX(lon) / CHART_SCALE, latToY: (lat) => painted.latToY(lat) / CHART_SCALE }
   // 경위도 눈금
   g.strokeStyle = 'rgba(255,255,255,.12)'
   g.fillStyle = 'rgba(255,255,255,.55)'
@@ -112,12 +124,12 @@ function drawOverlay() {
   g.lineWidth = 1
   for (let lon = 120; lon < BOUNDS.east; lon += 5) {
     const x = map.lonToX(lon)
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, overlay.height); g.stroke()
-    g.fillText(`${lon}°E`, x + 3, overlay.height - 6)
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 800); g.stroke()
+    g.fillText(`${lon}°E`, x + 3, 794)
   }
   for (let lat = 25; lat < BOUNDS.north; lat += 5) {
     const y = map.latToY(lat)
-    g.beginPath(); g.moveTo(0, y); g.lineTo(overlay.width, y); g.stroke()
+    g.beginPath(); g.moveTo(0, y); g.lineTo(960, y); g.stroke()
     g.fillText(`${lat}°N`, 4, y - 3)
   }
   // 해역 이름
@@ -319,8 +331,19 @@ root.querySelector('.view-tabs').addEventListener('click', async (event) => {
   for (const f of root.querySelectorAll('[data-frame]')) f.hidden = f.dataset.frame !== b.dataset.view
   if (b.dataset.view === 'relief' && !relief) {
     const { mountRelief } = await import('./relief3d.js')
-    relief = mountRelief(root.querySelector('.relief3d'), root.querySelector('[data-exag]'))
+    relief = mountRelief(root.querySelector('.relief3d'), root.querySelector('[data-exag]'), { contoursInput: root.querySelector('[data-contours]') })
   }
+})
+
+// 바다별 시점(3D)
+const FLY = { 1: [123.6, 36.4, 1100, 0.9], 2: [126.0, 29.6, 1300, 0.8], 3: [128.3, 34.3, 800, 0.75], 4: [133.0, 39.0, 1500, 0.7], 5: [136.0, 29.0, 2100, 0.62] }
+root.querySelector('.fly').addEventListener('click', (event) => {
+  const b = event.target.closest('[data-fly]')
+  if (!b || !relief) return
+  if (b.dataset.fly === 'all') { relief.setView({ yaw: 0.05, pitch: 0.82, dist: 2900, target: [80, -200, -60] }); return }
+  const [lon, lat, dist, pitch] = FLY[b.dataset.fly]
+  relief.view.pitch = pitch
+  relief.flyTo(lon, lat, dist)
 })
 
 drawChart()

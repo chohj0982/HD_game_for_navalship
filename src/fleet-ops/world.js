@@ -1,5 +1,7 @@
 // 3D 작전 해역: 바다·섬·육각 격자·함정·연출·카메라·터치 입력.
 import * as THREE from 'three'
+import { elevationAt } from '../seafloor/korea-seas.js'
+import { landColor } from '../seafloor/paint.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { buildSubmarine } from '../submarine/build.js'
 import { SUB_CLASSES } from '../submarine/classes.js'
@@ -70,29 +72,32 @@ void main() {
 }`
 
 function shoreTexture(mission) {
-  const pad = HEX * 3
+  const pad = mission.real ? HEX * 14 : HEX * 3
   const w = HEX * SQRT3 * (mission.cols + 0.5) + pad * 2
   const h = HEX * 1.5 * (mission.rows - 1) + HEX * 2 + pad * 2
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = Math.round((512 * h) / w)
+  canvas.width = mission.real ? 768 : 512
+  canvas.height = Math.round((canvas.width * h) / w)
   const g = canvas.getContext('2d')
   g.fillStyle = '#000'
   g.fillRect(0, 0, canvas.width, canvas.height)
   const sx = canvas.width / w
-  // 실제 해역: 수심이 얕을수록 밝게(바다 셰이더가 얕은 물빛으로 칠한다). 칸 사이는 부드럽게 번진다.
-  if (mission.depth) {
-    g.filter = `blur(${Math.round(HEX * 0.9 * sx)}px)`
-    for (const [k, d] of Object.entries(mission.depth)) {
-      const [c, r] = k.split(',').map(Number)
-      const { x, z } = cellCenter({ c, r }, HEX)
-      const v = Math.max(0, Math.min(1, 1 - Math.log10(Math.max(10, d) / 10) / 2.6))
-      g.fillStyle = `rgb(${Math.round(v * 225)},0,0)`
-      g.beginPath()
-      g.arc((x + pad) * sx, (z + HEX + pad) * sx, HEX * 1.05 * sx, 0, Math.PI * 2)
-      g.fill()
+  // 실제 해역: 공개 수심을 화소마다 읽어 얕을수록 밝게(바다 셰이더가 얕은 물빛으로 칠한다). 육지는 지형 메시가 그린다.
+  if (mission.real) {
+    const img = g.createImageData(canvas.width, canvas.height)
+    for (let py = 0; py < canvas.height; py += 1) for (let px = 0; px < canvas.width; px += 1) {
+      const { lon, lat } = worldToLonLat(mission, px / sx - pad, py / sx - HEX - pad)
+      const e = elevationAt(lon, lat)
+      // 텍스처 끝에서는 바깥 바다색으로 자연스럽게 사라지게
+      const edge = Math.min(px, py, canvas.width - 1 - px, canvas.height - 1 - py) / (HEX * 4 * sx)
+      const v = (e >= 0 ? 1 : Math.max(0, Math.min(1, 1 - Math.log10(Math.max(8, -e) / 8) / 2.8))) * Math.min(1, edge)
+      const i = (py * canvas.width + px) * 4
+      img.data[i] = Math.round(v * 235)
+      img.data[i + 3] = 255
     }
-    g.filter = 'none'
+    g.putImageData(img, 0, 0)
+    const tex = new THREE.CanvasTexture(canvas)
+    return { tex, rect: new THREE.Vector4(-pad, -HEX - pad, w, h) }
   }
   for (const k of mission.land) {
     const [c, r] = k.split(',').map(Number)
@@ -154,6 +159,56 @@ function hash(x, y) {
   return s - Math.floor(s)
 }
 
+/** 실제 해역 작전의 월드 좌표(x, z) → 경위도. sea-missions.js의 칸 중심 계산과 같은 비례다. */
+function worldToLonLat(mission, x, z) {
+  const r = mission.real
+  const u = (x + (HEX * SQRT3) / 2) / (HEX * SQRT3 * (mission.cols + 0.5))
+  const v = (z + HEX) / (HEX * (1.5 * (mission.rows - 1) + 2))
+  return { lon: r.west + (r.east - r.west) * u, lat: r.north - (r.north - r.south) * v }
+}
+
+/** 실제 해역: 공개 고도 자료로 만든 해안·산지 지형 메시(해안선이 육각 칸이 아니라 실제 모양을 따른다). */
+function realTerrain(mission) {
+  const pad = HEX * 14 // 작전 구역 밖까지 넉넉히: 지형 끝선이 화면에 안 보이게
+  const x0 = -pad
+  const z0 = -HEX - pad
+  const w = HEX * SQRT3 * (mission.cols + 0.5) + pad * 2
+  const h = HEX * 1.5 * (mission.rows - 1) + HEX * 2 + pad * 2
+  const nx = Math.round(w / 1.8)
+  const nz = Math.round(h / 1.8)
+  const geo = new THREE.PlaneGeometry(w, h, nx, nz).rotateX(-Math.PI / 2)
+  geo.translate(x0 + w / 2, 0, z0 + h / 2)
+  const pos = geo.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  const sand = new THREE.Color('#d8c690')
+  const tmp = new THREE.Color()
+  let any = false
+  for (let i = 0; i < pos.count; i += 1) {
+    const { lon, lat } = worldToLonLat(mission, pos.getX(i), pos.getZ(i))
+    const e = elevationAt(lon, lat)
+    let y
+    // 해수면에서 높이가 끊기지 않게(해안선이 칸 계단이 아니라 매끈한 곡선이 되도록)
+    if (e > 0) {
+      any = true
+      y = Math.sqrt(e / 1500) * 9
+      const c = landColor(e)
+      tmp.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).multiplyScalar(0.86)
+      if (e < 30) tmp.lerp(sand, 1 - e / 30)
+    } else {
+      y = -Math.sqrt(Math.min(200, -e) / 200) * 4
+      tmp.copy(sand).multiplyScalar(0.7)
+    }
+    pos.setY(i, y)
+    colors.set([tmp.r, tmp.g, tmp.b], i * 3)
+  }
+  if (!any) return null
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }))
+  mesh.receiveShadow = true // 그림자를 드리우진 않는다(큰 지형의 그림자 패스를 아껴 모바일 부담을 줄임)
+  return mesh
+}
+
 function islandMesh(mission) {
   const group = new THREE.Group()
   const landSet = new Set(mission.land)
@@ -161,7 +216,9 @@ function islandMesh(mission) {
   const grass = new THREE.Color('#5f8f4e')
   const forest = new THREE.Color('#3d6b3b')
   const rock = new THREE.Color('#8a8578')
+  const tinyOnly = mission.real ? new Set((mission.islands ?? []).filter((i) => i.unresolved).map((i) => `${i.c},${i.r}`)) : null
   for (const k of mission.land) {
+    if (tinyOnly && !tinyOnly.has(k)) continue
     const [c, r] = k.split(',').map(Number)
     const { x, z } = cellCenter({ c, r }, HEX)
     const landN = neighbors({ c, r }).filter((n) => landSet.has(key(n))).length
@@ -380,6 +437,10 @@ export class World {
     this.ocean.uniforms.uShore.value = shore.tex
     this.ocean.uniforms.uShoreRect.value = shore.rect
     this.mapGroup.add(islandMesh(mission))
+    if (mission.real) {
+      const terrain = realTerrain(mission)
+      if (terrain) this.mapGroup.add(terrain)
+    }
     // 격자선
     const pts = []
     const landSet = new Set(mission.land)

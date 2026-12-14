@@ -217,8 +217,8 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
   let relief = null
   if (mission.real) {
     relief = document.createElement('canvas')
-    relief.width = cols * 40
-    relief.height = rows * 40
+    relief.width = cols * 64
+    relief.height = rows * 64
     paintRelief(relief, mission.real)
   }
 

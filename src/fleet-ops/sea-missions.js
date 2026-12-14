@@ -101,7 +101,7 @@ function makeMission(spec) {
   const { cells, toCell, win } = buildMap(spec)
   const land = cells.filter((cell) => cell.land).map(key)
   const depth = Object.fromEntries(cells.filter((cell) => !cell.land).map((cell) => [key(cell), cell.depth]))
-  const islands = cells.filter((cell) => cell.island).map((cell) => ({ c: cell.c, r: cell.r, name: cell.island, tiny: cell.tiny }))
+  const islands = cells.filter((cell) => cell.island).map((cell) => ({ c: cell.c, r: cell.r, name: cell.island, tiny: cell.tiny, unresolved: cell.unresolved }))
   const labels = FEATURES.filter((f) => f.lon > win.west && f.lon < win.east && f.lat < win.north && f.lat > win.south).map((f) => ({ name: f.name, kind: f.kind, at: toCell([f.lon, f.lat]), lon: f.lon, lat: f.lat }))
   const sea = seaById(spec.sea)
   const m = {

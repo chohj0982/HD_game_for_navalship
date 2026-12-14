@@ -4,7 +4,8 @@
 이 타일의 바다 수심은 공개 전지구 자료(GEBCO, ETOPO1, SRTM15+ 등)를 합친 것이다.
 https://registry.opendata.aws/terrain-tiles/
 
-줌 5 타일(약 5km 화소)을 0.125도(약 12~14km) 격자로 평균 내 게임용으로 단순화한다.
+줌 6 타일(약 2.5km 화소)을 0.0625도(약 6~7km) 격자로 평균 내 게임용으로 단순화한다.
+번들 크기를 줄이려고 고도는 1바이트 제곱근 눈금(얕은 곳일수록 촘촘)으로, 해역은 길이 부호화(RLE)로 저장한다.
 상세 해도·항로·시설 정보는 넣지 않는다.
 
 사용: python3 tools/seafloor/build_korea_seas.py [타일 캐시 폴더]
@@ -20,11 +21,12 @@ from collections import deque
 import numpy as np
 from PIL import Image
 
-Z = 5
-TILE_X = [26, 27, 28, 29]
-TILE_Y = [11, 12, 13]
+Z = 6
+TILE_X = list(range(52, 58))
+TILE_Y = list(range(23, 28))
 URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
-LON0, LON1, LAT0, LAT1, STEP = 117.0, 146.0, 24.0, 44.0, 0.125
+LON0, LON1, LAT0, LAT1, STEP = 117.0, 146.0, 24.0, 44.0, 0.0625
+SEA_MAX, LAND_MAX = 9800.0, 3000.0
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'src', 'seafloor', 'korea-seas-data.js')
 
@@ -120,22 +122,42 @@ def b64(arr):
     return base64.b64encode(arr.tobytes()).decode()
 
 
+def encode_elevation(g):
+    """0~200: 수심 d = SEA_MAX*(code/200)^2, 201~255: 고도 h = LAND_MAX*((code-201)/54)^2."""
+    sea = np.clip(np.round(np.sqrt(np.clip(-g, 0, SEA_MAX) / SEA_MAX) * 200), 1, 200)
+    land = 201 + np.clip(np.round(np.sqrt(np.clip(g, 0, LAND_MAX) / LAND_MAX) * 54), 0, 54)
+    return np.where(g < 0, sea, land).astype(np.uint8)
+
+
+def rle(arr):
+    out = []
+    flat = arr.ravel()
+    i = 0
+    while i < len(flat):
+        v = flat[i]
+        j = i
+        while j < len(flat) and flat[j] == v and j - i < 255:
+            j += 1
+        out += [int(v), j - i]
+        i = j
+    return np.array(out, dtype=np.uint8)
+
+
 def main():
-    cache = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '.cache', 'terrain-tiles')
+    cache = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '.cache', f'terrain-tiles-z{Z}')
     g = build_grid(load_tiles(cache))
     reg = classify(g)
-    # 게임용 정수화: 바다 10m 단위, 육지 10m 단위(최소 +10)
-    q = np.where(g < 0, np.minimum(-10, np.round(g / 10) * 10), np.maximum(10, np.round(g / 10) * 10)).astype('<i2')
-    rows, cols = q.shape
+    code = encode_elevation(g)
+    rows, cols = code.shape
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8') as f:
         f.write('// 자동 생성: tools/seafloor/build_korea_seas.py. 직접 고치지 말 것.\n')
-        f.write('// 출처: AWS Terrain Tiles(GEBCO·ETOPO1 등 공개 수심 합성), 0.125도 격자로 단순화한 게임용 값.\n')
-        f.write(f'export const GRID = {{ lon0: {LON0}, lat1: {LAT1}, step: {STEP}, cols: {cols}, rows: {rows} }}\n')
-        f.write('// 행 우선(0행 = 북쪽 끝), int16 리틀엔디언, 미터. 음수 = 수심, 양수 = 육지 고도.\n')
-        f.write(f"export const ELEVATION_B64 = '{b64(q)}'\n")
-        f.write('// 0 육지, 1 황해, 2 동중국해, 3 남해, 4 동해, 5 태평양\n')
-        f.write(f"export const REGION_B64 = '{b64(reg.astype(np.uint8))}'\n")
+        f.write(f'// 출처: AWS Terrain Tiles(GEBCO·ETOPO1 등 공개 수심 합성), {STEP}도 격자로 단순화한 게임용 값.\n')
+        f.write(f'export const GRID = {{ lon0: {LON0}, lat1: {LAT1}, step: {STEP}, cols: {cols}, rows: {rows}, seaMax: {SEA_MAX}, landMax: {LAND_MAX} }}\n')
+        f.write('// 행 우선(0행 = 북쪽 끝), 1바이트 코드. 0~200 수심(제곱근 눈금), 201~255 육지 고도.\n')
+        f.write(f"export const ELEVATION_B64 = '{b64(code)}'\n")
+        f.write('// 해역 RLE(값, 길이 쌍). 0 육지, 1 황해, 2 동중국해, 3 남해, 4 동해, 5 태평양\n')
+        f.write(f"export const REGION_RLE_B64 = '{b64(rle(reg.astype(np.uint8)))}'\n")
     print(OUT, cols, rows, os.path.getsize(OUT))
 
 

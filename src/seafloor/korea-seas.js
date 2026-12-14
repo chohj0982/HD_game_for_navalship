@@ -1,6 +1,6 @@
-// 한반도 주변 해저지형(게임용). 공개 저해상도 수심 자료를 0.125도(약 12~14km) 격자로 단순화한 값이며,
+// 한반도 주변 해저지형(게임용). 공개 저해상도 수심 자료를 0.0625도(약 6~7km) 격자로 단순화한 값이며,
 // 항해·작전용 해도가 아니다. 지명은 일반 지리 교과서 수준의 공개 지명만 쓴다.
-import { ELEVATION_B64, GRID, REGION_B64 } from './korea-seas-data.js'
+import { ELEVATION_B64, GRID, REGION_RLE_B64 } from './korea-seas-data.js'
 
 export { GRID }
 
@@ -9,10 +9,24 @@ function decode(b64) {
   return new Uint8Array(Buffer.from(b64, 'base64'))
 }
 
-const elevBytes = decode(ELEVATION_B64)
+// 1바이트 코드 → 미터(음수 = 수심, 양수 = 육지 고도). 256칸 표로 한 번에 푼다.
+const LUT = new Int16Array(256)
+for (let code = 0; code < 256; code += 1) {
+  LUT[code] = code <= 200
+    ? -Math.max(2, Math.round(GRID.seaMax * (code / 200) ** 2))
+    : Math.max(5, Math.round(GRID.landMax * ((code - 201) / 54) ** 2))
+}
+const codes = decode(ELEVATION_B64)
 /** 미터. 음수 = 수심, 양수 = 육지 고도. 행 우선, 0행이 북쪽. */
-export const ELEVATION = new Int16Array(elevBytes.buffer, elevBytes.byteOffset, GRID.cols * GRID.rows)
-export const REGION = decode(REGION_B64)
+export const ELEVATION = new Int16Array(GRID.cols * GRID.rows)
+for (let i = 0; i < ELEVATION.length; i += 1) ELEVATION[i] = LUT[codes[i]]
+
+export const REGION = new Uint8Array(GRID.cols * GRID.rows)
+{
+  const runs = decode(REGION_RLE_B64)
+  let k = 0
+  for (let i = 0; i < runs.length; i += 2) { REGION.fill(runs[i], k, k + runs[i + 1]); k += runs[i + 1] }
+}
 
 export const BOUNDS = { west: GRID.lon0, east: GRID.lon0 + GRID.cols * GRID.step, north: GRID.lat1, south: GRID.lat1 - GRID.rows * GRID.step }
 
@@ -47,7 +61,7 @@ export const FEATURES = [
   { name: '울릉분지', kind: 'basin', lon: 131.0, lat: 36.8 },
   { name: '일본분지', kind: 'basin', lon: 135.5, lat: 41.0 },
   { name: '야마토퇴', kind: 'bank', lon: 134.6, lat: 39.3 },
-  { name: '대한해협', kind: 'strait', lon: 129.0, lat: 34.75 },
+  { name: '대한해협', kind: 'strait', lon: 129.75, lat: 34.95 },
   { name: '황해 대륙붕', kind: 'shelf', lon: 123.6, lat: 35.6 },
   { name: '발해', kind: 'gulf', lon: 120.6, lat: 39.1 },
   { name: '동중국해 대륙붕', kind: 'shelf', lon: 124.2, lat: 30.3 },
