@@ -1,8 +1,10 @@
 // 오션 커맨드: 함대 설계 → 작전 선택 → 육각 격자 턴제 해전 → 결과(훈장·계급·순위).
 import './styles.css'
-import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats } from './data.js'
+import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
+import { COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
+import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
 import { alive, attack, canUseSkill, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -71,7 +73,7 @@ function showcase(units, view) {
 function fakeUnit(ship, i, pos = { c: 0, r: 0 }) {
   const hull = HULLS[ship.hull]
   const stats = shipStats(ship)
-  return { id: `p${i}-${ship.hull}-${JSON.stringify(ship.up)}-${ship.tail ?? ''}`, side: 'blue', hull: ship.hull, kind: hull.kind, name: ship.name, design: ship, stats, hp: stats.hp, pos, revealed: 0 }
+  return { id: `p${i}-${ship.hull}-${JSON.stringify(ship.up)}-${JSON.stringify(ship.sys ?? '')}-${ship.tail ?? ''}`, side: 'blue', hull: ship.hull, kind: hull.kind, name: ship.name, design: ship, stats, hp: stats.hp, pos, revealed: 0 }
 }
 
 // ── 타이틀 ───────────────────────────────────────────────
@@ -229,6 +231,101 @@ function dialog(lines, heading = '') {
 
 // ── 설계실 ───────────────────────────────────────────────
 let yardSel = 0
+let yardTab = 'hull'
+
+const ROLE_NAME = { area: '구역 방공', mid: '탄도탄 중간 요격', point: '근접 방어 유도탄', strike: '대함', asw: '대잠' }
+
+function pctText(p) {
+  return `${Math.round(p * 100)}%`
+}
+
+/** 전무장설계 탭: 전투체계·유도탄·근접 방어포. */
+function weaponsHtml(ship, left) {
+  const sys = sysOf(ship)
+  const cs = COMBAT_SYSTEMS[sys.cs]
+  const slots = WEAPON_SLOTS[ship.hull]
+  const wcost = (id) => WEAPONS[id].cost
+  const csOpts = Object.values(COMBAT_SYSTEMS).filter((c) => c.hulls.includes(ship.hull))
+  return `
+    <div class="sys-block">
+      <h3>전투체계 <small>함의 두뇌: 센서와 무장을 묶어 지휘해요</small></h3>
+      <div class="opt-grid">${csOpts.map((c) => {
+        const extra = c.cost - cs.cost
+        return `<button class="opt" data-cs="${c.id}" aria-pressed="${c.id === sys.cs}" ${c.id !== sys.cs && extra > left ? 'disabled' : ''}><b>${c.name}</b><small>${c.bmd ? '탄도탄 요격 가능' : c.aegis ? '공중 방어' : '국산 체계'}</small><em>${c.cost}점</em></button>`
+      }).join('')}</div>
+      <p class="learn"><b>${cs.name}</b> ${cs.learn}</p>
+    </div>
+    <div class="sys-block">
+      <h3>유도탄 <small>수직발사관 ${sys.wpn.length}/${slots}종 · 사거리·요격 확률은 게임용 단순화</small></h3>
+      <ul class="wpn-list">${Object.values(WEAPONS).filter((w) => w.hulls.includes(ship.hull)).map((w) => {
+        const on = sys.wpn.includes(w.id)
+        const allowed = weaponAllowed(ship.hull, sys.cs, w.id)
+        const why = !allowed ? (w.need === 'bmd' ? '이지스 기준선 9 필요' : 'SM 유도 체계 필요') : !on && sys.wpn.length >= slots ? '발사관 가득' : !on && wcost(w.id) > left ? '예산 부족' : ''
+        const pk = w.role === 'mid' ? `탄도탄 ${pctText(w.pkTbm)}` : w.pkAir ? `대함미사일 ${pctText(w.pkAir)}${w.pkTbm ? ` · 탄도탄 ${pctText(w.pkTbm)}` : ''}` : ''
+        return `<li><button class="wpn" data-wpn="${w.id}" aria-pressed="${on}" ${!on && why ? 'disabled' : ''}>
+          <span class="wpn-head"><b>${w.name}</b><em>${w.cost}점</em></span>
+          <span class="wpn-tags"><i>${ROLE_NAME[w.role]}</i>${w.range != null && w.role !== 'mid' ? `<i>우산 ${w.range}칸</i>` : w.role === 'mid' ? '<i>지도 전체</i>' : ''}${pk ? `<i>요격 ${pk}</i>` : ''}${w.ammo ? `<i>${w.ammo}회</i>` : ''}${why ? `<i class="no">${why}</i>` : ''}</span>
+          <small>${w.learn}</small><small class="pub">공개 자료: ${w.pub}</small>
+        </button></li>`
+      }).join('')}</ul>
+    </div>
+    <div class="sys-block">
+      <h3>근접 방어포 <small>마지막 방어층</small></h3>
+      <div class="opt-grid">${Object.values(GUNS).map((g) => `<button class="opt" data-gun="${g.id}" aria-pressed="${g.id === sys.gun}"><b>${g.name}</b><small>요격 ${pctText(g.pk)}</small><em>${g.cost}점</em></button>`).join('')}</div>
+      <p class="learn">${GUNS[sys.gun].learn}</p>
+    </div>`
+}
+
+/** 기장설계 탭: 추진 방식·가스터빈. */
+function engineHtml(ship, left) {
+  const sys = sysOf(ship)
+  const p = PROPULSION[sys.prop]
+  const power = powerOf(ship.hull, sys.prop, sys.gt)
+  const need = POWER_NEED[ship.hull]
+  const mv = powerMove(ship.hull, sys.prop, sys.gt)
+  return `
+    <div class="sys-block">
+      <h3>추진 방식 <small>"또는(O)"은 바꿔 쓰고, "그리고(A)"는 함께 돌려요</small></h3>
+      <div class="opt-grid prop">${Object.values(PROPULSION).map((q) => {
+        const extra = q.cost - p.cost
+        return `<button class="opt" data-prop="${q.id}" aria-pressed="${q.id === sys.prop}" ${q.id !== sys.prop && extra > left ? 'disabled' : ''}><b>${q.name}</b><small>${q.full}</small><em>${q.cost}점</em></button>`
+      }).join('')}</div>
+      <div class="learn prop-card">
+        <b>${p.name} · ${p.full}</b> ${p.learn}
+        <div class="prop-meters">
+          <span>최고 속력<i style="--v:${(mv + 1) / 2}"></i><em>${mv > 0 ? '기동 +1' : mv < 0 ? '기동 -1' : '보통'}</em></span>
+          <span>연비(전속 횟수)<i style="--v:${p.fuel / 3}"></i><em>${p.fuel}회 · +${p.dash}칸</em></span>
+          <span>조용함<i style="--v:${(p.quiet + 1) / 2}"></i><em>${p.quiet > 0 ? '잠수함이 1칸 덜 들어요' : p.quiet < 0 ? '1칸 더 잘 들려요' : '보통'}</em></span>
+        </div>
+        <small class="pub">참고: ${p.real}</small>
+      </div>
+    </div>
+    <div class="sys-block">
+      <h3>가스터빈 <small>${p.gt[ship.hull]}기 탑재${p.together ? '' : ' · 전속 때 이 중 하나씩 바꿔 쓰는 방식이 아니라 묶음 출력 기준'}</small></h3>
+      <div class="opt-grid">${Object.values(TURBINES).map((t) => {
+        const extra = t.cost - TURBINES[sys.gt].cost
+        return `<button class="opt" data-gt="${t.id}" aria-pressed="${t.id === sys.gt}" ${t.id !== sys.gt && extra > left ? 'disabled' : ''}><b>${t.name}</b><small>${t.mw}MW급</small><em>${t.cost}점</em></button>`
+      }).join('')}</div>
+      <div class="power" style="--p:${Math.min(1, power / (need * 1.5))};--need:${1 / 1.5}">
+        <span>출력 ${power}MW / 필요 ${need}MW</span><i></i>
+        <small>${mv > 0 ? '필요 출력보다 15% 넘게 남아 기동 +1' : mv < 0 ? '필요 출력의 70%도 안 돼 기동 -1' : '제 속력을 낼 만큼'}</small>
+      </div>
+      <p class="learn">${TURBINES[sys.gt].learn} 출력은 공개 자료의 대략적인 급이고, 필요 출력은 게임용 가정이에요.</p>
+    </div>`
+}
+
+function presetsHtml(ship) {
+  const list = PRESETS[ship.hull] ?? []
+  if (!list.length) return ''
+  return `<div class="presets"><span>공개 구성 불러오기</span>${list.map((p) => `<button class="ghost small" data-preset="${p.id}">${presetLabel(p)}</button>`).join('')}<button class="ghost small" data-preset="default">기본</button></div>`
+}
+
+function sourcesHtml() {
+  return `<details class="sources"><summary>공개 자료 출처와 단순화 원칙</summary>
+    <p>사거리·요격 확률·출력은 아래 공개 자료를 참고해 게임용으로 줄이고 단순화한 가정이에요. 실제 성능·교전 절차와 다릅니다. 함명은 모두 가상이에요.</p>
+    <ul>${SOURCES.map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul>
+  </details>`
+}
 
 function yard() {
   battle = null
@@ -290,6 +387,8 @@ function renderYard() {
       <div class="viewport-hint">${ship ? `<b>${esc(ship.name)}</b> ${hull.name}<small>${hull.blurb}</small>` : ''}</div>
       ${ship ? `<aside class="panel up-panel">
         <h2>${hull.short} 설계 <small>${shipCost(ship)}점</small></h2>
+        ${hull.systems ? `<div class="sys-tabs" role="tablist">${[['hull', '선체·센서'], ['weapons', '전무장설계'], ['engine', '기장설계']].map(([id, t]) => `<button role="tab" data-tab="${id}" aria-selected="${yardTab === id}">${t}</button>`).join('')}</div>` : ''}
+        ${hull.systems && yardTab !== 'hull' ? `${presetsHtml(ship)}${yardTab === 'weapons' ? weaponsHtml(ship, left) : engineHtml(ship, left)}${sourcesHtml()}` : `
         ${hull.tails ? `<div class="tail-pick"><span>선미 타</span>${Object.entries(TAILS).map(([id, t]) => `<button data-tail="${id}" aria-pressed="${(ship.tail ?? 'plus') === id}"><b>${t.name}</b><small>${t.note}</small></button>`).join('')}</div>` : ''}
         <ul class="slots">
           ${hull.slots.map((slot) => {
@@ -310,6 +409,7 @@ function renderYard() {
           }).join('')}
         </div>
         ${skill ? `<p class="skill-note"><b>함장 지휘 · ${skill.name}</b> ${skill.text} (한 판 1회)</p>` : ''}
+        ${hull.systems ? `<p class="skill-note"><b>설계 요약</b> ${COMBAT_SYSTEMS[sysOf(ship).cs].name} · ${sysOf(ship).wpn.map((w) => WEAPONS[w].short).join('·') || '유도탄 없음'} · ${PROPULSION[sysOf(ship).prop].name}+${TURBINES[sysOf(ship).gt].name}</p>` : ''}`}
       </aside>` : ''}
     </section>`
   previewSelected()
@@ -331,7 +431,7 @@ function renderYard() {
     sfx('build')
     const h = HULLS[b.dataset.add]
     const name = SHIP_NAMES.find((n) => !fleet.some((s) => s.name === n)) ?? h.short
-    fleet.push({ hull: h.id, up: {}, ...(h.tails ? { tail: h.subClass === 'n' ? 'x' : 'plus' } : {}), name })
+    fleet.push({ hull: h.id, up: {}, ...(h.tails ? { tail: h.subClass === 'n' ? 'x' : 'plus' } : {}), ...(h.systems ? { sys: { ...DEFAULT_SYSTEMS[h.id], wpn: [...DEFAULT_SYSTEMS[h.id].wpn] } } : {}), name })
     yardSel = fleet.length - 1
     renderYard()
   }))
@@ -342,6 +442,27 @@ function renderYard() {
     renderYard()
   }))
   ui.querySelectorAll('[data-tail]').forEach((b) => (b.onclick = () => { sfx('build'); ship.tail = b.dataset.tail; renderYard() }))
+  ui.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { sfx('ui'); yardTab = b.dataset.tab; renderYard() }))
+  const setSys = (patch) => {
+    sfx('build')
+    ship.sys = { ...sysOf(ship), ...patch }
+    ship.sys = sysOf(ship)
+    renderYard()
+  }
+  ui.querySelectorAll('[data-cs]').forEach((b) => (b.onclick = () => setSys({ cs: b.dataset.cs })))
+  ui.querySelectorAll('[data-gun]').forEach((b) => (b.onclick = () => setSys({ gun: b.dataset.gun })))
+  ui.querySelectorAll('[data-prop]').forEach((b) => (b.onclick = () => setSys({ prop: b.dataset.prop })))
+  ui.querySelectorAll('[data-gt]').forEach((b) => (b.onclick = () => setSys({ gt: b.dataset.gt })))
+  ui.querySelectorAll('[data-wpn]').forEach((b) => (b.onclick = () => {
+    const cur = sysOf(ship).wpn
+    const id = b.dataset.wpn
+    setSys({ wpn: cur.includes(id) ? cur.filter((w) => w !== id) : [...cur, id] })
+  }))
+  ui.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => {
+    const p = (PRESETS[ship.hull] ?? []).find((x) => x.id === b.dataset.preset)
+    const { cs, wpn, gun, prop, gt } = p ?? DEFAULT_SYSTEMS[ship.hull]
+    setSys({ cs, wpn: [...wpn], gun, prop, gt })
+  }))
 }
 
 function persistFleet() {
@@ -366,7 +487,7 @@ function missionSelect() {
           <span class="rank">${m.rank}</span>
           <h2>${m.title}</h2>
           <p>${m.brief}</p>
-          <ul><li>${m.rounds}턴</li><li>대항군 ${m.red.length}척</li>${m.convoy ? '<li>화물선 2척 호위</li>' : '<li>부표 3곳</li>'}</ul>
+          <ul><li>${m.rounds}턴</li><li>대항군 ${m.red.length}척</li>${m.convoy ? '<li>화물선 2척 호위</li>' : m.base ? '<li>탄도탄 방어</li>' : m.rescue ? '<li>구조 3곳</li>' : m.buoys.length ? '<li>부표 3곳</li>' : '<li>잠수함 사냥</li>'}</ul>
           <b class="go">출격 ▶</b>
         </button>`).join('')}
       </div>
@@ -451,6 +572,7 @@ class Battle {
           <div class="actions">
             <button class="ghost" data-act="next">다음 함</button>
             <button class="ghost" data-act="skill" disabled>지휘</button>
+            <button class="ghost" data-act="dash" disabled title="연료를 써서 이번 턴 기동 증가(추진 방식마다 횟수가 달라요)">전속</button>
             <button class="ghost" data-act="wait" disabled>대기</button>
             <button class="primary" data-act="end">턴 종료 ▶</button>
           </div>
@@ -459,7 +581,8 @@ class Battle {
         </footer>
       </section>`
     const $ = (s) => ui.querySelector(s)
-    this.el = { round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]') }
+    this.el = { round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]'), dash: $('[data-act="dash"]') }
+    $('[data-act="dash"]').onclick = () => this.dash()
     $('[data-act="end"]').onclick = () => this.endTurn()
     $('[data-act="wait"]').onclick = () => {
       if (!this.sel || this.busy) return
@@ -605,11 +728,22 @@ class Battle {
     this.refresh()
     sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
     await this.w.animateAttack(ev)
-    sfx(ev.killed ? 'kill' : 'hit')
+    sfx(ev.killed ? 'kill' : ev.dmg ? 'hit' : 'lock')
     this.busy = false
     this.refresh()
     if (this.state.over) return this.finish()
     this.nextUnit()
+  }
+
+  dash() {
+    if (!this.sel || this.busy) return
+    const ev = dashUnit(this.state, this.sel)
+    if (!ev) return
+    sfx('skill')
+    const u = this.unit(this.sel)
+    this.w.floatText(this.w.worldPos(u.id, 2), `전속 +${ev.amount}`, 'info')
+    this.toast(`${u.name} 전속 항주 · 남은 연료 ${u.fuel}회`)
+    this.refresh()
   }
 
   async skill() {
@@ -670,7 +804,16 @@ class Battle {
         sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
         if (a.kind === 'sub') this.w.floatText(this.w.worldPos(a.id, 2), '잠수함 공격!', 'spot')
         await this.w.animateAttack(ev)
-        sfx(ev.killed ? 'kill' : 'hit')
+        sfx(ev.killed ? 'kill' : ev.dmg ? 'hit' : 'lock')
+      } else if (ev.type === 'ballistic') {
+        this.w.syncUnits(this.state, { visibleIds: finalVisible })
+        const t = this.unit(ev.target)
+        this.w.focusOn(t.pos, 230)
+        sfx('launch')
+        await this.w.animateBallistic(ev)
+        sfx(ev.leaked ? (ev.killed ? 'kill' : 'hit') : 'skill')
+        this.toast(ev.leaked ? `탄도탄 ${t.name} 피격 -${ev.dmg}` : `${ev.shots.find((x) => x.hit).name} 탄도탄 요격!`)
+        this.refresh()
       } else if (ev.type === 'story' || ev.type === 'spawn' || ev.type === 'spot') {
         await this.playStory([ev])
       } else if (ev.type === 'rescue') {
@@ -814,6 +957,10 @@ class Battle {
     } else if (this.mission.rescue) {
       this.el.score.innerHTML = `<span class="convoy">${this.mission.rescue.map((p) => `<i data-state="${st.rescued[p.label] ? 'in' : 'sail'}">${st.rescued[p.label] ? '✓' : p.label}</i>`).join('')}</span>`
       this.w.setRescued(st.rescued)
+    } else if (this.mission.base) {
+      const b = st.units.find((u) => u.static)
+      const bm = st.units.filter((u) => u.side === 'blue').reduce((n, u) => n + (u.defense?.layers ?? []).filter((l) => l.pkTbm > 0).reduce((a, l) => a + l.ammo, 0), 0)
+      this.el.score.innerHTML = `<span class="convoy"><i data-state="${b.disabled ? 'lost' : 'in'}" title="${b.name}">◆${b.hp}</i><i data-state="sail" title="남은 탄도탄 요격탄">🛡${bm}</i></span>`
     } else if (!this.mission.convoy) {
       const subs = st.units.filter((u) => u.side === 'red')
       this.el.score.innerHTML = `<span class="convoy">${subs.map((u) => `<i data-state="${u.disabled ? 'in' : 'lost'}">${u.disabled ? '✓' : u.kind === 'sub' ? '?' : '!'}</i>`).join('')}</span>`
@@ -827,6 +974,9 @@ class Battle {
     this.el.skill.disabled = !(sel && canUseSkill(st, sel))
     this.el.skill.textContent = sel && skillOf(sel) ? `지휘: ${skillOf(sel).name}${st.skillsUsed[sel.id] ? ' (사용함)' : ''}` : '지휘'
     this.el.wait.disabled = !(sel && !sel.acted)
+    this.el.dash.hidden = !(sel && sel.fuel != null && sel.dashMove)
+    this.el.dash.disabled = !(sel && canDash(st, sel))
+    this.el.dash.textContent = sel?.dashMove ? `전속 +${sel.dashMove} (${sel.fuel})` : '전속'
     const remaining = combatants(st, 'blue').filter((u) => !u.acted).length
     this.el.end.dataset.ready = String(remaining === 0)
     this.el.end.textContent = remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
@@ -841,6 +991,10 @@ class Battle {
       const t = this.unit(this.pending)
       const p = previewAttack(st, sel, t)
       return `예상 피해 ${p.dmg}${p.kill ? ' · 무력화 판정!' : ` (남은 내구 ${t.hp - p.dmg})`}${p.reveal ? ' · 쏘면 위치가 드러나요' : ''}. 한 번 더 누르면 발사.`
+    }
+    if (this.mission.base && (sel?.hull === 'ddg' || !sel)) {
+      const next = (this.mission.events ?? []).find((e) => e.type === 'ballistic' && e.round >= st.round)
+      if (next && next.round === st.round) return `이번 턴이 끝나면 탄도탄 ${next.count}발! SM-6 함은 ${this.mission.base.name} 3칸 안에 두세요(SM-3는 어디서든 요격).`
     }
     if (!sel) return '파란 고리의 우리 함을 눌러 고르세요. 다 움직였으면 턴 종료.'
     if (sel.acted) return `${sel.name}은(는) 이번 턴 행동을 마쳤어요.`
@@ -863,6 +1017,8 @@ class Battle {
       <div class="chips">
         <span>기동 ${s.move}</span>${s.radar ? `<span>레이더 ${s.radar}</span>` : ''}<span>소나 ${s.sonar}</span>${s.stealth ? `<span>정숙 ${s.stealth}</span>` : ''}
         ${s.atkS ? `<span>대함 ${s.atkS}·${s.range}칸</span>` : ''}${s.atkU ? `<span>대잠 ${s.atkU}·${s.rangeU}칸</span>` : ''}${s.def ? `<span>방어 ${s.def}</span>` : ''}
+        ${s.quiet ? `<span>${s.quiet > 0 ? '조용함' : '소음'} ${s.quiet > 0 ? '+' : ''}${s.quiet}</span>` : ''}
+        ${(u.defense?.layers ?? []).map((l) => `<span class="ammo" data-out="${l.ammo <= 0}">${l.name} ${l.ammo}</span>`).join('')}${u.dashMove ? `<span>전속 ${u.fuel}회</span>` : ''}
       </div>`
   }
 
@@ -902,7 +1058,7 @@ function result(st, g, rec, mission) {
   const rank = rankOf(meta.xp)
   const nextAt = rank.next ? rank.next[0] : meta.xp
   const prog = rank.next ? (meta.xp - rank.at) / (nextAt - rank.at) : 1
-  const reasons = { rescued: '조난자 전원 구조', annihilate: '대항군 전원 무력화', wiped: '우리 전투함 전원 무력화', convoyLost: '화물선 모두 피격', time: '작전 시간 종료' }
+  const reasons = { baseLost: '기지 피격', rescued: '조난자 전원 구조', annihilate: '대항군 전원 무력화', wiped: '우리 전투함 전원 무력화', convoyLost: '화물선 모두 피격', time: '작전 시간 종료' }
   const place = boardRankFor(meta, g.points)
   const ch = campaign != null && CAMPAIGN[campaign].mission === mission.id ? CAMPAIGN[campaign] : null
   const hasNext = ch && st.result.win && campaign < CAMPAIGN.length - 1
@@ -911,6 +1067,10 @@ function result(st, g, rec, mission) {
     ['방어 업그레이드·지휘로 막은 피해', t.blocked, '근접 방어 체계·방공 우산'],
     ['흡음 타일·타 설계로 숨은 횟수', t.stealthSaves, '대항군 소나가 우리 잠수함을 놓친 턴'],
     ['센서 업그레이드로 먼저 본 횟수', t.sensorSpots, '레이더·소나 업그레이드 없으면 못 봤을 적'],
+    ['대함미사일 요격', `${t.intercepts}/${t.intercepts + t.leaks}`, Object.entries(t.byWeapon).map(([k, v]) => `${k} ${v}`).join(' · ') || '전무장설계의 방공 유도탄·근접 방어포'],
+    ['탄도탄 요격', `${t.bmdKills}/${t.bmdKills + t.bmdLeaks}`, t.bmdKills + t.bmdLeaks ? `요격 시도 ${t.bmdShots}발${Object.keys(t.byWeaponTbm ?? {}).length ? ` · ${Object.entries(t.byWeaponTbm).map(([k, v]) => `${k} ${v}`).join(' · ')}` : ''} · SM-3 중간, SM-6 종말 단계` : '이 작전엔 탄도탄이 없었어요'],
+    ['조용한 추진으로 안 들킨 횟수', t.quietSaves, 'CODLOG·CODLAG·IEP: 전동기 저속 항주가 소음을 줄여요'],
+    ['전속 항주(연비)', t.dashes, '연비 좋은 추진 방식일수록 전속을 더 자주 써요'],
   ]
   ui.innerHTML = `
     <section class="result" data-win="${st.result.win}">
@@ -918,9 +1078,9 @@ function result(st, g, rec, mission) {
         <p class="eyebrow">${mission.title} · ${reasons[st.result.reason]}</p>
         <div class="grade-row"><div class="grade" data-g="${g.letter}">${g.letter}</div>
           <div><h1>${st.result.win ? '작전 성공' : '작전 실패'}</h1>
-          <p class="pts"><b>${g.points}</b>점 · 격침 판정 ${t.kills} · 손실 ${t.losses}${mission.convoy ? ` · 입항 ${st.result.arrived}/${st.result.convoy}` : mission.rescue ? ` · 구조 ${st.result.rescued}/${mission.rescue.length}` : mission.buoys.length ? ` · 부표 ${st.score.blue}:${st.score.red}` : ''}</p></div></div>
+          <p class="pts"><b>${g.points}</b>점 · 격침 판정 ${t.kills} · 손실 ${t.losses}${mission.base ? ` · 기지 내구 ${st.result.baseHp}` : ''}${mission.convoy ? ` · 입항 ${st.result.arrived}/${st.result.convoy}` : mission.rescue ? ` · 구조 ${st.result.rescued}/${mission.rescue.length}` : mission.buoys.length ? ` · 부표 ${st.score.blue}:${st.score.red}` : ''}</p></div></div>
         <h3>설계가 만든 차이</h3>
-        <ul class="design-diff">${designRows.map(([a, v, n]) => `<li data-zero="${!v}"><span>${a}<small>${n}</small></span><b>${v}</b></li>`).join('')}</ul>
+        <ul class="design-diff">${designRows.map(([a, v, n]) => `<li data-zero="${!v || v === '0/0'}"><span>${a}<small>${n}</small></span><b>${v}</b></li>`).join('')}</ul>
         ${rec.earned.length || rec.unlocks.length || rec.promoted ? `<div class="rewards">
           ${rec.promoted ? `<div class="reward promo">진급! <b>${rec.promoted}</b></div>` : ''}
           ${rec.unlocks.map(() => '<div class="reward unlock">신규 함 해금 <b>차세대 잠수함 HDS-N급</b></div>').join('')}

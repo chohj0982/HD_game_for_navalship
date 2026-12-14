@@ -17,7 +17,8 @@ export const MEDALS = [
   { id: 'designer', name: '설계의 힘', text: '업그레이드로 더 준 피해·막은 피해 합계 8 이상' },
   { id: 'sgrade', name: 'S 등급', text: 'S 등급 받기' },
   { id: 'rescuer', name: '폭풍의 구조자', text: '조난 신호 세 곳 모두 구조' },
-  { id: 'admiral', name: '청해의 별', text: '캠페인 5장 모두 승리' },
+  { id: 'admiral', name: '청해의 별', text: '캠페인 6장 모두 승리' },
+  { id: 'shield', name: '하늘의 방패', text: '한 판에 탄도탄 3발 요격' },
 ]
 
 export function loadMeta() {
@@ -67,7 +68,8 @@ export function recordBattle(meta, state, gradeInfo, fleet, campaignIndex = null
     const prev = meta.campaign[mission.id]
     if (!prev || 'SABC'.indexOf(gradeInfo.letter) < 'SABC'.indexOf(prev)) meta.campaign[mission.id] = gradeInfo.letter
   }
-  award('admiral', Object.keys(meta.campaign).length >= 5)
+  award('admiral', Object.keys(meta.campaign).length >= 6)
+  award('shield', (tally.bmdKills ?? 0) >= 3)
   const xp = gradeInfo.points + (result.win ? 40 : 10)
   const before = rankOf(meta.xp)
   meta.xp += xp

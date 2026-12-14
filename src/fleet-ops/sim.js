@@ -1,7 +1,27 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
-import { CONVOY_STATS, HULLS, RED_TYPES, shipStats } from './data.js'
+import { BASE_STATS, CONVOY_STATS, HULLS, RED_TYPES, shipStats, sysOf } from './data.js'
 import { distance, key, neighbors, same } from './hex.js'
+import { RED_DEFENSE, defenseProfile } from './systems.js'
+
+// 요격 확률 굴림용 난수(판마다 같은 씨앗 → 같은 결과. 테스트·밸런스 봇 재현용)
+export function rand(state) {
+  state.seed = (state.seed + 0x6d2b79f5) | 0
+  let t = state.seed
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
+function seedOf(text) {
+  let h = 2166136261
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return h | 0
+}
+
+function copyDefense(d) {
+  return { layers: (d?.layers ?? []).map((l) => ({ ...l })), gun: d?.gun ? { ...d.gun } : null }
+}
 
 export const other = (side) => (side === 'blue' ? 'red' : 'blue')
 
@@ -12,7 +32,14 @@ function blueUnit(ship, id, pos) {
     id, side: 'blue', hull: ship.hull, kind: hull.kind, name: `${ship.name ?? hull.short}`, cls: hull.short,
     design: ship, stats, base: shipStats(ship, false), hp: stats.hp, pos: { ...pos },
     moved: false, acted: false, revealed: 0, disabled: false,
+    ...surfaceKit(ship),
   }
+}
+
+function surfaceKit(ship) {
+  if (!HULLS[ship.hull].systems) return { defense: copyDefense(null), fuel: 0, dashMove: 0 }
+  const prof = defenseProfile(ship.hull, sysOf(ship))
+  return { defense: copyDefense(prof), fuel: prof.fuel, dashMove: prof.dash }
 }
 
 function redUnit(typeId, id, n, pos) {
@@ -21,6 +48,7 @@ function redUnit(typeId, id, n, pos) {
     id, side: 'red', hull: type.hull, kind: HULLS[type.hull].kind, name: `${type.name} ${n}`, cls: type.name,
     stats: { ...type.stats }, base: { ...type.stats }, hp: type.stats.hp, pos: { ...pos },
     moved: false, acted: false, revealed: 0, disabled: false,
+    defense: copyDefense(RED_DEFENSE[typeId]), fuel: 0, dashMove: 0,
   }
 }
 
@@ -32,7 +60,14 @@ export function newBattle(mission, fleet) {
     units.push({
       id: `c${i}`, side: 'blue', convoy: true, hull: 'cargo', kind: 'surface', name: ship.name, cls: '화물선',
       stats: { ...CONVOY_STATS }, base: { ...CONVOY_STATS }, hp: CONVOY_STATS.hp, pos: { ...ship.at },
-      moved: true, acted: true, revealed: 0, disabled: false, arrived: false,
+      moved: true, acted: true, revealed: 0, disabled: false, arrived: false, defense: copyDefense(null), fuel: 0,
+    })
+  }
+  if (mission.base) {
+    units.push({
+      id: 'base', side: 'blue', convoy: true, static: true, hull: 'base', kind: 'surface', name: mission.base.name, cls: '해상 기지',
+      stats: { ...BASE_STATS }, base: { ...BASE_STATS }, hp: BASE_STATS.hp, pos: { ...mission.base.at },
+      moved: true, acted: true, revealed: 0, disabled: false, arrived: false, defense: copyDefense({ gun: { name: '기지 근접 방어', pk: 0.3 } }), fuel: 0,
     })
   }
   const state = {
@@ -40,7 +75,8 @@ export function newBattle(mission, fleet) {
     owner: Object.fromEntries((mission.buoys ?? []).map((b) => [b.label, null])),
     rescued: {}, storm: null,
     reverts: [], skillsUsed: {},
-    tally: { skills: 0, subHits: 0, bonusDamage: 0, blocked: 0, stealthSaves: 0, sensorSpots: 0, hits: 0, kills: 0, losses: 0, firstSpot: {} },
+    seed: seedOf(mission.id),
+    tally: { intercepts: 0, redIntercepts: 0, leaks: 0, byWeapon: {}, byWeaponTbm: {}, bmdShots: 0, bmdKills: 0, bmdLeaks: 0, dashes: 0, quietSaves: 0, skills: 0, subHits: 0, bonusDamage: 0, blocked: 0, stealthSaves: 0, sensorSpots: 0, hits: 0, kills: 0, losses: 0, firstSpot: {} },
     log: [],
   }
   state.opening = runEvents(state)
@@ -113,15 +149,17 @@ export function unitAt(state, cell) {
 
 /** viewer 함이 target을 찾는 거리. 잠수함은 소나로만, 수상함은 레이더·소나 중 긴 쪽. 상대 정숙만큼 줄고 최소 1. */
 export function senseRange(viewerStats, target, targetStats = target.stats) {
-  const range = target.kind === 'sub' ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar)
+  // 수상 표적을 소나로 들을 때는 추진 방식의 소음(quiet)이 거리를 바꾼다
+  const range = target.kind === 'sub' ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
   if (range <= 0) return 0
   return Math.max(1, range - targetStats.stealth)
 }
 
-export function visibleTo(state, side, target, { baseSensors = false, baseStealth = false } = {}) {
+export function visibleTo(state, side, target, { baseSensors = false, baseStealth = false, noQuiet = false } = {}) {
   if (target.side === side) return true
   if (target.revealed > 0) return true
-  const targetStats = baseStealth ? target.base : target.stats
+  let targetStats = baseStealth ? target.base : target.stats
+  if (noQuiet) targetStats = { ...targetStats, quiet: 0 }
   return alive(state, side).some((v) => distance(v.pos, target.pos) <= senseRange(baseSensors ? v.base : v.stats, target, targetStats))
 }
 
@@ -184,17 +222,20 @@ export function attack(state, unitId, targetId) {
   const target = unitById(state, targetId)
   if (!unit || !target || unit.acted || state.over) return null
   if (!targetsFrom(state, unit).includes(target)) return null
-  const dmg = damage(unit.stats, unit, target)
+  const raw = damage(unit.stats, unit, target)
+  const weapon = weaponOf(unit, target)
+  const salvo = weapon === 'missile' ? interceptSalvo(state, unit, target, raw) : null
+  const dmg = salvo ? salvo.dmg : raw
   target.hp = Math.max(0, target.hp - dmg)
   unit.acted = true
   unit.moved = true
   if (unit.kind === 'sub') unit.revealed = 2
-  const event = { type: 'attack', id: unit.id, target: target.id, dmg, weapon: weaponOf(unit, target), killed: false }
+  const event = { type: 'attack', id: unit.id, target: target.id, dmg, weapon, killed: false, salvo: salvo?.missiles ?? null }
   if (unit.side === 'blue') {
     state.tally.hits += 1
     if (unit.kind === 'sub') state.tally.subHits += 1
     state.tally.bonusDamage += Math.max(0, dmg - damage(unit.base, unit, target))
-  } else if (!target.convoy) {
+  } else if (!target.convoy || target.static) {
     state.tally.blocked += Math.max(0, damage(unit.stats, unit, target, target.base) - dmg)
   }
   if (target.hp <= 0) {
@@ -203,9 +244,130 @@ export function attack(state, unitId, targetId) {
     if (unit.side === 'blue') state.tally.kills += 1
     else state.tally.losses += 1
   }
-  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} → ${target.name} ${dmg} 피해${event.killed ? ' · 무력화 판정' : ''}` })
+  const stopped = salvo ? salvo.missiles.filter((m) => !m.leaked).length : 0
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} → ${target.name} ${salvo ? `미사일 ${salvo.missiles.length}발 중 ${stopped}발 요격 · ` : ''}${dmg} 피해${event.killed ? ' · 무력화 판정' : ''}` })
   checkEnd(state)
   return event
+}
+
+/** 날아오는 대함미사일(또는 탄도탄)을 층층이 요격한다. 층마다 한 발씩, 확률은 공개 자료를 참고한 게임용 가정. */
+function bestLayer(state, target, role, pkKey) {
+  let best = null
+  for (const ally of alive(state, target.side)) {
+    for (const layer of ally.defense?.layers ?? []) {
+      if (layer.role !== role || layer.ammo <= 0 || !(layer[pkKey] > 0)) continue
+      if (role !== 'mid' && distance(ally.pos, target.pos) > layer.range) continue
+      // 대함미사일에는 탄도탄 요격탄(SM-6)을 아껴 두고 다른 방공탄을 먼저 쓴다
+      const score = layer[pkKey] - (pkKey === 'pkAir' && layer.pkTbm > 0 ? 0.5 : 0)
+      if (!best || score > best.score) best = { unit: ally, layer, score }
+    }
+  }
+  return best
+}
+
+function fireLayer(state, pick, pkKey, defendingSide, ballistic) {
+  pick.layer.ammo -= 1
+  const pk = pick.layer[pkKey]
+  const hit = rand(state) < pk
+  if (defendingSide === 'blue') {
+    if (ballistic) state.tally.bmdShots += 1
+    if (hit) {
+      const k = pick.layer.name
+      const bag = ballistic ? state.tally.byWeaponTbm : state.tally.byWeapon
+      bag[k] = (bag[k] ?? 0) + 1
+    }
+  }
+  return { by: pick.unit.id, name: pick.layer.name, role: pick.layer.role, pk, hit }
+}
+
+export function interceptSalvo(state, attacker, target, dmg) {
+  const parts = dmg >= 2 ? [Math.ceil(dmg / 2), Math.floor(dmg / 2)] : [dmg]
+  const missiles = []
+  let total = 0
+  for (const part of parts) {
+    const shots = []
+    let stopped = false
+    for (const role of ['area', 'point']) {
+      const pick = bestLayer(state, target, role, 'pkAir')
+      if (!pick) continue
+      const shot = fireLayer(state, pick, 'pkAir', target.side, false)
+      shots.push(shot)
+      if (shot.hit) { stopped = true; break }
+    }
+    if (!stopped && target.defense?.gun) {
+      const hit = rand(state) < target.defense.gun.pk
+      shots.push({ by: target.id, name: target.defense.gun.name, role: 'gun', pk: target.defense.gun.pk, hit })
+      if (hit) {
+        stopped = true
+        if (target.side === 'blue') state.tally.byWeapon['근접 방어포'] = (state.tally.byWeapon['근접 방어포'] ?? 0) + 1
+      }
+    }
+    if (stopped) {
+      if (target.side === 'blue') state.tally.intercepts += 1
+      else state.tally.redIntercepts += 1
+    } else {
+      total += part
+      if (target.side === 'blue') state.tally.leaks += 1
+    }
+    missiles.push({ dmg: part, shots, leaked: !stopped })
+  }
+  return { dmg: total, missiles }
+}
+
+/** 탄도탄 표적 일제 발사: 중간 단계(SM-3) → 종말 단계(SM-6) 순서로 요격. 뚫리면 4 피해. */
+export const BALLISTIC_DMG = 4
+export function resolveBallistic(state, ev) {
+  const out = []
+  for (let i = 0; i < ev.count; i += 1) {
+    let target
+    if (ev.aim === 'base') target = state.units.find((u) => u.static && !u.disabled)
+    if (!target) {
+      const ships = combatants(state, 'blue').filter((u) => u.kind === 'surface')
+      if (!ships.length) break
+      target = ships[Math.floor(rand(state) * ships.length)]
+    }
+    const shots = []
+    let stopped = false
+    for (const role of ['mid', 'area']) {
+      const pick = bestLayer(state, target, role, 'pkTbm')
+      if (!pick) continue
+      const shot = fireLayer(state, pick, 'pkTbm', 'blue', true)
+      shots.push(shot)
+      if (shot.hit) { stopped = true; break }
+    }
+    let killed = false
+    if (stopped) state.tally.bmdKills += 1
+    else {
+      state.tally.bmdLeaks += 1
+      target.hp = Math.max(0, target.hp - BALLISTIC_DMG)
+      if (target.hp <= 0) {
+        target.disabled = true
+        killed = true
+        if (!target.static) state.tally.losses += 1
+      }
+    }
+    state.log.push({ round: state.round, side: 'red', text: `탄도탄 표적 → ${target.name}: ${stopped ? `${shots.find((s) => s.hit).name} 요격 성공` : `${shots.length ? '요격 실패' : '요격 수단 없음'} · ${BALLISTIC_DMG} 피해`}` })
+    out.push({ type: 'ballistic', target: target.id, shots, leaked: !stopped, dmg: stopped ? 0 : BALLISTIC_DMG, killed })
+  }
+  checkEnd(state)
+  return out
+}
+
+/** 전속: 연료(추진 방식의 연비)를 1 써서 이번 턴 기동을 늘린다. */
+export function canDash(state, unit) {
+  return Boolean(unit) && !unit.convoy && unit.fuel > 0 && !unit.moved && !unit.acted && !unit.disabled && !state.over && state.phase === unit.side && !unit.dashed
+}
+
+export function dashUnit(state, unitId) {
+  const unit = unitById(state, unitId)
+  if (!canDash(state, unit)) return null
+  unit.fuel -= 1
+  unit.dashed = true
+  unit.stats.move += unit.dashMove
+  state.reverts.push({ id: unit.id, stat: 'move', amount: unit.dashMove })
+  if (unit.side === 'blue') state.tally.dashes += 1
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} 전속 항주(기동 +${unit.dashMove}, 남은 연료 ${unit.fuel})` })
+  return { type: 'dash', id: unit.id, amount: unit.dashMove }
 }
 
 export function weaponOf(unit, target) {
@@ -235,21 +397,24 @@ function checkEnd(state) {
   if (combatants(state, 'red').length === 0) return finish(state, 'annihilate')
   if (combatants(state, 'blue').length === 0) return finish(state, 'wiped')
   if (state.mission.convoy && state.units.filter((u) => u.convoy && !u.disabled).length === 0) return finish(state, 'convoyLost')
+  if (state.mission.base && state.units.some((u) => u.static && u.disabled)) return finish(state, 'baseLost')
 }
 
 function finish(state, reason) {
   state.over = true
-  const convoy = state.units.filter((u) => u.convoy)
+  const convoy = state.units.filter((u) => u.convoy && !u.static)
   const arrived = convoy.filter((u) => u.arrived).length
   let win
   if (reason === 'annihilate') win = !state.mission.convoy || convoy.some((u) => !u.disabled)
-  else if (reason === 'wiped' || reason === 'convoyLost') win = false
+  else if (reason === 'wiped' || reason === 'convoyLost' || reason === 'baseLost') win = false
+  else if (state.mission.base) win = state.units.some((u) => u.static && !u.disabled)
   else if (reason === 'rescued') win = true
   else if (state.mission.rescue) win = Object.keys(state.rescued).length >= 2
   else if (state.mission.id === 'hunt') win = false
   else if (state.mission.convoy) win = arrived > 0
   else win = state.score.blue > state.score.red || (state.score.blue === state.score.red && state.tally.kills > state.tally.losses)
-  state.result = { win, reason, arrived, convoy: convoy.length, rescued: Object.keys(state.rescued).length }
+  const base = state.units.find((u) => u.static)
+  state.result = { win, reason, arrived, convoy: convoy.filter((u) => !u.static).length, rescued: Object.keys(state.rescued).length, baseHp: base ? base.hp : null }
 }
 
 /** 부표 점령: 1칸 안에 한쪽 전투함만 있으면 그 편 점수 +1. */
@@ -359,6 +524,10 @@ function planScore(state, unit, cell) {
       if (ships.length) score -= Math.max(0, Math.min(...ships.map((s) => distance(cell, s.pos))) - 1) * 2.4
     }
   }
+  if (state.mission.base) {
+    const base = state.units.find((u) => u.static && !u.disabled)
+    if (base) score -= side === 'red' ? distance(cell, base.pos) * 1.6 : Math.max(0, distance(cell, base.pos) - 2) * 1.8
+  }
   // 노출: 보이는 상대가 다음 턴에 때릴 수 있으면 감점(잠수함은 들키는 것 자체를 피한다)
   const fakeStats = unit.stats
   for (const f of foes) {
@@ -369,7 +538,7 @@ function planScore(state, unit, cell) {
     } else if (canHit(f, unit) && d <= canHit(f, unit) + f.stats.move) score -= 2.5
   }
   // 아직 아무도 안 보이면 상대 쪽으로 천천히
-  if (!bestTarget && !buoys.length && !state.mission.convoy) score -= cell.c * (side === 'blue' ? -0.3 : 0.3)
+  if (!bestTarget && !buoys.length && !state.mission.convoy && !state.mission.base) score -= cell.c * (side === 'blue' ? -0.3 : 0.3)
   return { score, target: bestTarget }
 }
 
@@ -416,9 +585,16 @@ export function endTurn(state) {
   for (const sub of combatants(state, 'blue').filter((u) => u.kind === 'sub')) {
     if (!visibleTo(state, 'red', sub) && visibleTo(state, 'red', sub, { baseStealth: true })) state.tally.stealthSaves += 1
   }
+  // 조용한 추진 방식 덕에 대항군 소나에 안 들린 수상함
+  for (const ship of combatants(state, 'blue').filter((u) => u.kind === 'surface')) {
+    if (!visibleTo(state, 'red', ship) && visibleTo(state, 'red', ship, { noQuiet: true })) state.tally.quietSaves += 1
+  }
   state.phase = 'red'
   events.push({ type: 'phase', side: 'red' })
   if (!state.over) events.push(...autoSide(state, 'red'))
+  for (const ev of state.mission.events ?? []) {
+    if (ev.type === 'ballistic' && ev.round === state.round && !state.over) events.push(...resolveBallistic(state, ev))
+  }
   for (const u of state.units) if (u.revealed > 0) u.revealed -= 1
   for (const { id, stat, amount } of state.reverts) unitById(state, id).stats[stat] -= amount
   state.reverts = []
@@ -429,6 +605,7 @@ export function endTurn(state) {
     if (u.convoy) continue
     u.moved = false
     u.acted = false
+    u.dashed = false
   }
   if (!state.over && state.round > state.mission.rounds) finish(state, 'time')
   state.phase = 'blue'
@@ -449,6 +626,7 @@ export function grade(state) {
   if (mission.convoy) points += result.arrived * 25
   else if (mission.rescue) points += result.rescued * 22
   else if (mission.id === 'hunt') points += 10
+  else if (mission.base) points += (state.result.baseHp ?? 0) * 3 + tally.bmdKills * 8
   else points += (score.blue - score.red) * 6
   if (result.win) points += 30
   const letter = !result.win ? 'C' : points >= 115 ? 'S' : points >= 85 ? 'A' : 'B'
@@ -458,6 +636,7 @@ export function grade(state) {
 // ── 함장 지휘(함마다 한 판에 한 번, 행동을 쓰지 않음) ───────────────
 export const SKILLS = {
   ddg: { id: 'aegis', name: '방공 우산', text: '이번 턴 동안 2칸 안 아군의 방어 +2' },
+  dda: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
   ffg: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
   ss: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
   ssn: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },

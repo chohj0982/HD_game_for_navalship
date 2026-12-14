@@ -213,7 +213,7 @@ function lattice(group, x, y, h, w, color) {
 }
 
 export function buildWarship({ type = 'ddg', up = {}, team = 'blue' }) {
-  return type === 'ddg' ? destroyer(up, team) : frigate(up, team)
+  return type === 'ddg' ? destroyer(up, team) : type === 'dda' ? stealthDestroyer(up, team) : frigate(up, team)
 }
 
 function common(L, B, D, T, team, sheer = 0.32) {
@@ -307,6 +307,12 @@ function boxFunnel(group, x, y, len, w, h, grey) {
   add(group, deckhouse({ len, h, w, taper: 0.12, rakeF: 0.06, rakeA: 0.06, bevel: 0.35 }), mat(grey, { flatShading: true }), x, y, 0)
   const top = add(group, new THREE.PlaneGeometry(len * 0.86, w * 0.78), new THREE.MeshStandardMaterial({ map: grateTexture(), roughness: 0.9 }), x, y + h + 0.36, 0, false)
   top.rotation.x = -Math.PI / 2
+  // 사진처럼 위로 튀어나온 검은 배기구 2개(가스터빈 배기)
+  const soot = mat('#22262a', { flatShading: true })
+  for (const sz of [-1, 1]) {
+    add(group, new THREE.BoxGeometry(len * 0.36, 1.5, w * 0.3), soot, x + len * 0.12, y + h + 0.9, sz * w * 0.2)
+    add(group, new THREE.BoxGeometry(len * 0.24, 1.0, w * 0.22), soot, x - len * 0.24, y + h + 0.65, sz * w * 0.2)
+  }
   // 옆면 루버
   for (const s of [-1, 1]) {
     const louver = add(group, new THREE.PlaneGeometry(len * 0.55, h * 0.35), mat('#848d94', { side: THREE.DoubleSide }), x, y + h * 0.55, s * (w / 2) * 0.95, false)
@@ -424,7 +430,8 @@ function destroyer(up, team) {
   }
   // 함포 뒤·함교 앞 단: 근접 방어 유도탄 발사기(사용자 지정, 기관포 대신)
   const ciwsLv = up.ciws ?? 0
-  ramLauncher(group, sFront - 2, base0(sFront - 2), white)
+  if (up.ram || up.ram === undefined) ramLauncher(group, sFront - 2, base0(sFront - 2), white)
+  else ciws(group, sFront - 2, base0(sFront - 2), 0, white)
 
   // 각진 연돌 2개(위 검은 격자)와 사이의 함대함 발사통·보트
   boxFunnel(group, -4, base0(-4), 11, B * 0.5, 8.5, darker)
@@ -541,6 +548,110 @@ function frigate(up, team) {
   sideDetails(group, sx - 33, sx + 30, y(sx), B * 0.42 + 0.05, 6)
   hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '831' : '', team)
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
+  group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
+  return group
+}
+
+/**
+ * 스텔스 구축함형(dda): 4천 톤급 다목적 구축함의 일반 배치(사용자 제공 사진 참고, 비율만).
+ * 함포 → 전방 수직발사관 → 각진 함교 → 닫힌 피라미드형 주 마스트 → 경사 연돌 → 함대함 발사통 → 후방 마스트 → 격납고(근접 방어) → 비행갑판.
+ * 벽은 모두 안쪽으로 기울인 평면(레이더 반사를 줄이는 스텔스 설계의 일반 원리)으로 단순화했다.
+ */
+function stealthDestroyer(up, team) {
+  const L = 154
+  const B = 17
+  const D = 8.8
+  const T = 5.2
+  const { group, grey, deckY, halfBeamAt } = common(L, B, D, T, team, 0.36)
+  const darker = team === 'red' ? '#6f7377' : '#8f99a1'
+  const white = '#eceeef'
+  const y = (x) => deckY(x)
+  const flat = (c) => mat(c, { flatShading: true })
+
+  // 함포와 전방 수직발사관(갑판에 묻힌 덮개)
+  const gx = L / 2 - 30
+  stealthGun(group, gx, y(gx), grey)
+  const vlsLv = up.vls ?? 0
+  const vc = 4 + vlsLv * 2
+  const vx = gx - 11
+  add(group, new THREE.BoxGeometry(vc * 1.4, 0.4, 6.2), new THREE.MeshStandardMaterial({ map: vlsTexture(vc, 4), roughness: 0.75 }), vx, y(vx) + 0.2, 0)
+
+  // 긴 1층 상부 구조: 옆벽이 크게 안으로 기운 각진 덩어리
+  const sF = 36
+  const sB = -50
+  const sx = (sF + sB) / 2
+  const h0 = 5.4
+  add(group, deckhouse({ len: sF - sB, h: h0, w: B * 0.9, taper: 0.2, rakeF: 0.55, rakeA: 0, bevel: 0.15 }), flat(grey), sx, y(sx), 0)
+  const top0 = (x) => y(x) + h0
+  sideDetails(group, sB + 6, sF - 8, y(sx), B * 0.45 * 0.97, 8)
+
+  // 함교: 앞이 비스듬한 2단 블록, 창 띠
+  const bx = 24
+  add(group, deckhouse({ len: 22, h: 5, w: B * 0.74, taper: 0.22, rakeF: 0.75, rakeA: 0.1, bevel: 0.12 }), flat(grey), bx, top0(bx), 0)
+  const win = add(group, new THREE.PlaneGeometry(B * 0.5, 1.2), new THREE.MeshBasicMaterial({ map: windowTexture() }), bx + 11 - 5 * 0.75 * 0.62, top0(bx) + 5 * 0.62, 0, false)
+  win.rotation.y = Math.PI / 2
+  win.rotation.x = -0.64
+  add(group, deckhouse({ len: 14, h: 3.4, w: B * 0.56, taper: 0.24, rakeF: 0.6, rakeA: 0.2, bevel: 0.1 }), flat(grey), bx - 4, top0(bx) + 5, 0)
+  // 함교 양옆 돔(위성 통신 등 일반 장비)
+  for (const sd of [-1, 1]) {
+    add(group, new THREE.CylinderGeometry(0.5, 0.6, 1.2, 8), mat(white), bx - 6, top0(bx) + 5.6, sd * B * 0.27)
+    add(group, new THREE.SphereGeometry(1.15, 16, 12), mat(white), bx - 6, top0(bx) + 6.9, sd * B * 0.27)
+  }
+
+  // 닫힌 피라미드형 주 마스트: 4면이 모두 기운 탑 + 위 플랫폼 + 회전 레이더
+  const mx = bx - 9
+  const my = top0(mx) + 5 + 3.4
+  const mh = 11
+  const mastGeo = new THREE.CylinderGeometry(1.5, 3.4, mh, 4, 1)
+  mastGeo.rotateY(Math.PI / 4)
+  add(group, mastGeo, flat(grey), mx, my + mh / 2, 0)
+  add(group, new THREE.BoxGeometry(5.2, 0.5, 6.4), flat(darker), mx, my + mh + 0.25, 0)
+  const radarLv = up.radar ?? 0
+  const ant = add(group, new THREE.BoxGeometry(0.6, 1.4 + radarLv * 0.3, 6 + radarLv), flat(white), mx, my + mh + 1.6, 0)
+  ant.name = 'spin'
+  add(group, new THREE.CylinderGeometry(0.12, 0.18, 6, 6), mat('#3a4046'), mx - 0.6, my + mh + 4.5, 0)
+  add(group, new THREE.SphereGeometry(0.9, 14, 10), mat(white), mx + 1.8, my + mh * 0.62, 0)
+  for (const sd of [-1, 1]) add(group, new THREE.BoxGeometry(0.4, 0.3, 4.6), mat('#3a4046'), mx, my + mh * 0.78, sd * 2.2)
+
+  // 경사 연돌(앞뒤·옆이 모두 기운 덩어리, 위는 검은 배기구)
+  const fx = -10
+  add(group, deckhouse({ len: 12, h: 6.5, w: B * 0.5, taper: 0.3, rakeF: 0.45, rakeA: 0.45, bevel: 0.12 }), flat(darker), fx, top0(fx), 0)
+  const cap = add(group, new THREE.PlaneGeometry(5, 3.2), new THREE.MeshStandardMaterial({ map: grateTexture(), roughness: 0.9 }), fx, top0(fx) + 6.52, 0, false)
+  cap.rotation.x = -Math.PI / 2
+
+  // 함대함 발사통(경사 4연장 2조) — 해성 선택 시
+  if (up.ssm !== false) {
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < 2; k += 1) {
+        const can = add(group, new THREE.BoxGeometry(5.4, 0.9, 1.1), mat('#7d878e'), -20, top0(-20) + 0.7 + k * 1.0, sd * (B * 0.17))
+        can.rotation.z = 0.2
+      }
+    }
+  }
+  for (const sd of [-1, 1]) boat(group, -2, y(-2) + 3, sd * (B * 0.45))
+
+  // 후방 마스트(작은 격자 + 회전 레이더)와 격납고
+  const ax = -30
+  add(group, deckhouse({ len: 10, h: 2.6, w: B * 0.5, taper: 0.25, rakeF: 0.4, rakeA: 0.4, bevel: 0.1 }), flat(grey), ax, top0(ax), 0)
+  lattice(group, ax, top0(ax) + 2.6, 6.5, 1.6, grey)
+  add(group, new THREE.BoxGeometry(0.4, 1, 3.6), flat(white), ax, top0(ax) + 9.6, 0)
+  const ciwsLv = up.ciws ?? 0
+  if (up.ram) ramLauncher(group, -42, top0(-42), white)
+  else ciws(group, -42, top0(-42), 0, white)
+  if (ciwsLv >= 1) ciws(group, sF - 1, top0(sF - 1) - 0.4, 0, white)
+  for (const sd of [-1, 1]) add(group, new THREE.PlaneGeometry(B * 0.34, h0 - 0.4), mat('#7f8990', { side: THREE.DoubleSide }), sB - 0.05, y(sB) + (h0 - 0.4) / 2, sd * B * 0.2, false).rotation.y = Math.PI / 2
+
+  // 비행갑판·헬기·예인 소나
+  const padX = (sB - L / 2) / 2
+  const pad = add(group, new THREE.PlaneGeometry(-sB + -L / 2 > 0 ? 1 : sB + L / 2 - 2, B * 0.86), new THREE.MeshStandardMaterial({ map: helipadTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }), padX, y(padX) + 0.06, 0, false)
+  pad.rotation.x = -Math.PI / 2
+  pad.rotation.z = -Math.PI / 2
+  const aswLv = up.asw ?? 0
+  let rotor = null
+  if (aswLv >= 1) rotor = helicopter(group, padX + 1, y(padX) + 0.05).getObjectByName('rotor')
+  if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2.2, false).rotation.z = Math.PI / 2
+  railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
+  hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '974' : '', team)
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
 }

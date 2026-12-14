@@ -1,7 +1,9 @@
 // 함대 작전 시뮬레이터 데이터. 모든 함명은 가상이고, 능력치는 게임용 추상값이다(실제 성능·전술 아님).
 // 함형 길이·폭 등 외형 비율만 공개 개요 수준을 참고했다(잠수함은 src/submarine/classes.js 출처 참고).
+// 수상함 전무장·기장 선택지는 systems.js(공개 자료 출처 포함).
+import { DEFAULT_SYSTEMS, normalizeSystems, systemsCost, systemsMods } from './systems.js'
 
-export const BUDGET = 100
+export const BUDGET = 110
 export const MAX_SHIPS = 4
 
 export const STAT_INFO = {
@@ -18,17 +20,24 @@ export const STAT_INFO = {
 
 export const HULLS = {
   ddg: {
-    id: 'ddg', kind: 'surface', name: '구축함 HDX-8200급', short: 'HDX-8200', role: '방공·지휘', cost: 30,
-    blurb: '긴 레이더 시야와 두꺼운 방어로 함대의 우산이 돼요. 잠수함 상대는 서툴러요.',
-    base: { hp: 10, move: 3, radar: 5, sonar: 2, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 },
-    slots: ['radar', 'vls', 'ciws', 'asw', 'engine'], tint: '#5fb3ff',
+    id: 'ddg', kind: 'surface', name: '구축함 HDX-8200급', short: 'HDX-8200', role: '방공·지휘', cost: 14, systems: true,
+    blurb: '전투체계와 함대공 유도탄으로 함대의 우산이 돼요. 탄도탄 요격도 설계하기 나름이에요.',
+    base: { hp: 10, move: 2, radar: 4, sonar: 2, stealth: 0, quiet: 0, atkS: 4, atkU: 2, range: 4, rangeU: 2, def: 2 },
+    slots: ['radar', 'asw'], tint: '#5fb3ff',
     look: { length: 15.5, beam: 2.0 },
   },
+  dda: {
+    id: 'dda', kind: 'surface', name: '스텔스 구축함 HDX-4400급', short: 'HDX-4400', role: '다목적', cost: 11, systems: true,
+    blurb: '각지고 매끈한 스텔스 선체의 다목적 구축함. 방공·대함·대잠을 고루 해요.',
+    base: { hp: 9, move: 3, radar: 4, sonar: 3, stealth: 0, quiet: 0, atkS: 4, atkU: 3, range: 4, rangeU: 2, def: 1 },
+    slots: ['radar', 'asw'], tint: '#9fb8ff',
+    look: { length: 14.0, beam: 1.75 },
+  },
   ffg: {
-    id: 'ffg', kind: 'surface', name: '호위함 HFF-3500급', short: 'HFF-3500', role: '대잠·호위', cost: 20,
-    blurb: '소나와 헬기로 숨은 잠수함을 찾아내요. 값이 싸서 수를 늘리기 좋아요.',
-    base: { hp: 8, move: 3, radar: 4, sonar: 4, stealth: 0, atkS: 4, atkU: 4, range: 3, rangeU: 2, def: 1 },
-    slots: ['radar', 'vls', 'ciws', 'asw', 'engine'], tint: '#7fe3c7',
+    id: 'ffg', kind: 'surface', name: '호위함 HFF-3500급', short: 'HFF-3500', role: '대잠·호위', cost: 9, systems: true,
+    blurb: '소나와 헬기로 숨은 잠수함을 찾아내요. 조용한 추진 방식을 고르면 잠수함이 더 못 찾아요.',
+    base: { hp: 8, move: 3, radar: 3, sonar: 4, stealth: 0, quiet: 0, atkS: 3, atkU: 4, range: 3, rangeU: 2, def: 1 },
+    slots: ['radar', 'asw'], tint: '#7fe3c7',
     look: { length: 12.2, beam: 1.6 },
   },
   ss: {
@@ -67,7 +76,13 @@ export const TAILS = {
 
 export function shipCost(ship) {
   const hull = HULLS[ship.hull]
-  return hull.cost + Object.values(ship.up ?? {}).reduce((sum, lv) => sum + UPGRADE_COST[lv], 0)
+  const ups = Object.entries(ship.up ?? {}).filter(([slot]) => hull.slots.includes(slot))
+  return hull.cost + ups.reduce((sum, [, lv]) => sum + UPGRADE_COST[lv], 0) + (hull.systems ? systemsCost(ship.hull, sysOf(ship)) : 0)
+}
+
+/** 수상함의 전무장·기장 선택(없으면 기본값). */
+export function sysOf(ship) {
+  return HULLS[ship.hull]?.systems ? normalizeSystems(ship.hull, ship.sys) : undefined
 }
 
 export function fleetCost(fleet) {
@@ -81,17 +96,18 @@ function addMods(stats, mod) {
 /** 설계 → 능력치. withUpgrades=false면 선체·타 형식만(업그레이드 효과를 따로 세기 위해). */
 export function shipStats(ship, withUpgrades = true) {
   const hull = HULLS[ship.hull]
-  const stats = { ...hull.base }
+  const stats = { quiet: 0, ...hull.base }
+  if (hull.systems) addMods(stats, systemsMods(ship.hull, sysOf(ship)))
   if (hull.tails) addMods(stats, TAILS[ship.tail ?? (hull.subClass === 'n' ? 'x' : 'plus')].mod)
   if (withUpgrades) {
-    for (const [slot, lv] of Object.entries(ship.up ?? {})) if (lv > 0) addMods(stats, UPGRADES[slot].lv[lv - 1])
+    for (const [slot, lv] of Object.entries(ship.up ?? {})) if (lv > 0 && hull.slots.includes(slot)) addMods(stats, UPGRADES[slot].lv[lv - 1])
   }
   return stats
 }
 
 export const DEFAULT_FLEET = [
-  { hull: 'ddg', up: { radar: 1 }, name: '한빛' },
-  { hull: 'ffg', up: { asw: 1 }, name: '누리' },
+  { hull: 'ddg', up: {}, sys: { ...DEFAULT_SYSTEMS.ddg }, name: '한빛' },
+  { hull: 'ffg', up: { asw: 1 }, sys: { ...DEFAULT_SYSTEMS.ffg }, name: '누리' },
   { hull: 'ss', up: { tiles: 1 }, tail: 'plus', name: '해솔' },
 ]
 
@@ -99,10 +115,10 @@ export const SHIP_NAMES = ['한빛', '누리', '해솔', '가람', '온새', '�
 
 // 대항군(훈련용 가상 적). 같은 선체 모델을 붉은 표식으로 쓴다.
 const RED = {
-  rdd: { hull: 'ddg', name: '대항 구축함', stats: { hp: 10, move: 3, radar: 5, sonar: 3, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 } },
-  rff: { hull: 'ffg', name: '대항 호위함', stats: { hp: 8, move: 3, radar: 4, sonar: 5, stealth: 0, atkS: 4, atkU: 3, range: 3, rangeU: 2, def: 1 } },
-  rpc: { hull: 'ffg', name: '대항 초계함', stats: { hp: 6, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 3, atkU: 2, range: 3, rangeU: 2, def: 0 } },
-  rss: { hull: 'ss', name: '대항 잠수함', stats: { hp: 7, move: 2, radar: 0, sonar: 4, stealth: 2, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 } },
+  rdd: { hull: 'ddg', name: '대항 구축함', stats: { quiet: 0, hp: 10, move: 3, radar: 5, sonar: 3, stealth: 0, atkS: 5, atkU: 2, range: 4, rangeU: 2, def: 2 } },
+  rff: { hull: 'ffg', name: '대항 호위함', stats: { quiet: 0, hp: 8, move: 3, radar: 4, sonar: 5, stealth: 0, atkS: 4, atkU: 3, range: 3, rangeU: 2, def: 1 } },
+  rpc: { hull: 'ffg', name: '대항 초계함', stats: { quiet: 0, hp: 6, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 3, atkU: 2, range: 3, rangeU: 2, def: 0 } },
+  rss: { hull: 'ss', name: '대항 잠수함', stats: { quiet: 0, hp: 7, move: 2, radar: 0, sonar: 4, stealth: 2, atkS: 4, atkU: 3, range: 2, rangeU: 2, def: 0 } },
 }
 
 export const MISSIONS = [
@@ -175,6 +191,29 @@ MISSIONS.push(
     ],
   },
   {
+    id: 'shield', title: '청해 방패', rank: '도전', rounds: 8, cols: 13, rows: 9,
+    brief: '흑조 함대가 훈련용 탄도탄 표적을 청해 기지(◆)로 쏴요. 8턴 동안 기지 내구를 지키면 성공. 탄도탄은 SM-3(하늘 높이)·SM-6(떨어질 때)만 요격할 수 있어요.',
+    land: ['0,0', '1,0', '0,1', '0,7', '0,8', '1,8', '4,2', '5,6', '8,3', '8,4', '10,7', '11,1'],
+    buoys: [],
+    base: { name: '청해 기지', at: { c: 1, r: 4 } },
+    spawns: [{ c: 2, r: 3 }, { c: 2, r: 5 }, { c: 3, r: 4 }, { c: 1, r: 2 }],
+    red: [
+      { type: 'rff', at: { c: 12, r: 3 } },
+      { type: 'rpc', at: { c: 12, r: 6 } },
+      { type: 'rss', at: { c: 11, r: 5 } },
+    ],
+    events: [
+      { round: 1, type: 'radio', who: 'ctrl', text: '청해 관제: 탄도탄 방어 훈련 개시. 표적탄이 기지로 날아온다. 대잠·대함 위협도 함께 막아라.' },
+      { round: 2, type: 'radio', who: 'xo', text: '부함장: 발사 징후! 이번 턴이 끝나면 탄도탄 1발이 기지로 옵니다.' },
+      { round: 2, type: 'ballistic', count: 1, aim: 'base' },
+      { round: 4, type: 'radio', who: 'xo', text: '부함장: 2발 연속 발사 징후! SM-6 함은 기지 3칸 안에 두세요.' },
+      { round: 4, type: 'ballistic', count: 2, aim: 'base' },
+      { round: 6, type: 'reinforce', side: 'red', type2: 'rdd', at: { c: 12, r: 8 }, who: 'ctrl', text: '청해 관제: 흑조 구축함 증원. 대함미사일도 조심하라.' },
+      { round: 7, type: 'radio', who: 'xo', text: '부함장: 마지막 일제 발사 징후! 3발입니다!' },
+      { round: 7, type: 'ballistic', count: 3, aim: 'base' },
+    ],
+  },
+  {
     id: 'finale', title: '청해 결전', rank: '최종', rounds: 10, cols: 13, rows: 9,
     brief: '흑조 함대 주력이 거점 세 곳을 노려요. 10턴 뒤 점수가 높거나 전원 무력화하면 승리. 3턴에 연합 호위함이 합류해요.',
     land: ['4,2', '4,3', '8,5', '8,6', '6,0', '2,7', '10,1', '11,4', '5,7'],
@@ -190,6 +229,8 @@ MISSIONS.push(
       { round: 1, type: 'radio', who: 'xo', text: '부함장: 흑조 함대 주력 확인. 이번 훈련의 마지막 판입니다, 함장님.' },
       { round: 3, type: 'reinforce', side: 'blue', ship: { hull: 'ffg', up: { asw: 1 }, name: '연합 호위함' }, at: { c: 0, r: 4 }, who: 'ctrl', text: '청해 관제: 연합 호위함 1척 합류. 지휘권을 넘깁니다.' },
       { round: 5, type: 'reinforce', side: 'red', type2: 'rff', at: { c: 12, r: 8 }, who: 'xo', text: '부함장: 남동쪽에 흑조 증원 호위함! 거점 C를 조심하세요.' },
+      { round: 6, type: 'radio', who: 'ctrl', text: '청해 관제: 흑조 탄도탄 표적 1발 발사 징후. 함대가 노려진다!' },
+      { round: 6, type: 'ballistic', count: 1, aim: 'fleet' },
     ],
   },
 )
@@ -233,7 +274,17 @@ export const CAMPAIGN = [
     lose: [['xo', '그림자를 놓쳤습니다. 탐지 거리부터 다시 설계하죠.']],
   },
   {
-    mission: 'finale', chapter: '5장', name: '청해 결전', budget: 115,
+    mission: 'shield', chapter: '5장', name: '청해 방패', budget: 110,
+    intro: [
+      ['ctrl', '청해 관제: 이번엔 하늘에서 온다. 훈련용 탄도탄 표적이 청해 기지를 노린다.'],
+      ['yoon', '탄도탄은 아주 높이, 아주 빠르게 와요. 이지스 기준선 9 전투체계에 SM-3·SM-6를 실어야 막을 수 있어요.'],
+      ['xo', 'SM-3는 하늘 높이에서 먼저, SM-6는 떨어지는 마지막 순간에. 두 번 기회가 있는 셈이죠.'],
+    ],
+    win: [['ctrl', '청해 관제: 기지 무사. 하늘의 방패가 증명됐다.'], ['yoon', '전투체계 하나, 유도탄 하나를 고르는 게 이렇게 커요.']],
+    lose: [['xo', '기지가 뚫렸습니다. 기준선 9와 SM-3를 실은 구축함부터 설계하죠.']],
+  },
+  {
+    mission: 'finale', chapter: '6장', name: '청해 결전', budget: 115,
     intro: [
       ['ctrl', '청해 관제: 최종 단계. 흑조 함대 주력이 거점을 노린다.'],
       ['xo', '함장님, 지금까지 배운 걸 전부 쏟아부을 시간입니다.'],
@@ -252,4 +303,6 @@ export const SPEAKERS = {
 
 export const RED_TYPES = RED
 
-export const CONVOY_STATS = { hp: 9, move: 1, radar: 3, sonar: 0, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }
+export const BASE_STATS = { quiet: 0, hp: 12, move: 0, radar: 4, sonar: 2, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }
+
+export const CONVOY_STATS = { quiet: 0, hp: 9, move: 1, radar: 3, sonar: 0, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }

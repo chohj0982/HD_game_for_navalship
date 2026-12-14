@@ -504,7 +504,10 @@ export class World {
     let model
     let scale
     let y = 0
-    if (unit.hull === 'cargo') {
+    if (unit.static) {
+      model = buildBase()
+      scale = 1
+    } else if (unit.hull === 'cargo') {
       model = buildCargo()
       scale = 13.5 / 150
     } else if (HULLS[unit.hull].kind === 'sub') {
@@ -526,7 +529,7 @@ export class World {
       model.userData.spinner = built.spinner
     } else {
       const look = HULLS[unit.hull].look
-      model = buildWarship({ type: unit.hull, up: unit.design?.up ?? {}, team: unit.side })
+      model = buildWarship({ type: unit.hull, up: visualUp(unit), team: unit.side })
       scale = look.length / model.userData.length
     }
     model.scale.setScalar(scale)
@@ -674,7 +677,115 @@ export class World {
     a.holder.rotation.y += diff * 0.3
   }
 
+  /** 점 하나가 직선(또는 약한 호)으로 날아간다. 요격탄·탄도탄 공용. */
+  fly(from, to, len, color, arc = 0, size = 2.4) {
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    head.scale.set(size, size, 1)
+    this.fxGroup.add(head)
+    const trail = this.particles(50, '#e9eef2', 1.8, 0.45)
+    const mid = from.clone().lerp(to, 0.5)
+    mid.y += arc
+    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+    return new Promise((resolve) => {
+      let t = 0
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / len)
+          const p = curve.getPoint(t)
+          head.position.copy(p)
+          trail.emit(p, 1)
+          if (t >= 1) {
+            this.fxGroup.remove(head)
+            resolve(p)
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  /** 대함미사일 일제 발사와 층층 요격 연출. salvo가 없으면 예전 연출. */
+  async animateSalvo(event, from, to) {
+    const targetEntry = this.units.get(event.target)
+    const runs = event.salvo.map(async (m, i) => {
+      await wait(i * 260)
+      const mid = from.clone().lerp(to, 0.5)
+      mid.y += 14 + from.distanceTo(to) * 0.18
+      const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+      const stops = { area: 0.5, point: 0.78, gun: 0.92 }
+      const len = 0.75 + from.distanceTo(to) / 260
+      this.flash(from, '#ffd38a', 4)
+      const incoming = this.fly(from, curve.getPoint(stops[m.shots.find((x) => x.hit)?.role] ?? 1), len * (stops[m.shots.find((x) => x.hit)?.role] ?? 1), '#fff1b8', 0, 3)
+      for (const shot of m.shots) {
+        const meet = curve.getPoint(stops[shot.role])
+        const src = this.worldPos(shot.by, 4)
+        const delay = Math.max(0, len * stops[shot.role] - (shot.role === 'gun' ? 0.25 : 0.55)) * 1000
+        wait(delay).then(() => {
+          if (shot.role === 'gun') {
+            const tracer = this.particles(40, '#ffd27a', 0.8, 0.25)
+            for (let k = 0; k < 8; k += 1) tracer.emit(src.clone().lerp(meet, k / 8), 1, 0.4)
+            if (shot.hit) this.flash(meet, '#ffe2a0', 6)
+          } else {
+            this.fly(src, meet, shot.role === 'area' ? 0.55 : 0.4, '#bfe9ff', 6, 1.8).then(() => {
+              this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 10 : 4)
+              this.floatText(meet, `${shot.name} ${shot.hit ? '요격' : '빗나감'}`, shot.hit ? 'spot' : 'info')
+            })
+          }
+        })
+      }
+      await incoming
+      if (m.leaked) {
+        this.impact(to, 'missile', false)
+      }
+    })
+    await Promise.all(runs)
+    if (targetEntry && event.dmg) this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
+    else this.floatText(to, '전부 요격!', 'spot')
+    if (event.killed && targetEntry) this.sinkUnit(targetEntry)
+    return wait(event.killed ? 650 : 420)
+  }
+
+  /** 탄도탄: 지도 밖 높은 곳에서 떨어진다. SM-3는 높은 곳, SM-6는 낮은 곳에서 만난다. */
+  async animateBallistic(ev) {
+    const to = this.worldPos(ev.target, 2)
+    const from = to.clone().add(new THREE.Vector3(160, 170, -40))
+    const stops = { mid: 0.45, area: 0.85 }
+    const hitShot = ev.shots.find((x) => x.hit)
+    const end = hitShot ? stops[hitShot.role] : 1
+    const len = 2.2
+    const meetAt = (f) => from.clone().lerp(to, f)
+    const incoming = this.fly(from, meetAt(end), len * end, '#ffb08a', 0, 4)
+    for (const shot of ev.shots) {
+      const meet = meetAt(stops[shot.role])
+      const src = this.worldPos(shot.by, 4)
+      wait(Math.max(0, len * stops[shot.role] - 0.9) * 1000).then(() => {
+        this.flash(src, '#ffd38a', 4)
+        this.fly(src, meet, 0.9, '#bfe9ff', 10, 2.2).then(() => {
+          this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 18 : 5)
+          this.floatText(meet, `${shot.name} ${shot.hit ? '요격!' : '빗나감'}`, shot.hit ? 'spot' : 'info')
+        })
+      })
+    }
+    await incoming
+    if (ev.leaked) {
+      this.impact(to, 'missile', true)
+      this.floatText(to, ev.shots.length ? `-${ev.dmg}` : `요격 수단 없음 -${ev.dmg}`, 'kill')
+      const entry = this.units.get(ev.target)
+      if (ev.killed && entry) this.sinkUnit(entry)
+    }
+    return wait(700)
+  }
+
   animateAttack(event) {
+    if (event.salvo) {
+      const from = this.worldPos(event.id, 5)
+      const to = this.worldPos(event.target, 2.5)
+      this.faceTo(event.id, event.target)
+      const te = this.units.get(event.target)
+      if (te) te.holder.visible = true
+      return this.animateSalvo(event, from, to)
+    }
     const from = this.worldPos(event.id, event.weapon === 'torpedo' ? 0.3 : 5)
     const to = this.worldPos(event.target, event.weapon === 'torpedo' ? 0.3 : 2.5)
     this.faceTo(event.id, event.target)
@@ -1109,6 +1220,47 @@ export class World {
 }
 
 let wakeTex = null
+/** 설계(전무장) → 3D 표시용 업그레이드 값. */
+function visualUp(unit) {
+  const d = unit.design
+  if (!d) return {}
+  const up = { ...(d.up ?? {}) }
+  const wpn = d.sys?.wpn ?? []
+  if (d.sys) {
+    const cells = wpn.filter((w) => w !== 'ram' && w !== 'ssm').length
+    up.vls = cells >= 3 ? 2 : cells >= 2 ? 1 : 0
+    up.ciws = wpn.includes('ksaam') ? 1 : 0
+    up.ram = wpn.includes('ram')
+    up.ssm = wpn.includes('ssm')
+    up.gun = d.sys.gun
+  }
+  return up
+}
+
+/** 청해 기지: 방파제·건물·레이더 돔이 있는 작은 해상 기지(가상). */
+function buildBase() {
+  const g = new THREE.Group()
+  const m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 })
+  const add = (geo, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    g.add(mesh)
+    return mesh
+  }
+  add(new THREE.CylinderGeometry(HEX * 0.78, HEX * 0.86, 1.6, 6), m('#8d8f86'), 0, 0.2, 0).rotation.y = Math.PI / 6
+  add(new THREE.BoxGeometry(HEX * 1.1, 0.8, 1.6), m('#a3a59b'), HEX * 0.3, 1.2, HEX * 0.55)
+  for (const [x, z, w, h, d] of [[-3, -2, 5, 4, 4], [2.5, -3, 4, 6, 3.5], [-1, 3, 6, 3, 3], [4, 2, 3, 3.5, 3]]) add(new THREE.BoxGeometry(w, h, d), m('#d8dcd8'), x, 1 + h / 2, z)
+  add(new THREE.CylinderGeometry(0.4, 0.5, 6, 8), m('#c9ced1'), -4.5, 4, 3.5)
+  add(new THREE.SphereGeometry(2.2, 20, 14), m('#f2f4f4'), -4.5, 8, 3.5)
+  add(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), m('#59626b'), 2.5, 9.5, -3)
+  const flagGeo = new THREE.PlaneGeometry(2.4, 1.4)
+  add(flagGeo, new THREE.MeshBasicMaterial({ color: '#5fc3ff', side: THREE.DoubleSide }), 3.7, 12.2, -3)
+  g.userData = { length: HEX * 1.6 }
+  return g
+}
+
 function wakeTexture() {
   if (wakeTex) return wakeTex
   const canvas = document.createElement('canvas')

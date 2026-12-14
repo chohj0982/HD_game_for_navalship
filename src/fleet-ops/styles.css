@@ -298,3 +298,52 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .radio p { margin: .15rem 0 0; font-size: .86rem; line-height: 1.45; }
 .radio.out { opacity: 0; transition: opacity .35s; }
 #ui a { pointer-events: auto; } a.chip { text-decoration: none; }
+
+/* ── 전무장설계·기장설계 ─────────────────────────── */
+.sys-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; margin: .1rem 0 .7rem; padding: .25rem; border-radius: 12px; background: #04121d; border: 1px solid var(--line); }
+.sys-tabs button { padding: .5rem .3rem; border-radius: 9px; font-weight: 800; font-size: .85rem; color: var(--muted); background: transparent; border: 0; }
+.sys-tabs button[aria-selected="true"] { background: #12405a; color: var(--ink); box-shadow: inset 0 0 0 1px var(--mint); }
+.sys-block { margin-bottom: .8rem; }
+.sys-block h3 { margin: 0 0 .4rem; font-size: .9rem; }
+.sys-block h3 small { display: block; font-weight: 500; color: var(--muted); font-size: .7rem; margin-top: .1rem; }
+.opt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr)); gap: .35rem; }
+.opt-grid.prop { grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); }
+.opt { display: grid; text-align: left; padding: .45rem .5rem; border-radius: 10px; background: #0a2a40; border: 1px solid var(--line); position: relative; }
+.opt b { font-size: .82rem; }
+.opt small { font-size: .66rem; color: var(--muted); }
+.opt em { position: absolute; top: .35rem; right: .45rem; font-style: normal; font-size: .66rem; color: var(--gold, #ffd166); }
+.opt[aria-pressed="true"] { border-color: var(--mint); background: #12405a; }
+.opt:disabled { opacity: .4; }
+.learn { margin: .45rem 0 0; font-size: .76rem; line-height: 1.5; color: #d6e7f3; padding: .5rem .6rem; border-radius: 10px; background: #5fc3ff12; border: 1px solid #5fc3ff33; }
+.learn b { color: #9fe2ff; margin-right: .25rem; }
+.pub { display: block; color: #8fb0c4; font-size: .66rem; margin-top: .25rem; }
+.wpn-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.wpn { width: 100%; display: grid; gap: .2rem; text-align: left; padding: .5rem .6rem; border-radius: 10px; background: #0a2232; border: 1px solid var(--line); }
+.wpn[aria-pressed="true"] { border-color: var(--mint); background: #103a52; box-shadow: inset 3px 0 0 var(--mint); }
+.wpn:disabled { opacity: .5; }
+.wpn-head { display: flex; justify-content: space-between; gap: .5rem; }
+.wpn-head b { font-size: .86rem; }
+.wpn-head em { font-style: normal; font-size: .72rem; color: #ffd166; }
+.wpn-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
+.wpn-tags i { font-style: normal; font-size: .64rem; padding: .1rem .4rem; border-radius: 999px; background: #ffffff10; color: #cfe3f0; }
+.wpn-tags i.no { background: #ff6b5e33; color: #ffb4aa; }
+.wpn small { font-size: .7rem; color: var(--muted); }
+.prop-meters { display: grid; gap: .3rem; margin: .45rem 0 .2rem; }
+.prop-meters span { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: .45rem; align-items: center; font-size: .7rem; color: var(--muted); }
+.prop-meters i { height: 6px; border-radius: 3px; background: #ffffff14; position: relative; overflow: hidden; }
+.prop-meters i::after { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); background: linear-gradient(90deg, #5fc3ff, #7fe3c7); }
+.prop-meters em { font-style: normal; color: #eaf6ff; font-size: .68rem; }
+.power { display: grid; gap: .2rem; margin-top: .45rem; font-size: .72rem; color: var(--muted); }
+.power i { height: 9px; border-radius: 5px; background: #ffffff12; position: relative; overflow: hidden; }
+.power i::before { content: ''; position: absolute; inset: 0; width: calc(var(--p) * 100%); background: linear-gradient(90deg, #ffb35c, #ffd166); }
+.power i::after { content: ''; position: absolute; top: -2px; bottom: -2px; left: calc(var(--need) * 100%); width: 2px; background: #fff; }
+.power span { color: #eaf6ff; font-weight: 700; }
+.presets { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .6rem; font-size: .72rem; color: var(--muted); }
+.presets span { width: 100%; }
+.sources { margin-top: .4rem; font-size: .7rem; color: var(--muted); }
+.sources summary { cursor: pointer; color: #9fe2ff; }
+.sources ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.sources a { color: #9fe2ff; }
+.chips .ammo { background: #5fc3ff1c; }
+.chips .ammo[data-out="true"] { opacity: .45; text-decoration: line-through; }
+[data-act="dash"][hidden] { display: none; }
