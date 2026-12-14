@@ -6,7 +6,8 @@ import { SUB_CLASSES } from '../submarine/classes.js'
 import { softDot } from '../submarine/textures.js'
 import { HULLS } from './data.js'
 import { SQRT3, cellCenter, fromAxial, key, neighbors } from './hex.js'
-import { buildCargo, buildWarship } from './ships3d.js'
+import { buildCargo } from './ships3d.js'
+import { buildWarship } from './warship.js'
 
 export const HEX = 10
 
@@ -254,12 +255,12 @@ export class World {
     this.scene.fog = new THREE.Fog('#9cc7de', 380, 900)
     const pmrem = new THREE.PMREMGenerator(this.renderer)
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.environmentIntensity = 0.55
+    this.scene.environmentIntensity = 0.4
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 4000)
     this.scene.add(skyDome())
-    const hemi = new THREE.HemisphereLight('#dff1ff', '#1b4a63', 0.9)
+    const hemi = new THREE.HemisphereLight('#dff1ff', '#1b4a63', 0.65)
     this.scene.add(hemi)
-    this.sun = new THREE.DirectionalLight('#fff2dc', 2.4)
+    this.sun = new THREE.DirectionalLight('#fff2dc', 3.0)
     this.sun.position.set(160, 260, 120)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
@@ -451,7 +452,7 @@ export class World {
     this.scene.fog.color.set(u.uFogColor.value)
     this.scene.fog.near = u.uFogNear.value
     this.scene.fog.far = u.uFogFar.value
-    this.sun.intensity = on ? 0.9 : 2.4
+    this.sun.intensity = on ? 1.1 : 3.0
     if (on && !this.rain) {
       const n = 900
       const pos = new Float32Array(n * 6)
@@ -525,7 +526,7 @@ export class World {
       model.userData.spinner = built.spinner
     } else {
       const look = HULLS[unit.hull].look
-      model = buildWarship({ type: unit.hull, up: unit.design?.up ?? {}, team: unit.side, number: '' })
+      model = buildWarship({ type: unit.hull, up: unit.design?.up ?? {}, team: unit.side })
       scale = look.length / model.userData.length
     }
     model.scale.setScalar(scale)
@@ -1069,7 +1070,7 @@ export class World {
     if (this.camAnim) this.camAnim(dt)
     if (this.showcase === 'spin') {
       if (!this.dragging) this.view.yaw += dt * 0.18
-    } else if (this.showcase) {
+    } else if (this.showcase && this.showcase !== 'hold') {
       this.view.yaw = Math.sin(time * 0.07) * 0.5
     }
     const offset = new THREE.Vector3(Math.sin(this.view.yaw) * Math.cos(this.view.tilt), Math.sin(this.view.tilt), Math.cos(this.view.yaw) * Math.cos(this.view.tilt)).multiplyScalar(this.view.dist)

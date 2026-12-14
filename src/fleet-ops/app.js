@@ -114,6 +114,7 @@ function title() {
         <span class="chip">캠페인 <b>${Object.keys(meta.campaign ?? {}).length}/${CAMPAIGN.length}장</b></span>
           <span class="chip">훈장 <b>${medalCount}/${MEDALS.length}</b></span>
           <button class="chip link" data-go="board">함장 순위 TOP 10</button>
+          <a class="chip link" href="./deep-dive.html">딥 다이브(잠수함 러너) →</a>
         </div>
         <p class="fine">가상 함명과 게임용 능력치예요. 실제 전술·성능·배치 정보는 쓰지 않았어요.</p>
       </div>
@@ -241,7 +242,7 @@ function previewSelected() {
   if (!ship) return showcase([], { dist: 40, tilt: 0.3 })
   const sub = HULLS[ship.hull].kind === 'sub'
   const keepYaw = world?.view.yaw ?? 0.6
-  showcase([fakeUnit(ship, yardSel)], { dist: sub ? 26 : 30, tilt: sub ? 0.42 : 0.3, yaw: keepYaw, x: 0, z: 0 })
+  showcase([fakeUnit(ship, yardSel)], { dist: sub ? 22 : 23, tilt: sub ? 0.4 : 0.24, yaw: keepYaw, x: 0, z: 0 })
   if (world) {
     world.showcase = 'spin'
     world.setViewShift(innerWidth <= 760 ? 0.3 : 0)
@@ -964,6 +965,6 @@ function result(st, g, rec, mission) {
 }
 
 // 개발·검증용 훅(화면 자동 점검 스크립트가 사용)
-window.__fleetOps = { get battle() { return battle }, title, yard, missionSelect, startBattle: (id) => startBattle(MISSIONS.find((m) => m.id === id)), meta, same, senseRange, sim }
+window.__fleetOps = { get battle() { return battle }, get world() { return world }, title, yard, missionSelect, startBattle: (id) => startBattle(MISSIONS.find((m) => m.id === id)), meta, same, senseRange, sim }
 
 title()

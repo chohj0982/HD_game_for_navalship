@@ -10,7 +10,7 @@ const smooth = (a, b, x) => {
 }
 
 const matCache = new Map()
-function mat(color, opts = {}) {
+export function mat(color, opts = {}) {
   const k = `${color}:${JSON.stringify(opts)}`
   if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.12, ...opts }))
   return matCache.get(k)
@@ -143,7 +143,7 @@ function taperedBlock(len, width, height, taper = 0.16, frontRake = 0.12) {
   return g
 }
 
-function canvasTexture(w, h, draw) {
+export function canvasTexture(w, h, draw) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -155,7 +155,7 @@ function canvasTexture(w, h, draw) {
 }
 
 let deckTex = null
-function deckTexture() {
+export function deckTexture() {
   if (deckTex) return deckTex
   deckTex = canvasTexture(1024, 128, (g, w, h) => {
     g.fillStyle = '#5b6168'
@@ -183,7 +183,7 @@ function deckTexture() {
 }
 
 const helipadCache = new Map()
-function helipadTexture() {
+export function helipadTexture() {
   if (helipadCache.has('pad')) return helipadCache.get('pad')
   const t = canvasTexture(256, 256, (g, w, h) => {
     g.fillStyle = '#3f454b'
@@ -209,7 +209,7 @@ function helipadTexture() {
   return t
 }
 
-function vlsTexture(cols, rows) {
+export function vlsTexture(cols, rows) {
   return canvasTexture(64 * cols, 64 * rows, (g, w, h) => {
     g.fillStyle = '#4b5157'
     g.fillRect(0, 0, w, h)
@@ -236,7 +236,7 @@ function numberTexture(text, color = '#f4f4ee') {
   })
 }
 
-function add(group, geo, material, x = 0, y = 0, z = 0, cast = true) {
+export function add(group, geo, material, x = 0, y = 0, z = 0, cast = true) {
   const m = new THREE.Mesh(geo, material)
   m.position.set(x, y, z)
   m.castShadow = cast
@@ -257,7 +257,7 @@ function radarPanels(group, x, y, z, width, height, size, color) {
   }
 }
 
-function ciws(group, x, y, z, white) {
+export function ciws(group, x, y, z, white) {
   const g = new THREE.Group()
   add(g, new THREE.CylinderGeometry(0.9, 1.1, 1.6, 14), mat(white), 0, 0.8, 0)
   add(g, new THREE.SphereGeometry(0.95, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(white), 0, 1.6, 0)
@@ -279,7 +279,7 @@ function gun(group, x, y, hullGrey) {
   group.add(g)
 }
 
-function helicopter(group, x, y) {
+export function helicopter(group, x, y) {
   const g = new THREE.Group()
   const body = add(g, new THREE.CapsuleGeometry(0.9, 3.2, 6, 12), mat('#59626b'), 0, 1.1, 0)
   body.rotation.z = Math.PI / 2
@@ -305,118 +305,6 @@ function mast(group, x, y, h, grey, extra) {
   g.position.set(x, y, 0)
   group.add(g)
   return g
-}
-
-/**
- * 수상 전투함. spec: { type:'ddg'|'ffg', up:{...}, team:'blue'|'red', number }
- * 반환 group(축척 전, m 단위)과 메타(length).
- */
-export function buildWarship({ type = 'ddg', up = {}, team = 'blue', number = '' }) {
-  const big = type === 'ddg'
-  const L = big ? 160 : 122
-  const B = big ? 20 : 14.5
-  const D = big ? 8.5 : 7
-  const T = big ? 6 : 4.5
-  const grey = team === 'red' ? '#8c8f93' : '#a9b2ba'
-  const darker = team === 'red' ? '#73777c' : '#8d979f'
-  const group = new THREE.Group()
-  const { hull, deck, transom, deckY, halfBeamAt } = hullGeometry({ L, B, D, T, flare: 0.12 })
-  const hullMat = new THREE.MeshStandardMaterial({ color: grey, vertexColors: true, roughness: 0.58, metalness: 0.15, side: THREE.DoubleSide })
-  add(group, hull, hullMat)
-  add(group, transom, mat(grey, { side: THREE.DoubleSide }))
-  const deckMat = new THREE.MeshStandardMaterial({ map: deckTexture(), roughness: 0.92, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -1 })
-  add(group, deck, deckMat).position.y = 0.02
-  const y0 = (x) => deckY(x)
-
-  const s = big ? 1 : 0.78
-  const white = '#e8ebec'
-  // 주 함교 블록
-  const fwdX = big ? 22 : 16
-  const bridge = add(group, taperedBlock(30 * s, B * 0.82, 10 * s, 0.2, 0.18), mat(grey, { flatShading: true, side: THREE.DoubleSide }), fwdX, y0(fwdX), 0)
-  bridge.name = 'bridge'
-  add(group, taperedBlock(16 * s, B * 0.6, 5 * s, 0.25, 0.25), mat(grey, { flatShading: true, side: THREE.DoubleSide }), fwdX + 2 * s, y0(fwdX) + 10 * s, 0)
-  // 함교 창
-  const windows = add(group, new THREE.BoxGeometry(0.3, 1.1 * s, B * 0.5), mat('#1b2a36', { roughness: 0.15, metalness: 0.6 }), fwdX + 13.2 * s, y0(fwdX) + 8.2 * s, 0)
-  windows.rotation.z = 0.35
-  const radarLv = up.radar ?? 0
-  radarPanels(group, fwdX + 2 * s, y0(fwdX) + 12.6 * s, 0, B * 0.6, 4.5 * s, 1 + radarLv * 0.18, team === 'red' ? '#62676c' : '#7f8a93')
-  mast(group, fwdX - 3 * s, y0(fwdX) + 15 * s, 13 * s, grey, radarLv >= 2)
-
-  // 연돌
-  const fx = big ? -4 : -6
-  add(group, taperedBlock(12 * s, B * 0.42, 8 * s, 0.25, 0.25), mat(darker, { flatShading: true, side: THREE.DoubleSide }), fx, y0(fx), 0)
-  add(group, new THREE.BoxGeometry(6 * s, 0.6, B * 0.26), mat('#202326'), fx + 1, y0(fx) + 8 * s, 0)
-  // 중앙 상부 구조(연돌 둘레)
-  add(group, taperedBlock(24 * s, B * 0.7, 4 * s, 0.1, 0.05), mat(grey, { flatShading: true, side: THREE.DoubleSide }), fx + 2, y0(fx), 0)
-
-  // 격납고 + 비행갑판
-  const hx = big ? -32 : -26
-  add(group, taperedBlock(20 * s, B * 0.84, 7 * s, 0.14, 0.05), mat(grey, { flatShading: true, side: THREE.DoubleSide }), hx, y0(hx), 0)
-  add(group, new THREE.BoxGeometry(0.2, 5 * s, B * 0.55), mat('#6d757c'), hx - 10 * s - 0.05, y0(hx) + 2.8 * s, 0)
-  const padX = -L / 2 + 15 * s
-  const pad = add(group, new THREE.PlaneGeometry(22 * s, B * 0.86), new THREE.MeshStandardMaterial({ map: helipadTexture(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }), padX, y0(padX) + 0.06, 0, false)
-  pad.rotation.x = -Math.PI / 2
-  pad.rotation.z = -Math.PI / 2
-
-  // 함포
-  const gx = L / 2 - (big ? 26 : 20)
-  gun(group, gx, y0(gx), grey)
-
-  // 수직발사관(무장 레벨에 따라 셀 증가)
-  const vlsLv = up.vls ?? 0
-  const vcols = [3, 4, 5][vlsLv] + (big ? 1 : 0)
-  const vrows = big ? 4 : 2
-  const vx = gx - 9 * s
-  const vls = add(group, new THREE.BoxGeometry(vcols * 1.6, 0.5, vrows * 1.6), new THREE.MeshStandardMaterial({ map: vlsTexture(vrows, vcols), roughness: 0.75 }), vx, y0(vx) + 0.25, 0)
-  vls.material.map.rotation = Math.PI / 2
-  if (vlsLv >= 2) {
-    const vx2 = hx + 13 * s
-    add(group, new THREE.BoxGeometry(5, 0.5, vrows * 1.6), new THREE.MeshStandardMaterial({ map: vlsTexture(vrows, 3), roughness: 0.75 }), vx2, y0(vx2) + 0.25, 0)
-  }
-  // 대함 유도탄 발사대(연돌 뒤, 경사진 통)
-  for (const side of [-1, 1]) {
-    const can = add(group, new THREE.BoxGeometry(5 * s, 1.4, 2.6), mat(darker), fx - 9 * s, y0(fx) + 4.6 * s, side * B * 0.2)
-    can.rotation.z = 0.2
-  }
-
-  // 근접 방어(레벨에 따라 개수)
-  const ciwsLv = up.ciws ?? 0
-  ciws(group, hx, y0(hx) + 7 * s, 0, white)
-  if (ciwsLv >= 1) ciws(group, fwdX + 15 * s, y0(fwdX) + 4 * s, 0, white)
-  if (ciwsLv >= 2) {
-    ciws(group, fx - 2, y0(fx) + 4 * s, B * 0.3, white)
-    ciws(group, fx - 2, y0(fx) + 4 * s, -B * 0.3, white)
-  }
-
-  // 대잠: 헬기(Lv.1+), 예인 소나 케이블(Lv.2)
-  const aswLv = up.asw ?? 0
-  let rotor = null
-  if (aswLv >= 1) {
-    const heli = helicopter(group, padX + 1, y0(padX) + 0.05)
-    rotor = heli.getObjectByName('rotor')
-  }
-  if (aswLv >= 2) {
-    const cable = add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2.5, false)
-    cable.rotation.z = Math.PI / 2
-  }
-  // 선수 소나 돔(물속)
-  add(group, new THREE.SphereGeometry(2.4, 16, 10), mat('#7a2f2a'), L / 2 - 8, -T * 0.9, 0).scale.set(3, 0.8, 0.9)
-
-  // 선체 번호
-  if (number) {
-    for (const side of [-1, 1]) {
-      const label = add(group, new THREE.PlaneGeometry(10 * s, 5 * s), new THREE.MeshBasicMaterial({ map: numberTexture(number), transparent: true, depthWrite: false }), L / 2 - 20 * s, D * 0.55, side * (halfBeamAt(L / 2 - 20 * s) * 1.06 + 0.1), false)
-      label.rotation.y = side > 0 ? 0 : Math.PI
-    }
-  }
-  // 난간·계류 장비 느낌의 작은 박스들
-  for (let i = 0; i < 6; i += 1) {
-    const x = -L * 0.3 + i * 8
-    add(group, new THREE.BoxGeometry(2.4, 1.2, 1.4), mat('#c6ccd1'), x, y0(x) + 0.6, (i % 2 ? 1 : -1) * B * 0.38)
-  }
-
-  group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
-  return group
 }
 
 /** 화물선(호송 대상). 컨테이너 적재 상선. */

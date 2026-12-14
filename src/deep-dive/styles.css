@@ -136,3 +136,6 @@ body.deep-dive { background: radial-gradient(ellipse at 20% 0%, #1d4f6c, #08202f
   .ops-actions .primary { grid-column: 1 / -1; }
 }
 .hold-hint { font-size: .7rem; font-weight: 750; opacity: .75; }
+
+.fleet-link { margin-top: .5rem; text-decoration: none; }
+.fleet-link .ops-mini { background: radial-gradient(circle at 35% 55%, #ffd166 0 6%, transparent 7%), radial-gradient(circle at 60% 40%, #5fc3ff 0 6%, transparent 7%), #0f4a68; }
