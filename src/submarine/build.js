@@ -1,6 +1,6 @@
 // 함형 데이터로 잠수함 한 척을 조립한다.
 import * as THREE from 'three'
-import { hullRadius, tailAngles } from './classes.js'
+import { bowDrop, hullRadius, tailAngles } from './classes.js'
 import { casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailGeometry, sToX } from './geometry.js'
 import { softDot, tileTextures } from './textures.js'
 
@@ -99,7 +99,7 @@ export function hullPoint(cls, s, phi, lift = 0) {
   const eps = 0.05
   const slope = (hullRadius(cls, s + eps) - hullRadius(cls, s - eps)) / (2 * eps)
   const radial = new THREE.Vector3(0, Math.cos(phi), Math.sin(phi))
-  const position = new THREE.Vector3(sToX(cls, s), 0, 0).addScaledVector(radial, r)
+  const position = new THREE.Vector3(sToX(cls, s), bowDrop(cls, s), 0).addScaledVector(radial, r)
   const normal = radial.clone().add(new THREE.Vector3(slope, 0, 0)).normalize()
   return { position, normal }
 }
@@ -202,16 +202,16 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const seamMat = new THREE.MeshStandardMaterial({ color: 0x0b0d0f, roughness: 0.9 })
   const cols = Math.ceil(cls.vls / cls.vlsRows)
   const vlsStart = sailS + sailChord + 1.6
-  const pitch = 2.45
+  const pitch = 2.0
   for (let i = 0; i < cls.vls; i += 1) {
     const col = Math.floor(i / cls.vlsRows)
     const row = i % cls.vlsRows
     const s = vlsStart + col * pitch
-    const z = (row - (cls.vlsRows - 1) / 2) * 2.25
+    const z = (row - (cls.vlsRows - 1) / 2) * 1.85
     const y = prof.deckHeight(s)
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.06, 2.08), seamMat)
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.06, 1.74), seamMat)
     seam.position.set(sToX(cls, s), y + 0.02, z)
-    const lid = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.1, 1.92), hatchMat))
+    const lid = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 1.6), hatchMat))
     lid.position.set(sToX(cls, s), y + 0.05, z)
     group.add(seam, lid)
   }
@@ -230,8 +230,9 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms }) {
   const perSide = Math.ceil(cls.tubes / 2)
   for (const side of [1, -1]) {
     for (let k = 0; k < perSide; k += 1) {
-      const s = L * 0.022 + (k % 2) * 0.5
-      const phi = side * (1.25 + k * 0.32)
+      // 함수 앞면 아래쪽에 두 줄
+      const s = L * 0.018 + (k % 2) * 0.35
+      const phi = side * (1.7 + k * 0.3)
       const { position, normal } = hullPoint(cls, s, phi, 0.02)
       const door = new THREE.Mesh(doorGeo, doorMat)
       door.position.copy(position)

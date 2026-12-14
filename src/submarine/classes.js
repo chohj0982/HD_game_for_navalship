@@ -27,8 +27,8 @@ export const SUB_CLASSES = {
     tail: 'x',
     propulsor: 'pumpjet',
     // 선체 형상(비율): 선수 길이, 선미 길이, 갑판 덮개 높이(지름 대비)
-    hull: { bow: 0.085, stern: 0.3, casing: 0.15, casingWidth: 0.27, casingStart: 0.01, casingEnd: 0.9 },
-    sail: { at: 0.25, chord: 0.13, height: 0.44, thick: 0.23, fillet: false, planes: true },
+    hull: { bow: 0.112, stern: 0.255, casing: 0.13, casingWidth: 0.2, vlsHump: 0.05, casingStart: 0.01, casingEnd: 0.9 },
+    sail: { at: 0.28, chord: 0.13, height: 0.44, thick: 0.23, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
@@ -56,10 +56,10 @@ export const SUB_CLASSES = {
     vls: 6,
     vlsRows: 2,
     tubes: 6,
-    tail: 'plus',
+    tail: 'x',
     propulsor: 'prop',
-    hull: { bow: 0.085, stern: 0.31, casing: 0.16, casingWidth: 0.26, casingStart: 0.008, casingEnd: 0.9 },
-    sail: { at: 0.24, chord: 0.135, height: 0.42, thick: 0.25, fillet: false, planes: true },
+    hull: { bow: 0.125, stern: 0.275, casing: 0.13, casingWidth: 0.2, vlsHump: 0.06, casingStart: 0.008, casingEnd: 0.9 },
+    sail: { at: 0.28, chord: 0.135, height: 0.42, thick: 0.25, fillet: false, planes: true },
     bowPlanes: false,
     flank: true,
     stats: [
@@ -85,7 +85,7 @@ export const LESSONS = [
   ['지름이 먼저다', '선체 지름이 안에 넣을 수 있는 장비 크기를 정한다. 차세대 개념은 지름부터 키운다(가정 10.6m).'],
   ['구획 하나를 바꾼다', '3,000톤급의 AIP 구획 자리에 새 동력 구획을 넣는 식이면 길이 증가가 크지 않을 수 있다.'],
   ['발사관을 늘린다', '수직발사관은 1차 6개에서 공개된 후속 사업 10개로 늘었다. 차세대도 10개로 가정했다.'],
-  ['조용히 민다', '차세대는 덮개형 추진기와 X타를 가정했다. 3,000톤급은 일반 스큐 프로펠러로 그렸다.'],
+  ['조용히 민다', '두 함 모두 X타로 그렸고(선택 가능), 차세대는 덮개형 추진기를 가정했다. 3,000톤급은 7날 스큐 프로펠러다.'],
 ]
 
 /**
@@ -110,6 +110,14 @@ export function hullRadius(cls, s) {
     return hub + (R - hub) * Math.pow(1 - Math.pow(t, 2.05), 0.92)
   }
   return R
+}
+
+/** 선수 끝이 축보다 약간 아래로 내려오고 아래쪽이 더 꽉 찬 함수(소나 배열 자리). y 방향 이동량(m). */
+export function bowDrop(cls, s) {
+  const bow = cls.hull.bow * cls.length * 1.25
+  if (s >= bow) return 0
+  const t = 1 - Math.max(s, 0) / bow
+  return -cls.beam * 0.06 * t * t
 }
 
 export function tailAngles(tail) {

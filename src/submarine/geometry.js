@@ -1,6 +1,6 @@
 // 잠수함 3D 형상 생성기(three.js 절차적 모델). 실제 도면이 아니라 공개 사진 수준의 일반 형태만 따른다.
 import * as THREE from 'three'
-import { hullRadius } from './classes.js'
+import { bowDrop, hullRadius } from './classes.js'
 
 const TAU = Math.PI * 2
 
@@ -30,6 +30,9 @@ export function hullGeometry(cls, radial = 128, lengthwise = 220) {
     .reverse()
   const geometry = new THREE.LatheGeometry(points, radial, Math.PI / 2)
   geometry.rotateZ(-Math.PI / 2)
+  const pos = geometry.attributes.position
+  for (let i = 0; i < pos.count; i += 1) pos.setY(i, pos.getY(i) + bowDrop(cls, cls.length / 2 - pos.getX(i)))
+  geometry.computeVertexNormals()
   return geometry
 }
 
@@ -43,7 +46,7 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
     const r = hullRadius(cls, s) + lift
     for (let i = 0; i <= radial; i += 1) {
       const phi = phi0 + (phi1 - phi0) * (i / radial)
-      positions.push(sToX(cls, s), r * Math.cos(phi), r * Math.sin(phi))
+      positions.push(sToX(cls, s), r * Math.cos(phi) + bowDrop(cls, s), r * Math.sin(phi))
       uvs.push(i / radial, j / lengthwise)
     }
   }
@@ -77,20 +80,24 @@ export function casingProfile(cls) {
   const ramp = L * 0.07
   // 선수: 209·214급 계열처럼 갑판선이 길게 완만히 내려가 둥근 함수 끝으로 이어진다.
   // 선체(초타원 2.7)보다 완만한 원호(지수 2)로 갑판선을 그리고, 둘의 차이만큼 트렁크가 솟는다.
-  const sb = L * 0.135
+  const sb = cls.hull.bow * L + cls.beam * 0.35
+  const hump = (cls.hull.vlsHump || 0) * cls.beam
+  const humpAt = (cls.sail.at + cls.sail.chord) * L
   const topLine = (s) => {
     const r = hullRadius(cls, s)
     if (s < sb) {
       const t = 1 - s / sb
       return Math.max(r, (R + c0) * Math.sqrt(Math.max(0, 1 - t * t)))
     }
-    return r + c0 * (1 - smooth(s1 - ramp, s1, s))
+    // 세일 뒤 수직발사관 구역은 트렁크가 조금 더 높다(혹).
+    const h = hump * smooth(humpAt - L * 0.17, humpAt - L * 0.06, s) * (1 - smooth(humpAt + L * 0.12, humpAt + L * 0.2, s))
+    return r + (c0 + h) * (1 - smooth(s1 - ramp, s1, s))
   }
   const box = (s) => {
     const r = hullRadius(cls, s)
     const top = topLine(s)
     const lift = top - r
-    return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * 0.78) }
+    return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * 0.7) }
   }
   const radiusAt = (s, phi) => {
     const { r, f, top, half } = box(s)
@@ -131,7 +138,7 @@ export function casingGeometry(cls, { radial = 128, lengthwise = 200, span = nul
       const half = span ?? p.phiFoot + 0.08
       const phi = -half + 2 * half * (i / radial)
       const rho = p.radiusAt(s, phi) + lift
-      positions.push(sToX(cls, s), rho * Math.cos(phi), rho * Math.sin(phi))
+      positions.push(sToX(cls, s), rho * Math.cos(phi) + bowDrop(cls, s), rho * Math.sin(phi))
       uvs.push((phi * p.R) / (Math.PI * cls.beam), s / (Math.PI * cls.beam))
     }
   }
