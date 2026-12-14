@@ -76,7 +76,8 @@ function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
     slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
-    'quiz-right': [520, 680, 860], 'quiz-miss': [390, 293], install: [396, 620], launch: [396, 594, 792, 990], splash: [294, 392, 523, 784, 1047],
+    'quiz-right': [520, 680, 860], 'quiz-miss': [390, 293], install: [396, 620], launch: [294, 392, 494], splash: [170, 218, 326, 452],
+    'ship-reveal': [392, 523, 659, 784, 1047], 'sub-reveal': [220, 294, 440, 587, 880],
     charge: [760, 950], 'charge-ready': [520, 748, 1040], board: [284, 420], 'board-flip': [492, 686],
     ultimate: [280, 418, 628, 860], 'dash-hit': [115, 207, 512], 'dash-evade': [440, 880], 'ultimate-guard': [395, 610] }[event]
   if (!notes) return
@@ -165,8 +166,8 @@ function showDesign() {
   app.dataset.screen = 'design'
   mountFleetDesigner(app, save, (complete) => {
     writeSave()
-    playSound(complete ? 'launch' : 'install')
-  }, writeSave, () => playSound('splash'))
+    if (!complete) playSound('install')
+  }, writeSave, playSound)
   heading()
 }
 
