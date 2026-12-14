@@ -8,6 +8,9 @@ import { HULLS } from './data.js'
 import { SQRT3, cellCenter, fromAxial, key, neighbors } from './hex.js'
 import { buildCargo } from './ships3d.js'
 import { buildWarship } from './warship.js'
+import { buildTerrain } from './terrain.js'
+import { buildSubLite } from './subLite.js'
+import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
 
 export const HEX = 10
 
@@ -140,58 +143,6 @@ function hash(x, y) {
   return s - Math.floor(s)
 }
 
-function islandMesh(mission) {
-  const group = new THREE.Group()
-  const landSet = new Set(mission.land)
-  const sand = new THREE.Color('#d9c48f')
-  const grass = new THREE.Color('#5f8f4e')
-  const forest = new THREE.Color('#3d6b3b')
-  const rock = new THREE.Color('#8a8578')
-  for (const k of mission.land) {
-    const [c, r] = k.split(',').map(Number)
-    const { x, z } = cellCenter({ c, r }, HEX)
-    const landN = neighbors({ c, r }).filter((n) => landSet.has(key(n))).length
-    const geo = new THREE.CircleGeometry(HEX * 1.18, 48, 0, Math.PI * 2)
-    // 원판을 위로 부풀려 언덕을 만든다(가장자리 모래, 위쪽 숲)
-    const sub = new THREE.CylinderGeometry(1, 1, 1, 1)
-    sub.dispose()
-    const disc = new THREE.SphereGeometry(HEX * 1.22, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2)
-    const pos = disc.attributes.position
-    const colors = []
-    const peak = 4.5 + hash(c, r) * 5 + landN * 1.2
-    for (let i = 0; i < pos.count; i += 1) {
-      const vx = pos.getX(i)
-      const vz = pos.getZ(i)
-      const rr = Math.hypot(vx, vz) / (HEX * 1.22)
-      const ang = Math.atan2(vz, vx)
-      const wob = 1 + 0.16 * Math.sin(ang * 3 + c) + 0.09 * Math.sin(ang * 7 + r * 2)
-      const h = Math.max(0, 1 - rr) ** 1.4 * peak * (0.8 + 0.4 * hash(Math.round(vx), Math.round(vz)))
-      pos.setXYZ(i, vx * wob, h - 0.8, vz * wob)
-      const t = h / peak
-      const col = t < 0.08 ? sand : t < 0.45 ? grass.clone().lerp(forest, hash(vx, vz) * 0.6) : t < 0.85 ? forest : rock
-      colors.push(col.r, col.g, col.b)
-    }
-    disc.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    disc.computeVertexNormals()
-    geo.dispose()
-    const mesh = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }))
-    mesh.position.set(x, 0, z)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    group.add(mesh)
-    // 작은 바위
-    for (let i = 0; i < 3; i += 1) {
-      const a = hash(c + i, r - i) * Math.PI * 2
-      const d = HEX * (1.05 + hash(c * i, r) * 0.25)
-      const rockMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8 + hash(i, c) * 1.1, 0), new THREE.MeshStandardMaterial({ color: rock, roughness: 1, flatShading: true }))
-      rockMesh.position.set(x + Math.cos(a) * d, 0.1, z + Math.sin(a) * d)
-      rockMesh.castShadow = true
-      group.add(rockMesh)
-    }
-  }
-  return group
-}
-
 // ── 부표·항구 ──────────────────────────────────────────
 function labelSprite(text, color = '#ffffff', bg = 'rgba(8,24,38,.75)') {
   const canvas = document.createElement('canvas')
@@ -245,7 +196,7 @@ export class World {
     this.onHover = onHover
     this.mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.mobile ? 1.75 : 2))
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.mobile ? 1.5 : 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
@@ -335,11 +286,14 @@ export class World {
   // ── 지도 ──
   setMission(mission) {
     this.mission = mission
+    disposeTree(this.mapGroup)
     this.mapGroup.clear()
+    this.ocean.uniforms.uShore.value?.dispose?.()
     const shore = shoreTexture(mission)
     this.ocean.uniforms.uShore.value = shore.tex
     this.ocean.uniforms.uShoreRect.value = shore.rect
-    this.mapGroup.add(islandMesh(mission))
+    this.terrain = buildTerrain(mission, HEX, this.mobile ? 'low' : 'high')
+    this.mapGroup.add(this.terrain)
     // 격자선
     const pts = []
     const landSet = new Set(mission.land)
@@ -505,31 +459,51 @@ export class World {
     let scale
     let y = 0
     if (unit.static) {
-      model = buildBase()
+      model = cachedModel('base', () => mergeStatic(buildBase()))
       scale = 1
     } else if (unit.hull === 'cargo') {
-      model = buildCargo()
+      model = cachedModel('cargo', () => mergeStatic(buildCargo()))
       scale = 13.5 / 150
     } else if (HULLS[unit.hull].kind === 'sub') {
       const cls = SUB_CLASSES[HULLS[unit.hull].subClass]
       const tail = unit.design?.tail ?? cls.tail
-      const built = buildSubmarine(cls, { tail, uniforms: subUniforms })
-      built.bubbles.visible = false
-      model = built.group
+      if (!this.showcase) {
+        // 전투 지도: 가벼운 모델(고해상도 모델은 한 척에 약 20만 삼각형)
+        model = cachedModel(`sublite|${cls.id}|${tail}|${unit.side}`, () => {
+          const m = buildSubLite(cls, { tail, team: unit.side })
+          return mergeStatic(m, [m.userData.spinner])
+        }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
+      } else model = cachedModel(`sub|${cls.id}|${tail}|${unit.side}`, () => {
+        const built = buildSubmarine(cls, { tail, uniforms: subUniforms })
+        built.bubbles.visible = false
+        if (unit.side === 'red') {
+          const tinted = new Map()
+          built.group.traverse((n) => {
+            if (n.isMesh && n.material?.color) {
+              if (!tinted.has(n.material)) {
+                const m = n.material.clone()
+                m.color.lerp(new THREE.Color('#5a3a36'), 0.35)
+                tinted.set(n.material, m)
+              }
+              n.material = tinted.get(n.material)
+            }
+          })
+        }
+        built.group.userData.spinner = built.spinner
+        return mergeStatic(built.group, [built.spinner, built.bubbles])
+      }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
       scale = (cls.id === 'n' ? 12.2 : 10.6) / cls.length
       y = -cls.beam * 0.62 * scale
-      if (unit.side === 'red') {
-        model.traverse((n) => {
-          if (n.isMesh && n.material?.color) {
-            n.material = n.material.clone()
-            n.material.color.lerp(new THREE.Color('#5a3a36'), 0.35)
-          }
-        })
-      }
-      model.userData.spinner = built.spinner
     } else {
       const look = HULLS[unit.hull].look
-      model = buildWarship({ type: unit.hull, up: visualUp(unit), team: unit.side })
+      const up = visualUp(unit)
+      model = cachedModel(`ship|${unit.hull}|${unit.side}|${JSON.stringify(up)}`, () => {
+        const m = buildWarship({ type: unit.hull, up, team: unit.side })
+        return mergeStatic(m, [m.userData.rotor, m.userData.spin])
+      }, (clone, t) => {
+        clone.userData.rotor = counterpart(clone, t, t.userData.rotor)
+        clone.userData.spin = counterpart(clone, t, t.userData.spin)
+      })
       scale = look.length / model.userData.length
     }
     model.scale.setScalar(scale)
