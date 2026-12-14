@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
@@ -10,7 +11,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SUB_CLASSES, hullRadius } from './classes.js'
 import { buildSubmarine } from './build.js'
 import { sToX } from './geometry.js'
-import { gridTexture, softDot } from './textures.js'
+import { concreteTexture, softDot } from './textures.js'
 
 const DEEP = new THREE.Color(0x06263a)
 
@@ -117,6 +118,12 @@ export class SubScene {
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
     this.composer.addPass(new RenderPass(this.scene, this.camera))
+    // 도크 검토용 주변광 차폐: 세일 밑동·타 뿌리·받침목 아래 접촉 그늘을 살린다.
+    this.ao = new GTAOPass(this.scene, this.camera, 1, 1)
+    this.ao.updateGtaoMaterial({ radius: 2.4, distanceExponent: 1.6, thickness: 1.5, scale: 1.0, samples: 16 })
+    this.ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 })
+    this.ao.blendIntensity = 0.85
+    this.composer.addPass(this.ao)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.55, 0.86)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
@@ -185,12 +192,44 @@ export class SubScene {
 
   buildDock() {
     const dock = new THREE.Group()
-    const grid = gridTexture()
-    grid.repeat.set(8, 8)
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshStandardMaterial({ map: grid, roughness: 0.92, metalness: 0 }))
+    // 건조 도크: 콘크리트 바닥(8m 슬래브), 뒤쪽 계단식 측벽과 위 레일, 바닥 배수로
+    const concrete = concreteTexture()
+    concrete.repeat.set(800 / 32, 800 / 32)
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshStandardMaterial({ map: concrete, color: 0xa8aaab, roughness: 0.9, metalness: 0 }))
     floor.rotation.x = -Math.PI / 2
     floor.receiveShadow = true
     dock.add(floor)
+    const wallTex = concreteTexture()
+    wallTex.repeat.set(12, 1)
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xa3a6a7, roughness: 0.92 })
+    const wallZ = -46
+    const steps = [
+      [0, 3.2, 0],
+      [3.2, 3.2, -3],
+      [6.4, 3.2, -6],
+      [9.6, 3.4, -9],
+    ]
+    for (const [y, h, dz] of steps) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(320, h, 4), wallMat)
+      step.position.set(0, y + h / 2, wallZ + dz - 2)
+      step.castShadow = true
+      step.receiveShadow = true
+      dock.add(step)
+    }
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe7b416, roughness: 0.5, metalness: 0.3 })
+    for (let x = -150; x <= 150; x += 6) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), railMat)
+      post.position.set(x, 13 + 0.55, wallZ - 9 - 1.2)
+      dock.add(post)
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(300, 0.08, 0.08), railMat)
+    rail.position.set(0, 14.05, wallZ - 9 - 1.2)
+    dock.add(rail)
+    const drain = new THREE.Mesh(new THREE.PlaneGeometry(320, 0.8), new THREE.MeshStandardMaterial({ color: 0x5d6264, roughness: 0.6 }))
+    drain.rotation.x = -Math.PI / 2
+    drain.position.set(0, 0.01, wallZ + 2.5)
+    drain.receiveShadow = true
+    dock.add(drain)
     this.blocks = new THREE.Group()
     dock.add(this.blocks)
     // 사람 크기 비교용 인형(1.8m)
@@ -237,14 +276,21 @@ export class SubScene {
       } else {
         const z = mode === 'compare' ? (i - (ids.length - 1) / 2) * 20 : 0
         sub.group.position.set(mode === 'compare' ? (longest - data.length) / 2 : 0, data.beam / 2 + blockH, z)
+        // 반목(킬 블록): 콘크리트 받침 위에 나무 덧판
         const blockMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 })
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0x6c7072, roughness: 0.9 })
         for (let s = data.length * 0.12; s < data.length * 0.86; s += 7.5) {
           const h = blockH + (data.beam / 2 - hullRadius(data, s)) + 0.2
-          const block = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, 3.2), blockMat)
-          block.position.set(sub.group.position.x + sToX(data, s), h / 2, z)
-          block.castShadow = true
-          block.receiveShadow = true
-          this.blocks.add(block)
+          const cap = Math.min(0.45, h * 0.35)
+          const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, h - cap, 3.4), baseMat)
+          base.position.set(sub.group.position.x + sToX(data, s), (h - cap) / 2, z)
+          const block = new THREE.Mesh(new THREE.BoxGeometry(1.4, cap, 3.0), blockMat)
+          block.position.set(sub.group.position.x + sToX(data, s), h - cap / 2, z)
+          for (const m of [base, block]) {
+            m.castShadow = true
+            m.receiveShadow = true
+            this.blocks.add(m)
+          }
         }
       }
       sub.baseY = sub.group.position.y
@@ -278,6 +324,7 @@ export class SubScene {
       this.rim.position.set(-60, -10, -50)
       this.renderer.toneMappingExposure = 1.15
       this.bloom.enabled = true
+      this.ao.enabled = false
       this.bloom.strength = 0.2
       this.grade.uniforms.uVignette.value = 0.42
     } else {
@@ -296,6 +343,7 @@ export class SubScene {
       this.rim.position.set(-50, 30, -60)
       this.renderer.toneMappingExposure = 1.0
       this.bloom.enabled = false
+      this.ao.enabled = true
       this.grade.uniforms.uVignette.value = 0.18
       this.person.position.set(L / 2 + 6, 0, mode === 'compare' ? 0 : 8)
     }
