@@ -4,10 +4,10 @@ import { mountTrack, paintRunner } from './art.js'
 import { equippedShip, equipShip, findShip, readyShips, restoreFleet, shipPlans, starterShip } from './fleet.js'
 import { paintShipPlan } from './fleet-art.js'
 import { mountFleetDesigner } from './fleet-ui.js'
-import { activeUltimate, answerGate, breaks, chooseBreak, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
+import { activeUltimate, answerGate, breaks, chooseBreak, isBoarding, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
 import { drawQuizzes, quizBonus } from './quizzes.js'
 import { findRunner, runners } from './runners.js'
-import { chargeCapacity } from './ultimates.js'
+import { chargeCapacity, dashDuration } from './ultimates.js'
 
 const app = document.querySelector('#app')
 const soundToggle = document.querySelector('#dock-sound')
@@ -71,14 +71,15 @@ function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
     slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
-    'quiz-right': [520, 680, 860], install: [396, 620], launch: [396, 594, 792, 990],
-    charge: [760, 950], 'charge-ready': [520, 748, 1040], ultimate: [275, 418, 628, 860], 'ultimate-guard': [395, 610] }[event]
+    'quiz-right': [520, 680, 860], install: [396, 620], launch: [396, 594, 792, 990], splash: [294, 392, 523, 784, 1047],
+    charge: [760, 950], 'charge-ready': [520, 748, 1040], board: [284, 420], 'board-flip': [492, 686],
+    ultimate: [280, 418, 628, 860], 'dash-hit': [115, 207, 512], 'dash-evade': [440, 880], 'ultimate-guard': [395, 610] }[event]
   if (!notes) return
   for (const [index, frequency] of notes.entries()) {
     const at = audio.currentTime + index * .044
     const oscillator = audio.createOscillator()
     const volume = audio.createGain()
-    oscillator.type = event === 'hit' ? 'triangle' : 'sine'
+    oscillator.type = event === 'hit' || event === 'dash-hit' ? 'triangle' : 'sine'
     oscillator.frequency.setValueAtTime(frequency, at)
     volume.gain.setValueAtTime(.001, at)
     volume.gain.exponentialRampToValueAtTime(.057, at + .01)
@@ -158,7 +159,7 @@ function showDesign() {
   mountFleetDesigner(app, save, (complete) => {
     writeSave()
     playSound(complete ? 'launch' : 'install')
-  }, writeSave)
+  }, writeSave, () => playSound('splash'))
   heading()
 }
 
@@ -202,7 +203,7 @@ function showCrew() {
               ${readyShips(save.fleet).map((ship) => `<option value="${ship.id}" ${ship.id === save.equippedShip ? 'selected' : ''}>${ship.name}</option>`).join('')}
             </select>
           </div>
-          <div class="loadout-power" id="loadout-power"><strong></strong><p></p><small>포션 ${chargeCapacity}개 충전 · Shift 또는 궁극기 버튼</small></div>
+          <div class="loadout-power" id="loadout-power"><strong></strong><p></p><small>포션 ${chargeCapacity}개 → Shift로 탑승 · ${dashDuration}초 슈퍼 대시</small></div>
         </section>
         <button class="primary crew-start" type="submit"><span></span><span aria-hidden="true">→</span></button>
       </form>
@@ -256,17 +257,28 @@ function showCrew() {
 }
 
 function updateUltimateHud() {
-  const { ultimateHud, chargeMeter, chargeNumber, ultimateButton } = session
+  const { ultimateHud, chargeMeter, chargeNumber, ultimateButton, ultimateButtonText } = session
   const power = activeUltimate(run)
-  const ready = !power && run.charge === chargeCapacity
-  const status = power ? 'active' : ready ? 'ready' : 'charging'
-  if (ultimateHud.dataset.state !== status) ultimateHud.dataset.state = status
-  if (chargeMeter.getAttribute('aria-valuenow') !== String(run.charge)) {
-    chargeMeter.setAttribute('aria-valuenow', String(run.charge))
-    chargeMeter.style.setProperty('--charge', `${run.charge / chargeCapacity * 100}%`)
+  const boarding = isBoarding(run)
+  const ready = !run.ride && run.charge === chargeCapacity
+  const status = boarding ? 'boarding' : power ? 'active' : run.ride ? 'coasting' : ready ? 'ready' : 'charging'
+  if (ultimateHud.dataset.state !== status) {
+    ultimateHud.dataset.state = status
+    ultimateButton.dataset.state = status
+    ultimateButtonText.textContent = boarding ? '탑승 중' : power ? '대시 중' : run.ride ? '접안 중' : ready ? '탑승!' : '궁극기'
   }
-  const label = power ? `${(run.ultimateUntil - run.motionTime).toFixed(1)}초` : ready ? '준비 완료' : `${run.charge} / ${chargeCapacity}`
-  if (chargeNumber.textContent !== label) chargeNumber.textContent = label
+  const label = boarding ? '앞구르기' : power ? `${(run.ride.endsAt - run.motionTime).toFixed(1)}초`
+    : run.ride ? '접안 중' : ready ? '탑승 가능' : `${run.charge} / ${chargeCapacity}`
+  const value = power ? Number((run.ride.endsAt - run.motionTime).toFixed(1)) : run.charge
+  const max = power ? dashDuration : chargeCapacity
+  if (chargeNumber.textContent !== label || chargeMeter.getAttribute('aria-valuemax') !== String(max)) {
+    chargeNumber.textContent = label
+    chargeMeter.setAttribute('aria-label', power ? '슈퍼 대시 남은 시간' : '궁극기 충전')
+    chargeMeter.setAttribute('aria-valuetext', label)
+    chargeMeter.setAttribute('aria-valuenow', String(value))
+    chargeMeter.setAttribute('aria-valuemax', String(max))
+    chargeMeter.style.setProperty('--charge', `${boarding ? 100 : value / max * 100}%`)
+  }
   ultimateButton.disabled = !ready || run.recovery > 0
 }
 
@@ -297,7 +309,7 @@ function updateHud() {
   }
   const remaining = jumpsLeft(run)
   if (pips.dataset.remaining !== String(remaining)) pips.dataset.remaining = String(remaining)
-  const sliding = isSliding(run) ? 'active' : run.slideDelay > 0 || run.recovery > 0 ? 'wait' : run.slideBuffer > 0 ? 'queued' : 'ready'
+  const sliding = isSliding(run) ? 'active' : run.slideDelay > 0 || run.recovery > 0 || run.ride ? 'wait' : run.slideBuffer > 0 ? 'queued' : 'ready'
   if (session.slideButton.dataset.state !== sliding) {
     session.slideButton.dataset.state = sliding
     session.slideButton.setAttribute('aria-disabled', String(sliding === 'wait' || sliding === 'active'))
@@ -318,7 +330,9 @@ function quizFeedback(correct) {
 function feedbackFor(event) {
   const messages = {
     shortcut: '지름길 가속', hit: '충돌 · 체력 −11', fall: '발판 복귀 · 체력 −15', fatigue: '체력 부족 · 감속',
-    'charge-ready': '궁극기 준비 완료', ultimate: run.ship.ultimate.name, 'ultimate-guard': '호위 방패 · 충돌 방어',
+    'charge-ready': '포션 충전 · 탑승 가능', board: '앞구르기 탑승', ultimate: run.ship.ultimate.name,
+    'dash-hit': `돌파 ×${run.ride?.hits ?? 1} · 부품 +1`, 'dash-evade': `잠항 회피 ×${run.ride?.hits ?? 1} · 부품 +2`,
+    'ultimate-guard': '호위 방패 · 충돌 방어',
   }
   if (event === 'handoff') messages.handoff = `✓ ${jobs[run.handedOff.at(-1)].delivery}`
   if (event === 'gate') showGate()
@@ -469,7 +483,7 @@ function startRun() {
       </ol>
       <div class="race-progress" data-progress aria-hidden="true"></div>
       <div class="track-frame">
-        <canvas class="track" aria-label="함정사업부 코스. 점프와 슬라이드 버튼으로 장애물을 피하세요."></canvas>
+        <canvas class="track" aria-label="함정사업부 코스. 포션을 모아 Shift나 궁극기 버튼으로 함정에 탑승하세요."></canvas>
         <div class="race-ready">준비</div>
         <div class="race-cue" role="status"></div>
         <div class="ghost-label">${prior ? `최고 기록 ${fmt(prior.time)}` : `목표 기록 ${fmt(selected.target)}`}</div>
@@ -490,7 +504,7 @@ function startRun() {
           <span aria-hidden="true">↓</span> 슬라이드
         </button>
         <button class="ultimate-button" type="button" data-action="ultimate" aria-keyshortcuts="Shift" disabled>
-          <span class="ultimate-glyph" aria-hidden="true"></span> 궁극기 <kbd>Shift</kbd>
+          <span class="ultimate-glyph" aria-hidden="true"></span><span class="ultimate-button-text">궁극기</span><kbd>Shift</kbd>
         </button>
       </div>
     </section>
@@ -508,6 +522,7 @@ function startRun() {
     pips: app.querySelector('.jump-pips'), ready: app.querySelector('.race-ready'), cue: app.querySelector('.race-cue'),
     ultimateHud: app.querySelector('.ultimate-hud'), chargeMeter: app.querySelector('.charge-meter'),
     chargeNumber: app.querySelector('.charge-number'), ultimateButton: app.querySelector('.ultimate-button'),
+    ultimateButtonText: app.querySelector('.ultimate-button-text'),
     layer: app.querySelector('.pause-layer'), gate: app.querySelector('.gate-layer'), jumpButton, previous: performance.now(), countdown: reduce ? .38 : .8,
     budget: 0, cueUntil: 0, paused: false,
   }
@@ -585,7 +600,7 @@ function quizReview(result) {
 }
 
 function showFinish() {
-  const { course, runner, ship, ultimateUses } = run
+  const { course, runner, ship, ultimateUses, dashHits } = run
   const old = save.records[course.recordId]
   const best = !old || run.time < old.time
   const first = !hasFinished(course)
@@ -621,7 +636,7 @@ function showFinish() {
           <div><dt>남은 체력</dt><dd>${clear.energy}%</dd></div>
         </dl>
         <p class="record-note quiz-score">퀴즈 ${correct} / ${clear.quizzes.length} 정답${correct ? ` · 부품 +${quizBonus * correct}` : ''}</p>
-        <p class="record-note">${ship.name} · 궁극기 ${ultimateUses}회 사용</p>
+        <p class="record-note">${ship.name} · 탑승 ${ultimateUses}회${dashHits ? ` · 장애물 ${dashHits}개 돌파` : ''}</p>
         ${clear.recharge ? `<p class="record-note">점심·휴식 ${clear.recharge.toFixed(1)}초가 기록에 포함됐어요</p>` : ''}
         ${targetBonus ? '<p class="unlock">목표 기록 달성 · 보너스 부품 8개</p>' : ''}
         ${reachedNext ? '<p class="unlock">저녁 시운전이 열렸어요</p>' : ''}
@@ -686,7 +701,7 @@ function gateKeys(event) {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (app.dataset.screen === 'design' && event.key === 'Escape') {
+  if (app.dataset.screen === 'design' && event.key === 'Escape' && !app.querySelector('.launch-dialog[open]')) {
     event.preventDefault()
     showHub('design')
   }

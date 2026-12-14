@@ -1,7 +1,8 @@
 import { collectedShips, equipShip, findShip, installPart, planHeight, planWidth, shipPlans } from './fleet.js'
 import { paintShipPart, paintShipPlan } from './fleet-art.js'
+import { showLaunch } from './launch.js'
 
-export function mountFleetDesigner(app, save, onInstall, writeSave) {
+export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
   const panel = document.createElement('section')
   panel.className = 'fleet'
   panel.setAttribute('aria-labelledby', 'fleet-title')
@@ -198,8 +199,15 @@ export function mountFleetDesigner(app, save, onInstall, writeSave) {
       place(stationId)
     } else if (button.hasAttribute('data-fit') && installPart(save, ship.id, part.id, station)) {
       fitted = part.id
-      onInstall(!nextPart())
-      draw(nextPart() ? '[data-next-part]' : '#plan-name')
+      const completed = !nextPart()
+      onInstall(completed)
+      draw(completed ? '#plan-name' : '[data-next-part]')
+      if (completed) {
+        showLaunch(panel, ship, () => {
+          if (equipShip(save, ship.id)) writeSave()
+          draw('[data-equip]')
+        }, onSplash)
+      }
     } else if (button.hasAttribute('data-next-part')) {
       const candidate = nextPart()
       if (candidate) choosePart(candidate, `[data-part="${candidate.id}"]`)

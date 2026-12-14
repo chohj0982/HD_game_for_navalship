@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeUltimate, answerGate, chooseBreak, ghostPosition, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun, useUltimate } from './model.js'
+import { activeUltimate, answerGate, chooseBreak, ghostPosition, isBoarding, isEvading, isSliding, jumpsLeft, newRun, obstaclePosition, queueJump, queueSlide, releaseJump, startSlide, tickRun, useUltimate } from './model.js'
 import { findShip } from './fleet.js'
-import { chargeCapacity } from './ultimates.js'
+import { boardingTime, chargeCapacity, dashDuration } from './ultimates.js'
 import { findRunner } from './runners.js'
 import { courses } from './courses.js'
 import { drawQuizzes, quizBonus } from './quizzes.js'
@@ -27,55 +27,109 @@ test('코스의 포션 세 개를 주워야 궁극기가 차고 퀴즈 중에는
   assert.equal(useUltimate(run), false)
   assert.equal(run.charge, 0)
   assert.equal(run.ultimateUses, 1)
-  assert.equal(activeUltimate(run).id, 'guard')
+  assert.equal(isBoarding(run), true)
+  assert.equal(activeUltimate(run), null)
 })
 
-test('울산함의 방패는 첫 충돌을 막고 다음 장애물은 평소처럼 처리한다', () => {
-  const hazards = [190, 350].map((x) => ({ x, width: 43, height: 30, bottom: 0 }))
-  const run = newRun({ ...practice, hazards })
+test('앞구르기 탑승을 마치면 이중 입력 없이 5초간 돌파하고 퀴즈 중에는 시간이 멈춘다', () => {
+  const hazards = [430, 620, 790].map((x) => ({ x, width: 43, height: 30, bottom: 0 }))
+  const run = newRun({ ...practice, length: 6000, hazards, stops: [1090, 2600, 4150, 6000], lampOn: true })
   run.charge = chargeCapacity
   useUltimate(run)
-  advance(run, 156)
-  assert.equal(run.collisions, 1)
-  assert.equal(run.events.filter((event) => event === 'ultimate-guard').length, 1)
+  advance(run, 18)
+  assert.ok(run.y > 20)
+  assert.equal(run.jumps, 1)
+  advance(run, 25)
+  assert.ok(run.y > 45)
+  assert.equal(run.jumps, 2)
+  assert.equal(run.events.filter((event) => event === 'board-flip').length, 1)
+  advance(run, 32)
+  assert.equal(activeUltimate(run).id, 'guard')
+  assert.ok(Math.abs(run.ride.dashAt - boardingTime) < .001)
+  assert.ok(Math.abs(run.ride.endsAt - run.ride.dashAt - dashDuration) < .001)
+  while (run.gate === null && run.motionTime < 4) advance(run, 1)
+  assert.equal(run.gate, 0)
+  assert.equal(run.dashHits, 3)
+  assert.equal(run.parts, 3)
+  assert.equal(run.breaches.size, 3)
+  assert.equal(run.collisions, 0)
+  const remaining = run.ride.endsAt - run.motionTime
+  advance(run, 720)
+  assert.equal(run.ride.endsAt - run.motionTime, remaining)
+  answerGate(run, run.quizzes[0].answer)
+  advance(run, Math.ceil(remaining * 120) + 1)
+  assert.equal(run.ride, null)
+  assert.equal(run.events.filter((event) => event === 'dismount').length, 1)
 })
 
-test('HDS-1500 회피는 장애물을 통과하고 HDS-3000은 가속해 물길을 건넌다', () => {
-  const phase = newRun({ ...practice, hazards: [{ x: 190, width: 43, height: 30, bottom: 0 }] }, null, [], findShip('hds1500'))
+test('두 잠수함은 짧은 회피와 물길 가속으로 같은 대시를 다르게 쓴다', () => {
+  const hazards = [395, 875].map((x) => ({ x, width: 43, height: 30, bottom: 0 }))
+  const phase = newRun({ ...practice, hazards }, null, [], findShip('hds1500'))
   phase.charge = chargeCapacity
   useUltimate(phase)
-  advance(phase, 133)
+  advance(phase, 136)
+  assert.equal(isEvading(phase, activeUltimate(phase)), true)
+  assert.equal(phase.events.filter((event) => event === 'dash-evade').length, 1)
+  assert.equal(phase.parts, 2)
+  assert.equal(phase.breaches.size, 0)
+  advance(phase, 150)
+  assert.equal(isEvading(phase, activeUltimate(phase)), false)
+  assert.equal(phase.breaches.size, 1)
   assert.equal(phase.collisions, 0)
 
-  const course = { ...practice, surfaces: [{ start: 0, end: 240, height: 0 }, { start: 410, end: 3000, height: 0 }] }
+  const course = { ...practice, surfaces: [{ start: 0, end: 360, height: 0 }, { start: 670, end: 3000, height: 0 }] }
   const dive = newRun(course, null, [], findShip('hds3000'))
-  const walking = newRun(course)
-  dive.charge = chargeCapacity
-  useUltimate(dive)
-  advance(dive, 165)
-  advance(walking, 165)
-  assert.ok(dive.x > 410)
+  const surface = newRun(course)
+  for (const run of [dive, surface]) {
+    run.charge = chargeCapacity
+    useUltimate(run)
+    advance(run, 221)
+  }
+  assert.ok(dive.x > 670)
+  assert.ok(dive.x - surface.x > 65)
   assert.equal(dive.falls, 0)
-  assert.ok(walking.falls > 0)
+  assert.equal(surface.falls, 0)
   assert.equal(activeUltimate(dive).id, 'dive')
 })
 
-test('구조 보급은 체력을 회복하고 갑판 도약과 함대 질주는 다른 조작 선택을 준다', () => {
-  const rescue = newRun(practice, null, [], findShip('opv'))
-  const leap = newRun(practice, null, [], findShip('frigate'))
-  const sprint = newRun(practice, null, [], findShip('destroyer'))
-  const normal = newRun(practice)
+test('구조 보급과 갑판 도약, 함대 질주 및 하선 방패가 각각 적용된다', () => {
+  const course = { ...practice, staminaRate: 0, hazards: [2290, 2400].map((x) => ({ x, width: 43, height: 30, bottom: 0 })) }
+  const rescue = newRun(course, null, [], findShip('opv'))
+  const leap = newRun(course, null, [], findShip('frigate'))
+  const sprint = newRun(course, null, [], findShip('destroyer'))
+  const normal = newRun(course)
   rescue.energy = 62
-  for (const run of [rescue, leap, sprint]) {
+  for (const run of [rescue, leap, sprint, normal]) {
     run.charge = chargeCapacity
     assert.equal(useUltimate(run), true)
+    advance(run, 80)
   }
   assert.equal(rescue.energy, 86)
-  assert.ok(leap.vy > 590)
+  queueJump(leap)
+  advance(leap, 1)
+  assert.ok(leap.vy > 560)
   assert.equal(jumpsLeft(leap), 1)
-  advance(normal, 90)
-  advance(sprint, 90)
+  advance(normal, 115)
+  advance(sprint, 115)
   assert.ok(sprint.x > normal.x + 35)
+  advance(normal, 620)
+  assert.equal(normal.events.filter((event) => event === 'ultimate-guard').length, 1)
+  assert.equal(normal.collisions, 1)
+})
+
+test('물 위에서 대시가 끝나면 발판에 닿을 때 하선한다', () => {
+  const course = { ...practice, surfaces: [{ start: 0, end: 1940, height: 0 }, { start: 2280, end: 3000, height: 0 }] }
+  const run = newRun(course)
+  run.charge = chargeCapacity
+  useUltimate(run)
+  advance(run, 685)
+  assert.equal(run.floor.afloat, true)
+  assert.equal(activeUltimate(run), null)
+  assert.ok(run.ride)
+  advance(run, 145)
+  assert.ok(run.x > 2280)
+  assert.equal(run.ride, null)
+  assert.equal(run.falls, 0)
 })
 
 test('짧게 누르기와 길게 누르기는 높이가 다르고, 공중에서 한 번 더 뛸 수 있다', () => {

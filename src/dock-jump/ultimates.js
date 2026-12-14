@@ -1,12 +1,16 @@
 export const chargeCapacity = 3
+export const boardingTime = .58
+export const boardingKick = .32
+export const dashDuration = 5
+export const dashPace = 1.42
 
 export const ultimates = {
-  ulsan: { id: 'guard', name: '호위 방패', duration: 4, description: '4초 안에 첫 장애물 충돌을 한 번 막아요.' },
-  opv: { id: 'rescue', name: '구조 보급', duration: 1, restore: 24, description: '달리면서 체력을 최대 24%p 회복해요.' },
-  frigate: { id: 'leap', name: '갑판 도약', duration: 1, impulse: 690, description: '크게 도약하고 공중 점프 기회를 한 번 얻어요.' },
-  destroyer: { id: 'sprint', name: '함대 질주', duration: 3.4, pace: 1.26, description: '3.4초 동안 달리기 속도가 26% 빨라져요.' },
-  hds1500: { id: 'phase', name: '잠항 회피', duration: 2.4, description: '2.4초 동안 장애물과 충돌하지 않아요.' },
-  hds3000: { id: 'dive', name: '잠항 가속', duration: 2.2, pace: 1.32, description: '2.2초 동안 32% 빨라지고 물길을 가로질러요.' },
+  ulsan: { id: 'guard', name: '호위 돌파', guard: 2, description: '내린 뒤 2초 안에 첫 충돌을 막아요.' },
+  opv: { id: 'rescue', name: '구조 보급', restore: 24, description: '탑승할 때 체력을 최대 24%p 회복해요.' },
+  frigate: { id: 'leap', name: '갑판 도약', jump: 1.22, description: '탑승 중 점프가 높아 공중 부품을 모으기 쉬워요.' },
+  destroyer: { id: 'sprint', name: '함대 질주', pace: 1.58, description: '지상 대시가 빨라 기록을 줄이기 좋아요.' },
+  hds1500: { id: 'phase', name: '잠항 회피', evade: 1.2, description: '탑승 직후 1.2초간 짧게 잠항하며, 회피할 때마다 부품 2개를 얻어요.' },
+  hds3000: { id: 'dive', name: '잠항 가속', pace: 1.5, waterPace: 1.76, description: '잠항하며 달리고 물길에 들어가면 한 번 더 가속해요.' },
 }
 
 export const potionThemes = [

@@ -228,3 +228,21 @@ export function paintShipPart(canvas, ship, id) {
   painters[id](ctx, ship)
   ctx.restore()
 }
+
+export function makeShipSprite(ship) {
+  const canvas = document.createElement('canvas')
+  canvas.width = planWidth
+  canvas.height = 190
+  paintShipPlan(canvas, ship, { miniature: true })
+  return canvas
+}
+
+export function paintShipSprite(ctx, sprite, x, keel, width, tilt = 0) {
+  const height = width * sprite.height / sprite.width
+  ctx.save()
+  ctx.translate(x, keel)
+  ctx.rotate(tilt)
+  ctx.scale(-1, 1)
+  ctx.drawImage(sprite, -width / 2, -height * .97, width, height)
+  ctx.restore()
+}

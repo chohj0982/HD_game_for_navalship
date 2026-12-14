@@ -1,5 +1,5 @@
 import { drawQuizzes, quizBonus } from './quizzes.js'
-import { chargeCapacity, potionHeight } from './ultimates.js'
+import { boardingKick, boardingTime, chargeCapacity, dashDuration, dashPace, potionHeight } from './ultimates.js'
 import { starterShip } from './fleet.js'
 
 export const ghostInterval = .12
@@ -30,7 +30,7 @@ export function newRun(course, runner = null, quizzes = drawQuizzes(), ship = st
     floor: course.surfaces[0], jumps: 0, coyote: coyoteTime, buffer: 0, holding: false,
     parts: 0, collected: new Set(), passed: new Set(), shortcuts: new Set(), collisions: 0, falls: 0,
     paperStarts: new Map(),
-    charge: 0, potions: new Set(), ultimateUntil: 0, ultimateUses: 0,
+    charge: 0, potions: new Set(), ride: null, ultimateUses: 0, dashHits: 0, breaches: new Map(), guardUntil: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
     stage: 0, gate: null, handedOff: [], corrections: 0, quizzes, quizAnswers: [],
     energy: 100, breakType: null, breaksTaken: [],
@@ -40,27 +40,70 @@ export function newRun(course, runner = null, quizzes = drawQuizzes(), ship = st
 }
 
 export function activeUltimate(run) {
-  return run.ultimateUntil > run.motionTime ? run.ship.ultimate : null
+  return run.ride?.mounted && run.motionTime < run.ride.endsAt ? run.ship.ultimate : null
 }
 
 export function useUltimate(run) {
-  if (run.charge < chargeCapacity || activeUltimate(run) || run.done || run.gate !== null || run.breakType || run.recovery > 0) return false
-  const power = run.ship.ultimate
+  if (run.charge < chargeCapacity || run.ride || run.done || run.gate !== null || run.breakType || run.recovery > 0) return false
   run.charge = 0
-  run.ultimateUntil = run.motionTime + power.duration
   run.ultimateUses += 1
-  if (power.restore) run.energy = Math.min(100, run.energy + power.restore)
-  if (power.impulse) {
-    run.vy = power.impulse
-    run.floor = null
-    run.jumps = 1
-    run.coyote = 0
-    run.buffer = 0
-    run.slide = 0
-    run.slideBuffer = 0
+  const dashAt = run.motionTime + boardingTime
+  run.ride = {
+    fromY: run.y, deckY: Math.max(0, run.floor?.height ?? Math.min(run.y, 88)),
+    startedAt: run.motionTime, dashAt, endsAt: dashAt + dashDuration, mounted: false, flipped: false, hits: 0,
   }
-  run.events.push('ultimate')
+  run.floor = null
+  run.jumps = 1
+  run.coyote = 0
+  run.buffer = 0
+  run.slide = 0
+  run.slideBuffer = 0
+  run.hurt = 0
+  run.events.push('board')
   return true
+}
+
+export function isBoarding(run) {
+  return Boolean(run.ride && !run.ride.mounted)
+}
+
+export function isEvading(run, power) {
+  return Boolean(power?.evade && run.motionTime - run.ride.dashAt < power.evade)
+}
+
+function updateRide(run) {
+  const ride = run.ride
+  if (!ride) return
+  const age = run.motionTime - ride.startedAt
+  if (!ride.mounted && run.motionTime >= ride.dashAt - 1e-8) {
+    ride.mounted = true
+    run.y = ride.deckY
+    run.vy = 0
+    run.jumps = 0
+    run.holding = false
+    const power = run.ship.ultimate
+    if (power.restore) run.energy = Math.min(100, run.energy + power.restore)
+    run.events.push('ultimate')
+  } else if (!ride.mounted && !ride.flipped && age >= boardingTime * boardingKick) {
+    ride.flipped = true
+    run.jumps = 2
+    run.events.push('board-flip')
+  } else if (ride.mounted && !activeUltimate(run) && !run.floor?.afloat) {
+    run.ride = null
+    run.guardUntil = run.motionTime + (run.ship.ultimate.guard ?? 0)
+    run.events.push('dismount')
+  }
+}
+
+function boardingHeight(run) {
+  const { startedAt, fromY, deckY } = run.ride
+  const progress = (run.motionTime - startedAt) / boardingTime
+  const kickHeight = 30
+  const nextHop = (progress - boardingKick) / (1 - boardingKick)
+  const lift = progress < boardingKick
+    ? Math.sin(progress / boardingKick * Math.PI / 2) * kickHeight
+    : kickHeight * (1 - nextHop) + Math.sin(nextHop * Math.PI) * 54
+  return fromY + (deckY - fromY) * progress + lift
 }
 
 export function obstacleX(obstacle, time) {
@@ -96,7 +139,7 @@ function releasePapers(run) {
 }
 
 export function queueJump(run) {
-  if (run.done || run.gate !== null || run.breakType || run.recovery > 0) return
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || isBoarding(run)) return
   run.holding = true
   run.buffer = bufferTime
 }
@@ -106,7 +149,7 @@ export function releaseJump(run) {
 }
 
 export function startSlide(run) {
-  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || !run.floor || run.slideDelay > 0) return false
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || !run.floor || run.slideDelay > 0 || run.ride) return false
   run.slide = run.tuning.slideTime
   run.slideDelay = run.slide + .21
   run.slideBuffer = 0
@@ -117,7 +160,7 @@ export function startSlide(run) {
 }
 
 export function queueSlide(run) {
-  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || run.slideDelay > 0) return false
+  if (run.done || run.gate !== null || run.breakType || run.recovery > 0 || run.slideDelay > 0 || run.ride) return false
   if (run.floor) return startSlide(run)
   run.slideBuffer = .14
   return true
@@ -138,6 +181,7 @@ function jump(run) {
   const grounded = run.floor || run.coyote > 0
   run.jumps = grounded ? 1 : 2
   run.vy = grounded ? jumpSpeed * run.tuning.groundJump : airJumpSpeed * run.tuning.airJump
+  if (run.ride) run.vy *= activeUltimate(run)?.jump ?? .88
   run.floor = null
   run.slide = 0
   run.coyote = 0
@@ -199,16 +243,26 @@ function collectPotions(run) {
 
 function collide(run, power) {
   if (run.hurt > 0) return
-  const height = isSliding(run) ? 17 : runnerBody.height
+  const height = power ? 65 : isSliding(run) ? 17 : runnerBody.height
+  const front = power ? 54 : hitRadius
   for (const [index, obstacle] of run.course.hazards.entries()) {
     if (run.passed.has(index)) continue
     const position = obstaclePosition(run, obstacle)
     if (!position || run.y + height < position.bottom || run.y > position.bottom + obstacle.height - 2) continue
-    if (Math.abs(run.x - position.x) >= obstacle.width / 2 + hitRadius - 3) continue
+    const ahead = position.x - run.x
+    if (ahead >= obstacle.width / 2 + front - 3 || ahead <= -obstacle.width / 2 - hitRadius + 3) continue
     run.passed.add(index)
-    if (power?.id === 'phase') continue
-    if (power?.id === 'guard') {
-      run.ultimateUntil = run.motionTime
+    if (power) {
+      const evaded = isEvading(run, power)
+      run.dashHits += 1
+      run.ride.hits += 1
+      run.parts += evaded ? 2 : 1
+      if (!evaded) run.breaches.set(index, { ...position, at: run.motionTime })
+      run.events.push(evaded ? 'dash-evade' : 'dash-hit')
+      continue
+    }
+    if (run.guardUntil > run.motionTime) {
+      run.guardUntil = 0
       run.events.push('ultimate-guard')
       break
     }
@@ -313,35 +367,42 @@ export function tickRun(run, seconds) {
     return
   }
 
-  jump(run)
+  updateRide(run)
+  const boarding = isBoarding(run)
+  const power = activeUltimate(run)
+  if (!boarding) jump(run)
   run.buffer = Math.max(0, run.buffer - seconds)
   run.hurt = Math.max(0, run.hurt - seconds)
   run.slide = Math.max(0, run.slide - seconds)
   run.slideDelay = Math.max(0, run.slideDelay - seconds)
   run.slideBuffer = Math.max(0, run.slideBuffer - seconds)
-  const power = activeUltimate(run)
   const parcel = run.stage === 2 ? .96 : 1
   const stamina = .88 + .12 * Math.min(1, run.energy / tiredAt)
+  const boost = power ? (run.floor?.afloat ? power.waterPace : null) ?? power.pace ?? dashPace : 1
   const pace = run.course.speed * run.tuning.pace * parcel * stamina * (run.floor?.fast ? 1.24 : 1)
-    * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1) * (power?.pace ?? 1)
+    * (run.hurt ? .64 : 1) * (isSliding(run) ? run.tuning.slidePace : 1) * boost
   const drain = (run.course.staminaRate ?? 1) * run.tuning.drain
   spendEnergy(run, seconds * drain * (2.2 + (run.floor?.fast ? .58 : 0) + (run.stage === 2 ? .63 : 0)))
   run.vx += (pace - run.vx) * (1 - Math.exp(-7 * seconds))
   run.x += run.vx * seconds
   releasePapers(run)
-  const previousY = run.y
-  const wasGrounded = Boolean(run.floor)
-  run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds
-  run.y += run.vy * seconds
-  const floor = hitSurface(run, previousY) ?? (power?.id === 'dive' && run.y <= 0 ? waterSurface : null)
-  if (floor) {
-    settle(run, floor, wasGrounded)
-    if (run.slideBuffer > 0) startSlide(run)
+  if (boarding) {
+    run.y = boardingHeight(run)
   } else {
-    run.floor = null
-    run.coyote = Math.max(0, run.coyote - seconds)
+    const previousY = run.y
+    const wasGrounded = Boolean(run.floor)
+    run.vy -= gravity * (!run.holding && run.vy > 0 ? 1.58 : 1) * seconds
+    run.y += run.vy * seconds
+    const floor = hitSurface(run, previousY) ?? (run.ride && run.y <= 0 ? waterSurface : null)
+    if (floor) {
+      settle(run, floor, wasGrounded)
+      if (run.slideBuffer > 0) startSlide(run)
+    } else {
+      run.floor = null
+      run.coyote = Math.max(0, run.coyote - seconds)
+    }
+    collide(run, power)
   }
-  collide(run, power)
   collect(run)
   collectPotions(run)
   if (run.y < -92) {

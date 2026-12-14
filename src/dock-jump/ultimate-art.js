@@ -1,3 +1,4 @@
+import { paintShipSprite } from './fleet-art.js'
 import { oval, polygon, round, stroke } from './canvas-shapes.js'
 import { potionHeight, potionThemes } from './ultimates.js'
 
@@ -44,53 +45,76 @@ export function paintPotion(ctx, potion, time, reduce) {
   ctx.restore()
 }
 
-export function paintUltimateEffect(ctx, run, power, silhouette, reduce) {
-  const age = power.duration - (run.ultimateUntil - run.motionTime)
-  const time = reduce ? 0 : age
-  const tint = run.ship.tint
+export function paintRide(ctx, run, sprite, boarding, submerged, reduce) {
+  const { ship, ride } = run
+  const age = run.motionTime - ride.startedAt
+  const progress = Math.min(1, age / (ride.dashAt - ride.startedAt))
+  const wakeTime = reduce ? 0 : age
+  const shift = boarding ? 24 + 136 * (1 - progress) ** 2 : 24
+  const width = ship.submarine ? 188 : 206
+  const water = run.floor?.afloat
+  const depth = submerged ? (water ? 21 : 12) : 0
+  const bob = reduce ? 0 : Math.sin(wakeTime * 16) * (water ? 2.5 : 1.4)
+  const keel = boarding ? -ride.deckY + 2 + 13 * (1 - progress) : -run.y + depth + bob
+
   ctx.save()
-  ctx.translate(run.x, -run.y - 20)
+  ctx.translate(run.x + shift, keel)
   ctx.lineCap = 'round'
-  if (age < .78 && !reduce) {
-    ctx.globalAlpha = .77 * (1 - age / .78)
-    const below = power.id === 'dive' || power.id === 'phase'
-    ctx.drawImage(silhouette, -57, below ? 10 : -62, 114, 40)
+  const glow = ctx.createLinearGradient(-201, 0, 105, 0)
+  glow.addColorStop(0, '#6efceb00')
+  glow.addColorStop(.63, submerged ? '#55bef2bf' : '#a7ffcfb3')
+  glow.addColorStop(1, '#ebfff100')
+  oval(ctx, -32, -2 + depth * .2, 147, 11, glow)
+  for (let i = 0; i < 6; i += 1) {
+    const offset = (wakeTime * (water ? 245 : 170) + i * 18) % 80
+    const y = -19 + i * 4
+    stroke(ctx, [[-78 - offset, y], [-66 - offset * .42, y], [-50 + i * 4, -10]], i % 2 ? '#d7fff0ce' : ship.tint, i % 2 ? 1.6 : 2.7)
+    if (submerged) oval(ctx, -68 - offset, y - (offset % 31), 1.4 + i * .33, 1.4 + i * .33, '#a3f5faad')
   }
-  ctx.globalAlpha = .83
-  if (power.id === 'guard') {
-    ctx.globalAlpha = .17
-    oval(ctx, 0, -5, 28, 35, tint)
-    ctx.globalAlpha = .9
-    ctx.beginPath()
-    ctx.ellipse(0, -5, 28, 35, 0, -.15, Math.PI * 1.78)
-    ctx.lineWidth = 2.1
-    ctx.strokeStyle = tint
-    ctx.stroke()
-  } else if (power.id === 'rescue') {
-    for (const [x, y] of [[-24, -8], [24, -24], [17, 3]]) {
-      const lift = time * 19
-      stroke(ctx, [[x - 4, y - lift], [x + 4, y - lift]], tint, 2.4)
-      stroke(ctx, [[x, y - 4 - lift], [x, y + 4 - lift]], tint, 2.4)
-    }
-  } else if (power.id === 'leap') {
-    stroke(ctx, [[-21, 31], [-15, 12], [-5, 0]], tint, 2.8)
-    stroke(ctx, [[-5, 36], [2, 19], [9, 11]], '#e2f4ff', 2.1)
-  } else if (power.id === 'phase') {
-    ctx.beginPath()
-    ctx.ellipse(0, -1, 27, 32, 0, time * 3, time * 3 + 2 * Math.PI)
-    ctx.setLineDash([5, 4])
-    ctx.strokeStyle = tint
+
+  paintShipSprite(ctx, sprite, 0, 0, width, boarding ? -.06 * (1 - progress) : bob * .009)
+  stroke(ctx, [[-width * .35, -13], [-24, -12], [width * .29, -13]], ship.tint, 1.5)
+  if (submerged) {
+    oval(ctx, 20, -6, width * .42, 8, '#45b9e766')
+    stroke(ctx, [[-width * .47, -16], [-20, -15], [30, -18], [width * .47, -16]], '#a5ffffa6', 2)
+  }
+  if (boarding) {
+    const mark = -42
+    const pulse = reduce ? 16 : 14 + Math.sin(progress * Math.PI * 2) * 4
+    ctx.strokeStyle = '#f1ffd4'
     ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.ellipse(mark, -24, pulse, 5, 0, 0, Math.PI * 2)
     ctx.stroke()
-  } else {
-    const water = power.id === 'dive'
-    for (let i = 0; i < 4; i += 1) {
-      const y = (water ? 16 : -18) + i * 6
-      const offset = (time * 135 + i * 11) % 24
-      const length = (water ? 32 : 46) + i * 4
-      stroke(ctx, [[-length - offset, y], [1 - offset, y]], i % 2 ? tint : '#ddf6ff', 2.3)
-      if (water) oval(ctx, -15 - offset, y - 8, 2.4, 2.4, tint)
-    }
+    polygon(ctx, [[mark - 5, -38], [mark + 5, -38], [mark, -31]], '#f1ffd4')
+  }
+  ctx.restore()
+  return { x: run.x + shift - (ship.submarine ? 25 : 41), y: keel - (ship.submarine ? 27 : 24) }
+}
+
+export function paintBreach(ctx, obstacle, impact, time, tint, reduce) {
+  const age = time - impact.at
+  if (age >= .42) return
+  const life = age / .42
+  ctx.save()
+  ctx.translate(impact.x, -impact.bottom - obstacle.height / 2)
+  ctx.globalAlpha = 1 - life
+  const radius = reduce ? 18 : 8 + life * 42
+  ctx.beginPath()
+  ctx.ellipse(0, 0, radius, radius * .77, .2, 0, Math.PI * 2)
+  ctx.strokeStyle = '#fff0b3'
+  ctx.lineWidth = 3
+  ctx.stroke()
+  for (let i = 0; i < 9; i += 1) {
+    const angle = i * 2.399
+    const travel = (reduce ? 6 : 14 + life * (29 + i * 8))
+    const x = Math.cos(angle) * travel + life * 26
+    const y = Math.sin(angle) * travel + life * life * 25
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(angle + life * 2)
+    polygon(ctx, [[-3, -3], [6, -1], [2, 4]], ['#f2eada', '#ffd281', tint][i % 3])
+    ctx.restore()
   }
   ctx.restore()
 }
