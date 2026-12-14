@@ -100,7 +100,8 @@ export function hullGeometry({ L, B, D, T, sheer = 0.28, sternWidth = 0.82, flar
   }
   for (let s = 0; s < NS; s += 1) {
     const a = s * 2
-    didx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+    // 위(+Y)를 보도록 감는다(예전엔 아래를 봐서 위에서 보면 갑판이 뚫려 보였음)
+    didx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3)
   }
   const deck = new THREE.BufferGeometry()
   deck.setAttribute('position', new THREE.Float32BufferAttribute(dpos, 3))

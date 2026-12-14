@@ -229,7 +229,7 @@ function common(L, B, D, T, team, sheer = 0.32) {
   const breakwater = add(group, new THREE.BoxGeometry(0.4, 1.2, bw), mat(grey), bx, geo.deckY(bx) + 0.6, 0)
   breakwater.rotation.y = 0
   // 선수 소나 돔(물속)
-  add(group, new THREE.SphereGeometry(2.4, 20, 12), mat('#8a2e27'), L / 2 - 6, -T * 0.82, 0).scale.set(3.4, 0.95, 0.95)
+  add(group, new THREE.SphereGeometry(2.2, 24, 14), mat('#8e3a32'), L / 2 - 8.5, -T * 0.78, 0).scale.set(2.5, 0.85, 0.8)
   // 닻
   for (const s of [-1, 1]) add(group, new THREE.BoxGeometry(1.4, 1.6, 0.3), mat('#2a2e31'), L / 2 - 9, geo.deckY(L / 2 - 9) - 2.2, s * (geo.halfBeamAt(L / 2 - 9) + 0.05))
   return { group, grey, ...geo }
@@ -376,6 +376,75 @@ function poleMast(group, x, y, h, color) {
   return g
 }
 
+/** 위성 통신 돔(받침대 + 흰 구). */
+function satDome(group, x, y, z, r = 1.1) {
+  add(group, new THREE.CylinderGeometry(r * 0.35, r * 0.45, r * 1.1, 8), mat('#d9dddf'), x, y + r * 0.55, z)
+  add(group, new THREE.SphereGeometry(r, 16, 12), mat('#f1f2f0', { roughness: 0.45 }), x, y + r * 1.1 + r * 0.8, z)
+}
+
+/** 채찍형 통신 안테나. */
+function whip(group, x, y, z, h = 8, lean = 0) {
+  const w = add(group, new THREE.CylinderGeometry(0.05, 0.1, h, 4), mat('#2f3439'), x, y + h / 2, z)
+  w.rotation.x = lean
+}
+
+/** 선수 방파벽: 갑판 가장자리를 따라 앞쪽만 둘러친 낮은 벽. */
+function bowBulwark(group, L, deckY, halfBeamAt, grey, len = 20) {
+  for (const s of [-1, 1]) {
+    for (let x = L / 2 - len; x < L / 2 - 1.5; x += 1.5) {
+      const z0 = halfBeamAt(x) * 1.11
+      const z1 = halfBeamAt(x + 1.5) * 1.11
+      const seg = add(group, new THREE.BoxGeometry(1.6, 1.3, 0.2), mat(grey), x + 0.75, (deckY(x) + deckY(x + 1.5)) / 2 + 0.6, s * (z0 + z1) / 2)
+      seg.rotation.y = -s * Math.atan2(z1 - z0, 1.5)
+    }
+  }
+}
+
+/** 이지스 구축함형 주 마스트: 아래는 닫힌 사각 탑, 위는 격자, 가로 활대 3단·작은 돔·꼭대기 안테나. */
+function towerMast(group, x, y, h, grey) {
+  const g = new THREE.Group()
+  const m = mat(grey, { flatShading: true })
+  const dark = mat('#353b40')
+  const white = mat('#eef0f0')
+  const low = new THREE.CylinderGeometry(1.7, 2.9, h * 0.42, 4)
+  low.rotateY(Math.PI / 4)
+  add(g, low, m, 0, h * 0.21, 0)
+  add(g, new THREE.BoxGeometry(4.6, 0.35, 5.2), m, 0, h * 0.42 + 0.17, 0)
+  const legs = [[1, 1], [1, -1], [-1, 1], [-1, -1]]
+  const at = (t, sx, sz) => new THREE.Vector3(sx * 1.25 * (1 - 0.6 * t), h * 0.42 + t * h * 0.5, sz * 1.25 * (1 - 0.6 * t))
+  const beam = (p, q, r) => {
+    const d = q.clone().sub(p)
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 5), m)
+    c.position.copy(p).addScaledVector(d, 0.5)
+    c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())
+    g.add(c)
+  }
+  for (const [sx, sz] of legs) beam(at(0, sx, sz), at(1, sx, sz), 0.16)
+  for (let i = 0; i < 4; i += 1) {
+    const t0 = i / 4
+    const t1 = (i + 1) / 4
+    for (let k = 0; k < 4; k += 1) {
+      const [ax, az] = legs[[0, 1, 3, 2][k]]
+      const [bx, bz] = legs[[0, 1, 3, 2][(k + 1) % 4]]
+      beam(at(t1, ax, az), at(t1, bx, bz), 0.08)
+      beam(at(t0, ax, az), at(t1, bx, bz), 0.06)
+    }
+  }
+  for (const [t, span] of [[0.47, 13], [0.66, 10], [0.84, 6.5]]) {
+    add(g, new THREE.BoxGeometry(0.4, 0.3, span), dark, 0, t * h, 0)
+    for (const sd of [-1, 1]) {
+      add(g, new THREE.BoxGeometry(0.5, 0.9, 0.5), white, 0, t * h + 0.5, sd * span * 0.45)
+    }
+  }
+  add(g, new THREE.SphereGeometry(0.8, 12, 10), white, 1.4, h * 0.55, 1.0)
+  add(g, new THREE.SphereGeometry(0.8, 12, 10), white, 1.4, h * 0.55, -1.0)
+  add(g, new THREE.CylinderGeometry(0.7, 0.7, 0.6, 12), white, 0, h * 0.93, 0)
+  add(g, new THREE.CylinderGeometry(0.06, 0.1, h * 0.25, 5), dark, 0, h * 1.07, 0)
+  g.position.set(x, y, 0)
+  group.add(g)
+  return g
+}
+
 function destroyer(up, team) {
   // 공개 개요: 길이 약 166m(후속형 170m), 폭 21m. 사진에서 읽은 배치를 단순화했다.
   const L = 166
@@ -402,15 +471,19 @@ function destroyer(up, team) {
   const sLen = sFront - sBack
   const sx = (sFront + sBack) / 2
   const h0 = 5.2
-  add(group, deckhouse({ len: sLen, h: h0, w: B * 0.9, taper: 0.08, rakeF: 0.35, rakeA: 0, bevel: 0.3 }), mat(grey, { flatShading: true }), sx, y(sx), 0)
+  // 사진처럼 상부 구조 옆벽이 선체 옆면과 거의 한 면으로 이어지게(가장 좁은 곳 폭에 맞춤)
+  let minHB = Infinity
+  for (let x = sBack; x <= sFront; x += 2) minHB = Math.min(minHB, halfBeamAt(x))
+  const sW = minHB * 2 * 1.04
+  add(group, deckhouse({ len: sLen, h: h0, w: sW, taper: 0.05, rakeF: 0.35, rakeA: 0, bevel: 0.2 }), mat(grey, { flatShading: true }), sx, y(sx), 0)
   const base0 = (x) => y(x) + h0
-  sideDetails(group, sBack + 4, sFront - 6, y(sx), B * 0.45 + 0.05)
+  sideDetails(group, sBack + 4, sFront - 6, y(sx), sW / 2 + 0.03)
 
   // 함교 블록(2단) — 위 블록 네 모서리에 팔각 레이더
   const bx = 20
   const h1 = 6.5
   const h2 = 6.5
-  add(group, deckhouse({ len: 26, h: h1, w: B * 0.82, taper: 0.12, rakeF: 0.5, rakeA: 0.1 }), mat(grey, { flatShading: true }), bx, base0(bx), 0)
+  add(group, deckhouse({ len: 26, h: h1, w: sW * 0.95, taper: 0.12, rakeF: 0.5, rakeA: 0.1 }), mat(grey, { flatShading: true }), bx, base0(bx), 0)
   add(group, deckhouse({ len: 20, h: h2, w: B * 0.66, taper: 0.16, rakeF: 0.45, rakeA: 0.2 }), mat(grey, { flatShading: true }), bx - 1, base0(bx) + h1, 0)
   const win = add(group, new THREE.PlaneGeometry(B * 0.52, 1.6), new THREE.MeshBasicMaterial({ map: windowTexture() }), bx + 13 - h1 * 0.5 * 0.6, base0(bx) + h1 * 0.6, 0, false)
   win.rotation.y = Math.PI / 2
@@ -423,9 +496,18 @@ function destroyer(up, team) {
     octPanel(group, px, ry, pz, yaw, rs, team)
   }
   add(group, new THREE.BoxGeometry(9, 1.4, B * 0.36), mat(darker, { flatShading: true }), bx - 2, base0(bx) + h1 + h2 + 0.7, 0)
-  const mast = poleMast(group, bx - 4, base0(bx) + h1 + h2 + 1.2, 19, grey)
+  const mast = towerMast(group, bx - 4, base0(bx) + h1 + h2 + 1.2, 22, grey)
+  // 함교 지붕 위성 돔·안테나(사진의 흰 돔들)
+  const roof = base0(bx) + h1 + h2
+  for (const sd of [-1, 1]) {
+    satDome(group, bx + 4, roof, sd * 3.6, 0.9)
+    satDome(group, bx - 9, roof - 0.2, sd * 4.2, 1.1)
+    whip(group, bx - 12, roof - 1, sd * 5.5, 9, sd * 0.08)
+  }
+  for (const sd of [-1, 1]) whip(group, -14, base0(-14), sd * 3.5, 10, sd * 0.06)
+  whip(group, -32, base0(-32), 4, 8, 0.05)
   if (radarLv >= 2) {
-    const head = add(mast, new THREE.BoxGeometry(0.8, 1.3, 7), mat(white, { flatShading: true }), 0, 20.5, 0)
+    const head = add(mast, new THREE.BoxGeometry(0.8, 1.3, 7), mat(white, { flatShading: true }), 0, 22 * 0.95, 0)
     head.name = 'spin'
   }
   // 함포 뒤·함교 앞 단: 근접 방어 유도탄 발사기(사용자 지정, 기관포 대신)
@@ -471,6 +553,7 @@ function destroyer(up, team) {
   if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2.5, false).rotation.z = Math.PI / 2
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
   hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '991' : '', team)
+  bowBulwark(group, L, y, halfBeamAt, grey, 18)
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
 }
@@ -547,6 +630,11 @@ function frigate(up, team) {
   if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2, false).rotation.z = Math.PI / 2
   sideDetails(group, sx - 33, sx + 30, y(sx), B * 0.42 + 0.05, 6)
   hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '831' : '', team)
+  bowBulwark(group, L, y, halfBeamAt, grey, 14)
+  for (const sd of [-1, 1]) {
+    satDome(group, bx - 8, y(bx) + 11, sd * 3.2, 0.8)
+    whip(group, -12, y(-12) + 6.5, sd * 3, 8, sd * 0.07)
+  }
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
@@ -652,6 +740,11 @@ function stealthDestroyer(up, team) {
   if (aswLv >= 2) add(group, new THREE.CylinderGeometry(0.12, 0.12, 50, 5), mat('#ff9f3a'), -L / 2 - 25, 0.05, 2.2, false).rotation.z = Math.PI / 2
   railings(group, L, y, halfBeamAt, -L / 2 + 1, L / 2 - 6)
   hullDetail(group, L, y, halfBeamAt, team === 'blue' ? '974' : '', team)
+  bowBulwark(group, L, y, halfBeamAt, grey, 16)
+  for (const sd of [-1, 1]) {
+    whip(group, fx - 4, top0(fx) + 1, sd * 3, 9, sd * 0.07)
+    satDome(group, ax + 3, top0(ax) + 2.6, sd * 2.6, 0.7)
+  }
   group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin') }
   return group
 }
