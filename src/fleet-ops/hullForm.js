@@ -255,21 +255,40 @@ export function deckEdge(f, x0, x1, step = 1.5, inset = 0) {
 }
 
 /** 구상 소나 돔: 앞발 아래 앞쪽으로 튀어나온 매끈한 물방울형 */
-export function sonarDome(f, { len = 16, h = 4.2, w = 3.8, protrude = 2.5, drop = 0.6 } = {}) {
+export function sonarDome(f, { len = 16, h = 4.2, w = 3.8, protrude = 2.5, drop = 0.6 } = {}, { vMin = -8, vMax = 16 } = {}) {
+  // 앞쪽이 뭉툭하고(최대 반경 약 30% 지점) 뒤로 길게 가늘어져 용골 속으로 사라지는 물방울형.
+  // 선체와 같은 UV(u=길이 비, v=높이 비)를 줘서 선체 재질을 그대로 써도 색 이음매가 생기지 않게 한다.
   const pts = []
-  const N = 28
+  const N = 40
+  const tail = 1.5
   for (let i = 0; i <= N; i += 1) {
     const t = i / N
-    // 앞쪽이 뭉툭하고 뒤로 가늘어지는 물방울 반경
-    const r = Math.sin(Math.PI * Math.pow(t, 0.62)) * (1 - 0.15 * t)
-    pts.push(new THREE.Vector2(Math.max(0.0001, r), (1 - t) * len))
+    let r
+    if (t < 0.3) r = Math.sin((Math.PI / 2) * Math.pow(t / 0.3, 0.55))
+    else r = 0.5 + 0.5 * Math.cos((Math.PI * (t - 0.3)) / 0.7)
+    pts.push(new THREE.Vector2(Math.max(0.0001, r), (1 - t) * len * tail))
   }
-  const g = new THREE.LatheGeometry(pts, 32)
-  // 축(+Y)을 +X로 눕힌다
+  const g = new THREE.LatheGeometry(pts, 40)
   g.rotateZ(-Math.PI / 2)
   g.scale(1, h / 2, w / 2)
   const xFront = f.stemX(-f.T * 0.62) + protrude
-  g.translate(xFront - len, -f.T * 0.62 - drop, 0)
+  g.translate(xFront - len * tail, -f.T * 0.62 - drop, 0)
+  const p = g.attributes.position
+  const uv = g.attributes.uv
+  // 위쪽 절반은 좌우를 좁혀(배 모양 단면) 용골 V 단면으로 자연스럽게 이어지게 한다
+  const yc = -f.T * 0.62 - drop
+  for (let i = 0; i < p.count; i += 1) {
+    const k = (p.getY(i) - yc) / (h / 2)
+    if (k > 0) {
+      const x = p.getX(i)
+      const hbK = Math.max(0.05, f.halfBreadth(Math.min(x, f.xBow - 0.01), p.getY(i)))
+      const zMax = Math.min(w / 2, hbK * 0.92 + (w / 2) * (1 - k) * (1 - k))
+      const z = p.getZ(i)
+      if (Math.abs(z) > zMax) p.setZ(i, Math.sign(z) * zMax)
+      p.setZ(i, p.getZ(i) * (1 - 0.35 * k * k))
+    }
+  }
+  for (let i = 0; i < p.count; i += 1) uv.setXY(i, (p.getX(i) - f.xAft) / f.L, (p.getY(i) - vMin) / (vMax - vMin))
   g.computeVertexNormals()
   return g
 }

@@ -37,7 +37,7 @@ function baseHull(spec, team, number) {
   put(group, transomMesh(f, { vMin: V_MIN, vMax: V_MAX }), hullMat)
   put(group, deckMesh(f), deckMat('#d4d8dc'))
   // 구상 소나 돔(붉은 방오도료)
-  if (spec.dome) put(group, whiteColors(sonarDome(f, spec.dome)), solid('#7a2a24', { roughness: 0.65 }))
+  if (spec.dome) put(group, sonarDome(f, spec.dome, { vMin: V_MIN, vMax: V_MAX }), hullMat)
   appendages(group, f, spec)
   if (number) hullNumber(group, f, number, spec.numberAt ?? 0.15)
   draftMarks(group, f)
