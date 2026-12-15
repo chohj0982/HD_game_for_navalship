@@ -368,7 +368,7 @@ export function stairs(group, x, y, z, h, yaw = 0) {
   group.add(g)
 }
 
-/** 상부 구조 옆벽 다듬기: 지붕 처마 띠·갑판 높이 이음선·세로 전선관·수밀문(문틀·손잡이·등)·환기 루버·외부 사다리.
+/** 상부 구조 옆벽 다듬기: 지붕 처마 띠·수밀문(문틀·손잡이·등)·환기 루버·외부 사다리.
  *  공개 사진에서 흔히 보이는 일반 의장만 단순화했다. 옆벽(|nz| 큰 변) 길이 3m 이상에만 붙는다. */
 export function wallTrim(group, poly, base, h, slope, color, { seed = 1, doors = true } = {}) {
   const trim = paint(color)
@@ -387,17 +387,7 @@ export function wallTrim(group, poly, base, h, slope, color, { seed = 1, doors =
       return g
     }
     // 처마 띠(빗물 받이) + 갑판 높이 이음선
-    at(strip(0.12, 0.12, L * 0.97), Math.max(0.5, (h - 0.12) / h), 0.06, 0)
-    for (let y = 2.55; y < h - 0.8; y += 2.55) at(strip(0.05, 0.07, L * 0.95), y / h, 0.03, 0)
-    // 세로 전선관(일정 간격)
-    const nC = short ? run % 2 : Math.floor(L / 7)
-    for (let k = 0; k < nC; k += 1) {
-      const along = short ? 0 : -L / 2 + (L / nC) * (k + 0.5) + 1.6
-      if (!short && Math.abs(along) > L / 2 - 0.6) continue
-      const g = new THREE.Group()
-      put(g, box(0.1, h * 0.78, 0.32), trim, 0, 0, 0, false)
-      at(g, 0.47, 0.06, along)
-    }
+    at(strip(0.08, 0.08, L * 0.97), Math.max(0.5, (h - 0.1) / h), 0.04, 0)
     if (!doors || h < 2.3) continue
     // 수밀문: 문틀 + 문짝 + 손잡이 + 위 작업등
     const nD = short ? ((run + seed) % 4 === 1 ? 1 : 0) : Math.max(1, Math.floor(L / 11))

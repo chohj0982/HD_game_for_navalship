@@ -14,11 +14,11 @@
 import * as THREE from 'three'
 import { deckMesh, hullForm, hullMeshes, sonarDome, transomMesh, waterline } from './hullForm.js'
 import {
-  M, block, box, chamferRect, ladder, railing, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
+  M, block, box, chamferRect, fillet, ladder, railing, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
   offsetPoly, paint, put, rhib, rod, satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, yardArm,
 } from './shipKit.js'
 import {
-  V_MAX, V_MIN, appendages, bowFittings, conformPlane, deckBlock, deckRails, draftMarks, edgeNormal, edgePoly, ensign, flightDeck, hullNumber,
+  V_MAX, V_MIN, baseFillet, appendages, bowFittings, conformPlane, deckBlock, deckRails, draftMarks, edgeNormal, edgePoly, ensign, flightDeck, hullNumber,
   mountOnWall, roofRail, towedArray, wallProps, windowStrip,
 } from './warship.js'
 import {
@@ -76,6 +76,8 @@ function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = n
   }
   put(group, geo, paint(color))
   const h = yTop - base
+  // 밑동 필릿: 갑판 위 구조물은 갑판 곡면을 따라, 지붕 위에 올린 구조물은 그 지붕 높이에서
+  baseFillet(group, f, poly, slope, color, { y: hz && y0 != null ? y0 : null, r: hz ? 0.3 : 0.4 })
   if (props) for (let i = 0; i < poly.length; i += 1) if (i % 2 === 1) wallProps(group, poly, i, base, h, slope, 2.6, color, seed + i)
   if (windows) {
     for (let i = 0; i < poly.length; i += 1) {
@@ -107,6 +109,7 @@ function pyramidMast(group, x, y, h, base, color, radarLv = 0, { panels = false 
   const poly = chamferRect(x - base, x + base, base * 0.85, base * 0.35, base * 0.35)
   const s = 0.22
   put(group, block(poly, y, h, s), paint(color))
+  put(group, fillet(poly, y, s, 0.3), paint(color), 0, 0, 0, false)
   if (panels) for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(base * 0.75, base * 0.8), poly, i, y, h, s, 0.6, 0.12))
   const top = offsetPoly(poly, s * h)
   put(group, frustum(top, offsetPoly(top, -0.3), y + h, y + h + 0.35, { ao: false }), M.dark())
@@ -168,6 +171,7 @@ function funnel(group, x, y, len, w, h, color, { slope = 0.18, rake = 0, pipes =
   const poly = chamferRect(x - len / 2, x + len / 2, w / 2, len * 0.25, len * 0.1)
   const sl = [slope + rake, slope, slope, slope, slope + rake, slope, slope, slope].map((s, i) => (i === 3 || i === 4 ? Math.max(0, s - rake * 2) : s))
   put(group, block(poly, y, h, sl), paint(color))
+  put(group, fillet(poly, y, sl, 0.25), paint(color), 0, 0, 0, false)
   const top = offsetPoly(poly, sl.map((s) => s * h))
   put(group, frustum(top, offsetPoly(top, 0.05), y + h, y + h + 0.45, { ao: false }), M.black())
   for (let k = 0; k < pipes; k += 1) {

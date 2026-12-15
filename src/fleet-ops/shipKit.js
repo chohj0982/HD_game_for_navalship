@@ -168,14 +168,17 @@ export function hullMaps({ L, vMin, vMax, boot = [-0.5, 0.9], red = '#7c2b26', g
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
   }
   // 늑골 판 이음(세로)·수평 이음
-  g.strokeStyle = 'rgba(40,46,52,0.10)'
-  g.lineWidth = 1.4
+  // 늑골(프레임) 자국은 아주 옅게(용접 열변형으로 살짝 비치는 정도), 판 이음은 높이맵에서
+  g.strokeStyle = 'rgba(40,46,52,0.035)'
+  g.lineWidth = 3
   for (let x = 0; x < L; x += 2.4) {
     g.beginPath()
     g.moveTo(px(x), vy(vMax))
     g.lineTo(px(x), vy(boot[1]))
     g.stroke()
   }
+  g.strokeStyle = 'rgba(40,46,52,0.07)'
+  g.lineWidth = 1.4
   for (const yy of [2.6, 5.2, 7.8, 10.4]) {
     g.beginPath()
     g.moveTo(0, vy(yy))
@@ -205,13 +208,18 @@ export function hullMaps({ L, vMin, vMax, boot = [-0.5, 0.9], red = '#7c2b26', g
   const hg = hc.getContext('2d')
   hg.fillStyle = '#808080'
   hg.fillRect(0, 0, W / 2, H / 2)
-  hg.strokeStyle = '#646464'
-  hg.lineWidth = 1.5
-  for (let x = 0; x < L; x += 2.4) {
-    hg.beginPath()
-    hg.moveTo(px(x) / 2, 0)
-    hg.lineTo(px(x) / 2, vy(boot[0]) / 2)
-    hg.stroke()
+  // 용접 이음선: 실제 외판처럼 띠(strake) 높이 약 2.6m, 맞대기 이음은 약 9.6m 간격으로 엇갈림. 부드러운(흐린) 얕은 홈
+  hg.strokeStyle = '#6e6e6e'
+  hg.lineWidth = 2
+  hg.filter = 'blur(1px)'
+  const strakes = [-3.6, -1.8, 0.8, 2.6, 5.2, 7.8, 10.4, 13]
+  for (let k = 0; k < strakes.length - 1; k += 1) {
+    for (let x = (k % 2) * 4.8; x < L; x += 9.6) {
+      hg.beginPath()
+      hg.moveTo(px(x) / 2, vy(strakes[k + 1]) / 2)
+      hg.lineTo(px(x) / 2, vy(strakes[k]) / 2)
+      hg.stroke()
+    }
   }
   for (const yy of [2.6, 5.2, 7.8, 10.4, -1.8, -3.6]) {
     hg.beginPath()
@@ -308,22 +316,76 @@ function cellsTexture(cols, rows) {
 
 function windowsTexture() {
   if (texCache.has('win')) return texCache.get('win')
-  const c = canvas(512, 64)
+  // 한 장 = 창 1.6m: 가는 창틀(도장색에 가까운 회색) + 검은 고무 패킹 + 하늘이 비치는 유리(위 밝음 → 아래 어두움) + 사선 반사
+  const c = canvas(512, 128)
   const g = c.getContext('2d')
-  g.fillStyle = '#7f888f'
-  g.fillRect(0, 0, 512, 64)
-  for (let x = 4; x < 512; x += 46) {
-    const gr = g.createLinearGradient(0, 6, 0, 58)
-    gr.addColorStop(0, '#36505f')
-    gr.addColorStop(0.5, '#15222b')
-    gr.addColorStop(1, '#0b1217')
+  g.fillStyle = '#868f95'
+  g.fillRect(0, 0, 512, 128)
+  for (const x0 of [6, 262]) {
+    const w = 244
+    g.fillStyle = '#1a2025'
+    g.fillRect(x0, 10, w, 108)
+    const gr = g.createLinearGradient(0, 14, 0, 114)
+    gr.addColorStop(0, '#9fb3bf')
+    gr.addColorStop(0.18, '#5d7383')
+    gr.addColorStop(0.5, '#22333e')
+    gr.addColorStop(1, '#0c1419')
     g.fillStyle = gr
-    g.fillRect(x, 8, 40, 48)
-    g.fillStyle = 'rgba(200,230,255,0.18)'
-    g.fillRect(x + 3, 10, 12, 44)
+    g.fillRect(x0 + 4, 14, w - 8, 100)
+    g.save()
+    g.beginPath()
+    g.rect(x0 + 4, 14, w - 8, 100)
+    g.clip()
+    g.fillStyle = 'rgba(220,236,248,0.16)'
+    g.beginPath()
+    g.moveTo(x0 + 40, 14)
+    g.lineTo(x0 + 110, 14)
+    g.lineTo(x0 + 60, 114)
+    g.lineTo(x0 - 10, 114)
+    g.fill()
+    g.fillStyle = 'rgba(220,236,248,0.08)'
+    g.beginPath()
+    g.moveTo(x0 + 130, 14)
+    g.lineTo(x0 + 150, 14)
+    g.lineTo(x0 + 100, 114)
+    g.lineTo(x0 + 80, 114)
+    g.fill()
+    // 와이퍼 자국(반원 호)
+    g.strokeStyle = 'rgba(180,200,210,0.10)'
+    g.lineWidth = 3
+    g.beginPath()
+    g.arc(x0 + w / 2, 114, 80, Math.PI * 1.1, Math.PI * 1.9)
+    g.stroke()
+    g.restore()
   }
   const t = toTex(c, true, true)
   texCache.set('win', t)
+  return t
+}
+
+function paneTexture() {
+  if (texCache.has('pane')) return texCache.get('pane')
+  const c = canvas(128, 128)
+  const g = c.getContext('2d')
+  const gr = g.createLinearGradient(0, 0, 0, 128)
+  gr.addColorStop(0, '#a6b9c4')
+  gr.addColorStop(0.2, '#5f7584')
+  gr.addColorStop(0.55, '#22333e')
+  gr.addColorStop(1, '#0b1318')
+  g.fillStyle = gr
+  g.fillRect(0, 0, 128, 128)
+  g.fillStyle = 'rgba(225,240,250,0.15)'
+  g.beginPath()
+  g.moveTo(20, 0)
+  g.lineTo(58, 0)
+  g.lineTo(28, 128)
+  g.lineTo(-10, 128)
+  g.fill()
+  g.strokeStyle = '#151a1e'
+  g.lineWidth = 6
+  g.strokeRect(0, 0, 128, 128)
+  const t = toTex(c, true, true)
+  texCache.set('pane', t)
   return t
 }
 
@@ -567,14 +629,19 @@ export const M = {
   white: () => solid('#e9ecec', { roughness: 0.42 }),
   radome: () => solid('#f1f2ee', { roughness: 0.35 }),
   glass: () => solid('#0d1a22', { roughness: 0.08, metalness: 0.6 }),
+  trim: () => solid('#737c82', { roughness: 0.6 }),
   bronze: () => solid('#b08a4a', { roughness: 0.32, metalness: 0.9 }),
   steel: () => solid('#8a9298', { roughness: 0.35, metalness: 0.7 }),
   rubber: () => solid('#24272a', { roughness: 0.9 }),
   orange: () => solid('#e8792a', { roughness: 0.6 }),
   red: () => solid('#7c2b26', { roughness: 0.7 }),
   window: () => {
-    if (!matCache.has('windowMat')) matCache.set('windowMat', new THREE.MeshStandardMaterial({ map: windowsTexture(), roughness: 0.15, metalness: 0.35 }))
+    if (!matCache.has('windowMat')) matCache.set('windowMat', new THREE.MeshStandardMaterial({ map: windowsTexture(), roughness: 0.12, metalness: 0.3 }))
     return matCache.get('windowMat')
+  },
+  pane: () => {
+    if (!matCache.has('paneMat')) matCache.set('paneMat', new THREE.MeshStandardMaterial({ map: paneTexture(), roughness: 0.08, metalness: 0.35 }))
+    return matCache.get('paneMat')
   },
   rail: () => {
     if (!matCache.has('railMat')) matCache.set('railMat', new THREE.MeshStandardMaterial({ map: railTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.2 }))
@@ -745,6 +812,55 @@ function fixOutward(g, bottom, top, y0, y1) {
       for (let k = 0; k < 3; k += 1) nrm.setXYZ(i + k, -nrm.getX(i + k), -nrm.getY(i + k), -nrm.getZ(i + k))
     }
   }
+}
+
+
+/**
+ * 밑동 필릿: 벽(poly, 기울기 slope)이 바닥(y = yAt 또는 yAt(x, z))과 만나는 모서리를 반지름 r의 오목한 곡면으로 잇는다.
+ * 매끈한 법선 + 아래로 갈수록 어두운 접촉 그림자(정점 색).
+ */
+export function fillet(poly, yAt, slope = 0, r = 0.35, steps = 4) {
+  const n = poly.length
+  const yf = typeof yAt === 'function' ? yAt : () => yAt
+  const sl = Array.isArray(slope) ? slope : poly.map(() => slope)
+  const pos = []
+  const col = []
+  const uv = []
+  let run = [0]
+  for (let i = 1; i <= n; i += 1) run.push(run[i - 1] + Math.hypot(poly[i % n][0] - poly[i - 1][0], poly[i % n][1] - poly[i - 1][1]))
+  for (let k = 0; k <= steps; k += 1) {
+    const th = (k / steps) * Math.PI / 2
+    const o = r * (1 - Math.sin(th))
+    const u = r * (1 - Math.cos(th))
+    const ring = offsetPoly(poly, sl.map((q) => q * u - o))
+    for (let i = 0; i <= n; i += 1) {
+      const [x, z] = ring[i % n]
+      const [bx, bz] = poly[i % n]
+      pos.push(x, yf(bx, bz) + u, z)
+      const c = 0.72 + 0.28 * (k / steps)
+      col.push(c, c, c)
+      uv.push(run[i] / 4, u / 4)
+    }
+  }
+  const idx = []
+  const w = n + 1
+  for (let k = 0; k < steps; k += 1) for (let i = 0; i < n; i += 1) {
+    const a = k * w + i
+    idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  // 법선이 위·바깥을 보도록(첫 링 법선이 아래면 뒤집기)
+  if (g.attributes.normal.getY(0) < 0) {
+    for (let q = 0; q < idx.length; q += 3) [idx[q + 1], idx[q + 2]] = [idx[q + 2], idx[q + 1]]
+    g.setIndex(idx)
+    g.computeVertexNormals()
+  }
+  return g.toNonIndexed()
 }
 
 /** 모서리를 깎은 직사각형(앞 x1, 뒤 x0, 반폭 hz) */
