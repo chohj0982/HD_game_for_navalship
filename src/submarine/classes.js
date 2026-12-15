@@ -111,7 +111,7 @@ export const SUB_CLASSES = {
     // 트렁크 옆면과 선체가 만나는 곳에 가로 모서리선이 생긴다. 함수는 앞면이 거의 서 있는 뭉툭한 둥근 꼴.
     hull: { bow: 0.07, stern: 0.24, casing: 0.075, casingWidth: 0.4, casingCap: 0.86, vlsHump: 0, casingStart: 0, casingEnd: 0.88 },
     // 세일: 앞면이 뒤로 눕고 밑동 앞쪽 필릿이 크며, 윗면은 평평, 뒷면은 거의 수직. 세일 수평타 없음
-    sail: { at: 0.36, chord: 0.21, height: 0.62, thick: 0.27, fillet: false, planes: false, shape: { frontRake: 0.3, fillet: 0.1, rearRake: 0.02 } },
+    sail: { at: 0.355, chord: 0.215, height: 0.62, thick: 0.27, fillet: false, planes: false, shape: { frontRake: 0.17, frontCurve: 'concave', topRound: 0.12, topRoundFrom: 0.78, fillet: 0.05, rearRake: 0.035, rearFillet: 0.015, topStart: 0.27 }, bridgeCowl: true },
     // 수평타는 함수 쪽 트렁크 옆면에 붙어 있다(사용자 확인)
     bowPlanes: true,
     bowPlaneAt: 0.2,
