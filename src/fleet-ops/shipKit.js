@@ -81,18 +81,19 @@ function plateMaps() {
     g.fillStyle = grad
     g.fillRect(x, y, 1.5 + r() * 3, 180)
   }
-  g.strokeStyle = 'rgba(80,86,92,0.12)'
-  g.lineWidth = 1.2
-  const step = N / 4
-  for (let i = 0; i <= 4; i += 1) {
+  // 칠한 군함 외판은 용접선이 거의 안 보인다: 색 이음선은 아주 옅게, 판 크기는 2m(한 장 4m에 2×2)
+  g.strokeStyle = 'rgba(80,86,92,0.035)'
+  g.lineWidth = 2
+  const step = N / 2
+  for (let i = 0; i <= 2; i += 1) {
     g.beginPath()
     g.moveTo(0, i * step)
     g.lineTo(N, i * step)
     g.stroke()
   }
-  for (let i = 0; i <= 4; i += 1) {
+  for (let i = 0; i <= 2; i += 1) {
     const off = i % 2 ? step / 2 : 0
-    for (let j = 0; j < 4; j += 1) {
+    for (let j = 0; j < 2; j += 1) {
       g.beginPath()
       g.moveTo(j * step + off, i * step)
       g.lineTo(j * step + off, (i + 1) * step)
@@ -103,17 +104,18 @@ function plateMaps() {
   const hg = hgt.getContext('2d')
   hg.fillStyle = '#808080'
   hg.fillRect(0, 0, N, N)
-  hg.strokeStyle = '#5a5a5a'
-  hg.lineWidth = 2
-  for (let i = 0; i <= 4; i += 1) {
+  hg.strokeStyle = '#727272'
+  hg.lineWidth = 2.5
+  hg.filter = 'blur(1.5px)'
+  for (let i = 0; i <= 2; i += 1) {
     hg.beginPath()
     hg.moveTo(0, i * step)
     hg.lineTo(N, i * step)
     hg.stroke()
   }
-  for (let i = 0; i <= 4; i += 1) {
+  for (let i = 0; i <= 2; i += 1) {
     const off = i % 2 ? step / 2 : 0
-    for (let j = 0; j < 4; j += 1) {
+    for (let j = 0; j < 2; j += 1) {
       hg.beginPath()
       hg.moveTo(j * step + off, i * step)
       hg.lineTo(j * step + off, (i + 1) * step)
@@ -169,15 +171,7 @@ export function hullMaps({ L, vMin, vMax, boot = [-0.5, 0.9], red = '#7c2b26', g
   }
   // 늑골 판 이음(세로)·수평 이음
   // 늑골(프레임) 자국은 아주 옅게(용접 열변형으로 살짝 비치는 정도), 판 이음은 높이맵에서
-  g.strokeStyle = 'rgba(40,46,52,0.035)'
-  g.lineWidth = 3
-  for (let x = 0; x < L; x += 2.4) {
-    g.beginPath()
-    g.moveTo(px(x), vy(vMax))
-    g.lineTo(px(x), vy(boot[1]))
-    g.stroke()
-  }
-  g.strokeStyle = 'rgba(40,46,52,0.07)'
+  g.strokeStyle = 'rgba(40,46,52,0.04)'
   g.lineWidth = 1.4
   for (const yy of [2.6, 5.2, 7.8, 10.4]) {
     g.beginPath()
@@ -398,7 +392,10 @@ function railTexture() {
   // 기둥(1.2m 간격 → 텍스처 1장 2.4m에 2개)
   for (const x of [4, 132]) g.fillRect(x, 0, 6, 64)
   // 와이어 3줄
-  for (const y of [2, 22, 42]) g.fillRect(0, y, 256, 3)
+  // 위 난간대(굵게, 텍스처 맨 위·맨 아래가 이어져 밉맵에서도 끊기지 않게) + 중간 와이어 2줄
+  g.fillRect(0, 0, 256, 6)
+  g.fillRect(0, 60, 256, 4)
+  for (const y of [22, 42]) g.fillRect(0, y, 256, 3)
   const t = toTex(c, true, true)
   t.anisotropy = 8
   texCache.set('rail', t)
@@ -644,7 +641,7 @@ export const M = {
     return matCache.get('paneMat')
   },
   rail: () => {
-    if (!matCache.has('railMat')) matCache.set('railMat', new THREE.MeshStandardMaterial({ map: railTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.2 }))
+    if (!matCache.has('railMat')) matCache.set('railMat', new THREE.MeshStandardMaterial({ map: railTexture(), alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.2 }))
     return matCache.get('railMat')
   },
   shutter: (color) => {
@@ -923,6 +920,22 @@ export function railing(group, pts, h = 1.05) {
     for (const k of [0, 1, 2, 0, 2, 3]) {
       pos.push(q[k][0], q[k][1], q[k][2])
       uv.push(q[k][3] / 2.4, q[k][4])
+    }
+    // 위 난간대: 위를 향한 얇은 띠(위에서 내려다볼 때 끊기지 않는 선) — 텍스처의 불투명한 줄을 쓴다
+    const dx = (b.x - a.x) / (len || 1)
+    const dz = (b.z - a.z) / (len || 1)
+    const ox = -dz * 0.03
+    const oz = dx * 0.03
+    const vTop = 0.98
+    const t = [
+      [a.x - ox, a.y + h, a.z - oz, run],
+      [b.x - ox, b.y + h, b.z - oz, run + len],
+      [b.x + ox, b.y + h, b.z + oz, run + len],
+      [a.x + ox, a.y + h, a.z + oz, run],
+    ]
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      pos.push(t[k][0], t[k][1], t[k][2])
+      uv.push(t[k][3] / 2.4, vTop)
     }
     run += len
   }
