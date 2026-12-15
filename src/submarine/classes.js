@@ -111,7 +111,9 @@ export const SUB_CLASSES = {
     // 트렁크 옆면과 선체가 만나는 곳에 가로 모서리선이 생긴다. 함수는 앞면이 거의 서 있는 뭉툭한 둥근 꼴.
     hull: { bow: 0.07, stern: 0.24, casing: 0.075, casingWidth: 0.4, casingCap: 0.86, vlsHump: 0, casingStart: 0, casingEnd: 0.88 },
     // 세일: 앞면이 뒤로 눕고 밑동 앞쪽 필릿이 크며, 윗면은 평평, 뒷면은 거의 수직. 세일 수평타 없음
-    sail: { at: 0.355, chord: 0.215, height: 0.62, thick: 0.27, fillet: false, planes: false, shape: { frontRake: 0.17, frontCurve: 'concave', topRound: 0.12, topRoundFrom: 0.78, fillet: 0.05, rearRake: 0.035, rearFillet: 0.015, topStart: 0.27 }, bridgeCowl: true },
+    // 높이: 214급 원형 공개 제원 '세일 포함 높이 약 13 m'(https://thyssenkrupp-marinesystems.com/en/hdw-class-214.html)에
+    // 맞춰 용골~세일 윗면이 약 12.6 m가 되도록 세일 높이를 지름의 0.86배로 둔다.
+    sail: { at: 0.355, chord: 0.2, height: 0.86, thick: 0.27, fillet: false, planes: false, shape: { frontRake: 0.17, frontCurve: 'concave', topRound: 0.12, topRoundFrom: 0.78, fillet: 0.05, rearRake: 0.035, rearFillet: 0.015, topStart: 0.27 }, bridgeCowl: true },
     // 수평타는 함수 쪽 트렁크 옆면에 붙어 있다(사용자 확인)
     bowPlanes: true,
     bowPlaneAt: 0.2,
