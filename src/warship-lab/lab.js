@@ -10,6 +10,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { buildWarship } from '../fleet-ops/warship.js'
+import { AUX_TYPES, buildAuxShip } from '../fleet-ops/auxships.js'
 
 const q = new URLSearchParams(location.search)
 const W = Number(q.get('w') || innerWidth)
@@ -149,7 +150,7 @@ function setScene(m) {
 
 function loadShip() {
   if (ship) scene.remove(ship)
-  ship = buildWarship({ type: state.type, up: state.up, team: state.team })
+  ship = (AUX_TYPES.includes(state.type) ? buildAuxShip : buildWarship)({ type: state.type, up: state.up, team: state.team })
   ship.traverse((n) => {
     if (n.isMesh) {
       n.castShadow = true

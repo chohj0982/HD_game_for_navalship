@@ -14,13 +14,16 @@
 import * as THREE from 'three'
 import { deckMesh, hullForm, hullMeshes, sonarDome, transomMesh } from './hullForm.js'
 import {
-  M, block, box, chamferRect, ciwsGun, cyl, decoy, deckMat, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
+  M, block, box, chamferRect, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
   offsetPoly, paint, put, rhib, rod, satDome, solid, ssmQuad, vls, whip, whiteColors, yardArm,
 } from './shipKit.js'
 import {
   V_MAX, V_MIN, appendages, bowFittings, conformPlane, deckBlock, deckRails, draftMarks, edgeNormal, edgePoly, ensign, flightDeck, hullNumber,
   mountOnWall, roofRail, towedArray, wallProps, windowStrip,
 } from './warship.js'
+import {
+  bridgeWings, davits, funnelTrim, hangarFrame, hatch, hose, hullPorts, knuckleCrane, landingCraft, mastTop, pipeRack, radarBar, rasStation, rws, stairs, twinGun, vehicle, wallPorts,
+} from './shipDetail.js'
 
 export const AUX_TYPES = ['fs', 'ffe', 'ff1', 'opv', 'cg', 'ml', 'lst', 'ath', 'aor', 'aoe']
 
@@ -50,7 +53,7 @@ function auxHull(spec, team, number, { hullPaint = null, deck = '#d4d8dc' } = {}
 }
 
 /** 갑판 위 상부 구조 한 층: 선체 가장자리를 따르는 다각형(hz 없을 때) 또는 모서리 깎은 직사각형 */
-function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = null, cf = 1.2, ca = 0.6, y0 = null, windows = 0, props = true, rail = true, seed = 1 } = {}) {
+function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = null, cf = 1.2, ca = 0.6, y0 = null, windows = 0, props = true, rail = true, seed = 1, clutter = true, ports = null } = {}) {
   let poly
   let geo
   let base
@@ -78,12 +81,14 @@ function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = n
     for (let i = 0; i < poly.length; i += 1) {
       const e = edgeNormal(poly, i)
       if (e.nx > 0.85) {
-        for (let k = 0; k < windows; k += 1) group.add(mountOnWall(windowStrip(e.len * 0.85, 0.9), poly, i, base, h, slope, Math.min(0.9, (h - 0.9 - k * 1.6) / h), 0.03))
+        for (let k = 0; k < windows; k += 1) group.add(mountOnWall(windowStrip(e.len * 0.85, 1.25), poly, i, base, h, slope, Math.min(0.88, (h - 1.0 - k * 1.8) / h), 0.03))
       }
     }
   }
+  if (ports) wallPorts(group, poly, base, h, slope, ports)
   const top = offsetPoly(poly, slope * h)
   if (rail) roofRail(group, top, yTop, [])
+  if (clutter) edgeClutter(group, top, yTop, color, { inset: 1.0, every: 3.2, seed: seed + 5 })
   return { poly, top, base, yTop }
 }
 
@@ -111,7 +116,10 @@ function pyramidMast(group, x, y, h, base, color, radarLv = 0, { panels = false 
   yd.position.set(x - 0.4, y + h * 0.7, 0)
   yardArm(yd, 0, base * 2.6, M.dark(), M.white())
   group.add(yd)
-  put(group, cyl(0.04, 0.08, 4, 5), M.dark(), x - base * 0.5, y + h + 2.6, 0)
+  mastTop(group, x - base * 0.5, y + h + 2.3, { span: base * 1.4 })
+  // 마스트 중간 작업 발판 + 난간
+  const py = y + h * 0.45
+  put(group, box(base * 2.6, 0.12, base * 2.4), M.grille(), x, py, 0)
 }
 
 /** 1980년대식 격자(삼각) 마스트 */
@@ -149,14 +157,13 @@ function funnel(group, x, y, len, w, h, color, { slope = 0.18, rake = 0, pipes =
     const z = pipes === 1 ? 0 : (k / (pipes - 1) - 0.5) * w * 0.4
     put(group, cyl(0.45, 0.5, 1.2, 12), M.black(), x - len * 0.1, y + h + 0.9, z)
   }
+  funnelTrim(group, x, y, len, w * (1 - slope * 0.4), h)
   return { poly, top: y + h }
 }
 
-function hangarDoor(group, f, x, w, h, color) {
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(w, h), M.shutter(color))
-  door.position.set(x - 0.12, f.deckY(x) + h / 2 + 0.1, 0)
-  door.rotation.y = -Math.PI / 2
-  group.add(door)
+function hangarDoor(group, f, x, w, h, color, frame = null) {
+  // 문틀 색은 상부 구조 도장, 셔터는 한 톤 밝게(검은 구멍처럼 보이지 않게)
+  hangarFrame(group, x, f.deckY(x) + 0.1, w, h, frame ?? color, frame ? '#a3abb1' : '#9aa2a8')
 }
 
 function addHelo(group, f, x0, x1, show = true) {
@@ -217,6 +224,7 @@ function corvette(up, team) {
   const bx = s0 - 1
   const h2 = house(group, f, bx - 12, bx, y1 + 3.4, grey, { hz: 5.4, y0: y1, slope: 0.2, cf: 2.2, windows: 1 })
   pyramidMast(group, bx - 8, h2.yTop, 9 + (up.radar ?? 0), 2.4, grey, up.radar ?? 0, { panels: true })
+  bridgeWings(group, bx - 1.5, h2.yTop - 1.4, 4.4, 1.8, grey)
   funnel(group, -10, y1, 7, 5, 3.2, dark)
   for (const s of [-1, 1]) {
     const q = ssmQuad(4.4)
@@ -240,7 +248,7 @@ function corvette(up, team) {
     c2.position.set(bx - 2, h2.yTop, 0)
     group.add(c2)
   }
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.8, dark)
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.8, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, (up.asw ?? 0) >= 1)
   if ((up.asw ?? 0) >= 2) towedArray(group, f)
@@ -284,6 +292,7 @@ function exportFrigate(up, team) {
     group.add(sd)
   }
   pyramidMast(group, bx - 7, h2.yTop, 8 + (up.radar ?? 0), 2.2, grey, up.radar ?? 0)
+  bridgeWings(group, bx - 1.5, h2.yTop - 1.3, 4.1, 1.6, grey)
   funnel(group, -8, y1, 6.5, 4.6, 3.0, dark)
   for (const s of [-1, 1]) {
     const q = ssmQuad(4.2)
@@ -302,7 +311,7 @@ function exportFrigate(up, team) {
     c.position.set(-25, y1, -1.5)
     group.add(c)
   }
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.05, 4.6, dark)
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.05, 4.6, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, (up.asw ?? 0) >= 1)
   deckRails(group, f, [[s0 + 1, f.xBow - 11], [f.xAft + 0.4, s1 - 0.4]])
@@ -326,15 +335,15 @@ function ulsanType(up, team) {
   const fwd = house(group, f, s0 - 24, s0, y1, grey, { slope: 0.03, inset: 1.0 })
   const br = house(group, f, s0 - 9, s0 - 0.5, y1 + 2.8, grey, { hz: 4.4, y0: y1, slope: 0.05, cf: 1.2, windows: 1 })
   latticeMast(group, s0 - 12, y1, 13, grey, up.radar ?? 0)
-  // 30mm 쌍열포 2문(함교 양옆 받침대)
+  // 쌍열포 2문(함교 양옆 받침대) + 함교 날개
   for (const s of [-1, 1]) {
-    const t = new THREE.Group()
-    put(t, cyl(0.9, 1.0, 0.8, 12), paint(grey), 0, 0.4, 0)
-    put(t, box(1.4, 0.9, 1.2), paint(grey), 0, 1.2, 0)
-    for (const dz of [-0.25, 0.25]) put(t, cyl(0.06, 0.08, 2.6, 6), M.dark(), 1.6, 1.3, dz).rotation.z = Math.PI / 2
-    t.position.set(s0 - 4, y1, s * 3.6)
+    put(group, cyl(1.2, 1.3, 1.2, 14), paint(grey), s0 - 4, y1 + 0.6, s * 3.6)
+    const t = twinGun(grey, 0.6)
+    t.position.set(s0 - 4, y1 + 1.2, s * 3.6)
+    t.rotation.y = s * 0.5
     group.add(t)
   }
+  bridgeWings(group, s0 - 1.5, y1 + 1.6, 3.9, 1.6, grey)
   // 큰 연돌(뒤로 기운 사각)
   funnel(group, -6, D(-6) + 2.6, 9, 5.4, 5.2, dark, { slope: 0.08, rake: 0.25, pipes: 2 })
   put(group, block(chamferRect(-14, 1, 4.6, 0.6, 0.6), D(-6) - 0.2, 2.8, 0.04), paint(grey))
@@ -353,16 +362,21 @@ function ulsanType(up, team) {
     group.add(tt)
   }
   // 뒤 갑판실 + 뒤 함포
-  const aft = house(group, f, -38, -25, D(-30) + 2.6, grey, { slope: 0.04 })
+  const aft = house(group, f, -36, -22, D(-30) + 2.6, grey, { slope: 0.04 })
   const g2 = navalGun(grey, 0.7)
   g2.rotation.y = Math.PI
-  g2.position.set(-31, aft.yTop, 0)
+  g2.position.set(f.xAft + 11, D(f.xAft + 11) + 0.1, 0)
   group.add(g2)
-  // 40mm/30mm 함미 쌍열포 + 폭뢰 레일
-  for (const s of [-1, 1]) rod(group, new THREE.Vector3(f.xAft + 1, D(f.xAft + 1) + 0.2, s * 2.8), new THREE.Vector3(f.xAft + 8, D(f.xAft + 8) + 0.2, s * 2.8), 0.1, M.dark(), 4)
+  // 뒤 갑판실 위 쌍열포
+  const t3 = twinGun(grey, 0.6)
+  t3.position.set(-26, aft.yTop, 0)
+  t3.rotation.y = Math.PI
+  group.add(t3)
+  // 폭뢰 레일
+  for (const s of [-1, 1]) for (const dz of [0, 0.5]) rod(group, new THREE.Vector3(f.xAft + 0.6, D(f.xAft + 0.6) + 0.2, s * (3.6 + dz)), new THREE.Vector3(f.xAft + 6, D(f.xAft + 6) + 0.2, s * (3.6 + dz)), 0.08, M.dark(), 4)
   sideBoats(group, f, -12, 5.5, 1.4)
   if ((up.asw ?? 0) >= 2) towedArray(group, f)
-  deckRails(group, f, [[s0 + 1, f.xBow - 10], [f.xAft + 0.4, -38.5], [-24.5, -14.5]])
+  deckRails(group, f, [[s0 + 1, f.xBow - 10], [f.xAft + 0.4, -36.5], [-21.5, -14.5]])
   void fwd
   void br
   return finish(group, f, null)
@@ -385,10 +399,8 @@ function patrolVessel(up, team) {
   const bx = s0 - 0.5
   const h2 = house(group, f, bx - 11, bx, y1 + 3.6, grey, { hz: 6.0, y0: y1, slope: 0.12, cf: 2.4, windows: 1 })
   for (const s of [-1, 1]) {
-    // 30mm 원격 무장(함교 지붕 양옆)
-    const r = new THREE.Group()
-    put(r, box(1.2, 0.8, 1.0), paint(grey), 0, 0.4, 0)
-    put(r, cyl(0.07, 0.07, 2.2, 6), M.dark(), 1.3, 0.55, 0).rotation.z = Math.PI / 2
+    // 원격 무장(함교 지붕 양옆)
+    const r = rws(grey)
     r.position.set(bx - 2, h2.yTop, s * 4.0)
     group.add(r)
     const eo = eoTracker()
@@ -396,6 +408,7 @@ function patrolVessel(up, team) {
     group.add(eo)
   }
   pyramidMast(group, bx - 8, h2.yTop, 7.5 + (up.radar ?? 0) * 1.2, 1.9, grey, up.radar ?? 0)
+  bridgeWings(group, bx - 1.5, h2.yTop - 1.4, 5.0, 1.8, grey)
   funnel(group, -10, y1, 5.5, 4.2, 2.8, dark)
   // 옆 단정 칸(선체에 파인 자리) + 단정
   sideBoats(group, f, -2, 7.5, 2.2)
@@ -407,7 +420,7 @@ function patrolVessel(up, team) {
     c.position.set(-19, y1, 0)
     group.add(c)
   }
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.6, dark)
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.6, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, (up.asw ?? 0) >= 1)
   deckRails(group, f, [[s0 + 1, f.xBow - 12], [f.xAft + 0.4, s1 - 0.4]])
@@ -442,6 +455,8 @@ function coastGuard(up, team) {
     put(group, cyl(0.35, 0.35, 0.5, 12), M.white(), bx - 5, h2.yTop + 0.25, s * 4.2).rotation.z = Math.PI / 2
   }
   pyramidMast(group, bx - 9, h2.yTop, 9 + (up.radar ?? 0) * 1.2, 2.0, white, up.radar ?? 0)
+  bridgeWings(group, bx - 1.5, h2.yTop - 1.4, 5.2, 2.0, white)
+  hullPorts(group, f, -20, 30, D(5) - 2.2, { pitch: 2.4 })
   // 연돌 2개(양현)
   for (const s of [-1, 1]) {
     put(group, block(chamferRect(-11, -5, 1.0, 1.0, 0.4), y1, 3.2, 0.1), paint(trim), 0, 0, s * 2.6)
@@ -470,7 +485,7 @@ function coastGuard(up, team) {
     g.textBaseline = 'middle'
     g.fillText('COAST GUARD', w * 0.42, h * 0.62)
   })
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.8, '#b9bec2')
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.1, 4.8, '#b9bec2', white)
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, true)
   deckRails(group, f, [[s0 + 1, f.xBow - 14], [f.xAft + 0.4, s1 - 0.4]])
@@ -494,6 +509,7 @@ function minelayer(up, team) {
   const bx = s0 - 0.5
   const h2 = house(group, f, bx - 14, bx, y1 + 3.4, grey, { hz: 6.0, y0: y1, slope: 0.2, cf: 2.6, windows: 1 })
   pyramidMast(group, bx - 9, h2.yTop, 10 + (up.radar ?? 0), 2.6, grey, up.radar ?? 0, { panels: true })
+  bridgeWings(group, bx - 1.5, h2.yTop - 1.4, 5.0, 2.0, grey)
   // 격납고 위 수직발사관 16셀
   const v = vls(8, 2, 0.95)
   v.position.set(-20, y1 + 0.05, 0)
@@ -515,7 +531,7 @@ function minelayer(up, team) {
     c.position.set(bx - 3, h2.yTop, 0)
     group.add(c)
   }
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.0, 4.8, dark)
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 1.0, 4.8, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   // 선미 기뢰 투하문 2개(트랜섬) + 갑판 아래 레일 끝
   for (const s of [-1, 1]) {
@@ -534,71 +550,101 @@ function minelayer(up, team) {
 }
 
 // ── 상륙함(lst) ────────────────────────────────────────
+// 공개 자료: 길이 126.9m·폭 19.4m, 40mm 쌍열포 1문, 4셀 수직발사관, 상륙정(LCM) 2척, 선미 넓은 비행갑판(격납고 없음).
+// 배치는 이 함종의 일반형(선수문·앞 갑판 차량 적재·크레인, 가운데 상부 구조, 뒤 비행갑판)만 따랐다.
 function landingShip(up, team) {
-  const spec = { L: 127, B: 19.4, Bwl: 18.4, T: 5.0, Dmid: 7.8, Dbow: 10.4, Dstern: 7.4, stemRake: 0.05, forefoot: 0.08, entryWL: 0.4, entryDeck: 0.42, knuckle: 0.72, knuckleFlare: 0.9, transomDepth: 0.9, shaft: { z: 4.2, dia: 3.6, x: -52 } }
+  const spec = { L: 127, B: 19.4, Bwl: 18.4, T: 5.0, Dmid: 7.8, Dbow: 10.4, Dstern: 7.4, stemRake: 0.05, forefoot: 0.08, forefootPow: 2.2, entryWL: 0.4, entryDeck: 0.42, knuckle: 0.72, knuckleFlare: 0.9, transomDepth: 0.9, shaft: { z: 4.2, dia: 3.6, x: -52 } }
   const { f, group, grey, dark } = auxHull(spec, team, team === 'blue' ? '683' : '', { deck: '#c9cdd1' })
   const D = (x) => f.deckY(x)
-  bowFittings(group, f, grey, { bulwark: 16, breakwaterAt: 0.13 })
-  // 선수 40mm 쌍열포
-  const gx = f.xBow - 16
-  const g = new THREE.Group()
-  put(g, cyl(1.4, 1.6, 0.8, 14), paint(grey), 0, 0.4, 0)
-  put(g, box(2.4, 1.4, 2.2), paint(grey), 0, 1.4, 0)
-  for (const dz of [-0.4, 0.4]) put(g, cyl(0.08, 0.12, 3.6, 8), M.dark(), 2.4, 1.6, dz).rotation.z = Math.PI / 2 - 0.1
-  g.position.set(gx, D(gx), 0)
+  bowFittings(group, f, grey, { bulwark: 16, breakwaterAt: 0.1 })
+  // 선수 40mm 쌍열포(높은 받침)
+  const gx = f.xBow - 13
+  put(group, cyl(1.9, 2.1, 1.4, 16), paint(grey), gx, D(gx) + 0.7, 0)
+  const g = twinGun(grey, 0.85)
+  g.position.set(gx, D(gx) + 1.4, 0)
   group.add(g)
-  // 선수문 이음선(양쪽 여닫이)
+  // 선수문 이음선(가운데 세로 + 양현 경첩선) — 얇은 어두운 띠
+  const bxs = f.xStemWL
+  rod(group, new THREE.Vector3(f.xBow + 0.05, D(f.xBow) - 0.3, 0), new THREE.Vector3(bxs + 0.05, 0.4, 0), 0.05, M.dark(), 4)
   for (const s of [-1, 1]) {
-    const x = f.xBow - 6
-    rod(group, new THREE.Vector3(x, D(x) - 0.2, s * (f.halfBreadth(x, D(x) - 0.2) + 0.03)), new THREE.Vector3(x - 1.5, 0.6, s * (f.halfBreadth(x - 1.5, 0.6) + 0.03)), 0.06, M.dark(), 4)
+    for (const [ya, yb] of [[D(f.xBow - 9) - 0.4, 0.6]]) {
+      const x = f.xBow - 9
+      rod(group, new THREE.Vector3(x, ya, s * (f.halfBreadth(x, ya) + 0.03)), new THREE.Vector3(x - 0.3, yb, s * (f.halfBreadth(x - 0.3, yb) + 0.03)), 0.05, M.dark(), 4)
+    }
+    const x2 = f.xBow - 8.8
+    rod(group, new THREE.Vector3(x2, 0.6, s * (f.halfBreadth(x2, 0.6) + 0.03)), new THREE.Vector3(f.xStemWL - 0.3, 0.6, s * 0.15), 0.05, M.dark(), 4)
   }
-  // 앞 갑판 차량 해치 + 크레인
-  put(group, box(14, 0.4, 8), paint(dark), 22, D(22) + 0.2, 0)
-  for (let k = 0; k < 4; k += 1) put(group, box(0.1, 0.42, 8.2), M.dark(), 16 + k * 3.6, D(22) + 0.22, 0)
-  const crane = new THREE.Group()
-  put(crane, cyl(0.9, 1.1, 5, 12), paint(grey), 0, 2.5, 0)
-  const jib = put(crane, box(14, 0.8, 0.8), solid('#e0b23a'), 6, 5.6, 0)
-  jib.rotation.z = 0.35
-  crane.position.set(10, D(10), -5.5)
-  crane.rotation.y = 0.5
-  group.add(crane)
-  // 가운데 상부 구조(4층) + 마스트 + 연돌
+  // 앞 갑판: 차량 승강 해치 + 적재 차량 + 굴절 크레인 2기
+  hatch(group, 24, D(24), 12, 7.4, grey)
+  const vs = [['truck', 34, -4.6, 0], ['truck', 34, 4.6, 0], ['amph', 24, -6.2, 0], ['amph', 14.5, 5.8, 0], ['jeep', 39.5, 0, 0]]
+  for (const [k, x, z] of vs) {
+    const v = vehicle(k, k === 'amph' ? '#566152' : '#5e6b4a')
+    v.position.set(x, D(x) + 0.05, z)
+    group.add(v)
+  }
+  for (const [x, z, yaw] of [[11, -6.6, 2.6], [11, 6.6, -2.6]]) {
+    const c = knuckleCrane(grey, { reach: 11, yaw })
+    c.position.set(x, D(x), z)
+    group.add(c)
+  }
+  // 가운데 상부 구조(4층) + 함교 + 마스트 2개 + 연돌 2개
   const s0 = 6
-  const s1 = -28
+  const s1 = -30
   const y1 = D(-10) + 7.0
-  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.06, inset: 1.2 })
-  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.06, [0.55, 0.8])
-  const h2 = house(group, f, -10, s0 - 1, y1 + 3.4, grey, { hz: 7.4, y0: y1, slope: 0.1, cf: 2.6, windows: 1 })
+  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.06, inset: 1.2, ports: [0.35, 0.62] })
+  const h2 = house(group, f, -12, s0 - 1, y1 + 3.4, grey, { hz: 7.4, y0: y1, slope: 0.1, cf: 2.6, windows: 1 })
+  bridgeWings(group, s0 - 2.5, h2.yTop - 1.4, 7.0, 2.4, grey)
+  // 앞 함교 지붕 위 통합 마스트, 뒤쪽 보조 마스트
   pyramidMast(group, -4, h2.yTop, 9 + (up.radar ?? 0), 2.2, grey, up.radar ?? 0)
+  const am = new THREE.Group()
+  put(am, cyl(0.35, 0.5, 8, 8), paint(grey), 0, 4, 0)
+  const rb = radarBar(3.6)
+  rb.position.y = 8
+  am.add(rb)
+  am.position.set(-22, y1, 0)
+  group.add(am)
   for (const s of [-1, 1]) {
-    put(group, block(chamferRect(-23, -17, 1.4, 1.2, 0.4), y1, 3.6, 0.1), paint(dark), 0, 0, s * 4.2)
-    put(group, cyl(0.45, 0.5, 1.0, 10), M.black(), -19.5, y1 + 4.0, s * 4.2)
-    // 상륙정(LCM) 2척 — 다빗에 걸림
-    const lcm = new THREE.Group()
-    put(lcm, box(13, 2.2, 4.2), paint('#7c858b'), 0, 0, 0)
-    put(lcm, box(2.6, 1.8, 3.2), paint('#6f787e'), -4.6, 1.8, 0)
-    lcm.position.set(-10, D(-10) + 2.4, s * (f.halfBreadth(-10, D(-10)) - 1.6))
-    group.add(lcm)
-    const sd = satDome(0.9)
-    sd.position.set(-8, h2.yTop, s * 4.2)
-    group.add(sd)
+    const fg = new THREE.Group()
+    funnel(fg, -27.4, y1, 4.4, 2.4, 3.6, dark, { pipes: 1 })
+    fg.position.z = s * 4.4
+    group.add(fg)
   }
-  // 해궁 4셀(상부 구조 뒤)
+  for (const s of [-1, 1]) {
+    // 상륙정(LCM) — 01갑판 지붕 양옆 받침대 + 대빗
+    const lx = -18
+    const z = s * 5.7
+    const lcm = landingCraft(12.5)
+    lcm.position.set(lx, y1 + 0.6, z)
+    group.add(lcm)
+    for (const dx of [-4, 4]) put(group, box(0.6, 0.7, 3.4), M.dark(), lx + dx, y1 + 0.35, z)
+    davits(group, lx, y1, s * 7.9, 9, s, grey)
+    const sd = satDome(0.9)
+    sd.position.set(-9, h2.yTop, s * 4.2)
+    group.add(sd)
+    whip(group, -29, y1, s * 7.4, 8, s * 0.06)
+    const d = decoy()
+    d.position.set(s0 - 6, h2.yTop, s * 5.6)
+    group.add(d)
+  }
+  // 해궁 4셀(상부 구조 뒤 지붕)
   const v = vls(2, 2, 0.95)
-  v.position.set(-25, y1 + 0.05, 0)
+  v.position.set(-27.4, y1 + 0.05, 0)
   group.add(v)
   if ((up.ciws ?? 0) >= 1) {
     const c = ciwsGun()
     c.position.set(s0 - 3, h2.yTop, 0)
     group.add(c)
   }
-  // 넓은 비행갑판(헬기 2대 자리) + 선미 램프
+  // 넓은 비행갑판(헬기 2대 자리) + 선미 램프 문
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.4)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, true)
   const ramp = new THREE.Mesh(new THREE.PlaneGeometry(6, 4.4), M.shutter('#4a5056'))
   ramp.position.set(f.xAft - 0.05, D(f.xAft) - 2.6, 0)
   ramp.rotation.y = -Math.PI / 2
   group.add(ramp)
+  for (const s of [-1, 1]) put(group, box(0.3, 4.8, 0.35), paint(grey), f.xAft - 0.1, D(f.xAft) - 2.6, s * 3.2)
+  put(group, box(0.3, 0.35, 6.8), paint(grey), f.xAft - 0.1, D(f.xAft) - 0.2, 0)
+  hullPorts(group, f, -30, 6, D(-10) - 1.6, { pitch: 2.6 })
   deckRails(group, f, [[s0 + 1, f.xBow - 16], [f.xAft + 0.4, s1 - 0.4]])
   return finish(group, f, rotor)
 }
@@ -617,19 +663,20 @@ function trainingShip(up, team) {
   const s0 = gx - 8
   const s1 = -26
   const y1 = D(-4) + 8.0
-  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.05, inset: 1.4 })
-  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.05, [0.35, 0.62, 0.86])
+  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.05, inset: 1.4, ports: [0.3, 0.55] })
+  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.05, [0.82])
+  hullPorts(group, f, s1 - 4, s0 + 6, D(-4) - 1.4, { pitch: 2.0 })
+  hullPorts(group, f, s1 + 2, s0 + 2, D(-4) - 3.6, { pitch: 2.4 })
   const h2 = house(group, f, s1 + 8, s0 - 1, y1 + 3.0, grey, { hz: 9.0, y0: y1, slope: 0.08, cf: 3, windows: 0 })
   sideWindows(group, h2.poly, h2.base, 3.0, 0.08, [0.55])
   const h3 = house(group, f, s0 - 14, s0 - 2, y1 + 6.0, grey, { hz: 7.6, y0: y1 + 3.0, slope: 0.12, cf: 2.6, windows: 1 })
   pyramidMast(group, s0 - 10, h3.yTop, 9 + (up.radar ?? 0), 2.2, grey, up.radar ?? 0)
+  bridgeWings(group, s0 - 3, h3.yTop - 1.4, 7.2, 2.4, grey)
   funnel(group, -14, y1 + 3.0, 7, 5.6, 3.4, dark)
-  // 40mm 함포(함교 앞 단)
-  const g40 = new THREE.Group()
-  put(g40, cyl(1.0, 1.2, 0.7, 12), paint(grey), 0, 0.35, 0)
-  put(g40, box(1.8, 1.2, 1.6), paint(grey), 0, 1.2, 0)
-  put(g40, cyl(0.08, 0.1, 3.0, 8), M.dark(), 2.0, 1.4, 0).rotation.z = Math.PI / 2
-  g40.position.set(s0 + 1, D(s0 + 1) + 0.1, 0)
+  // 40mm 쌍열포(격납고 지붕, 뒤를 봄)
+  const g40 = twinGun(grey, 0.7)
+  g40.position.set(s1 + 3, y1, 0)
+  g40.rotation.y = Math.PI
   group.add(g40)
   for (const s of [-1, 1]) {
     const sd = satDome(0.9)
@@ -642,35 +689,19 @@ function trainingShip(up, team) {
   }
   sideBoats(group, f, -6, 8, 2.4)
   sideBoats(group, f, 10, 7, 2.4)
-  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 0.9, 5.4, dark)
+  hangarDoor(group, f, s1, f.halfBreadth(s1, D(s1)) * 0.9, 5.4, dark, grey)
+  // 선미 단정 램프 2개(트랜섬)
+  for (const s of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.4), M.shutter('#4a5056'))
+    r.position.set(f.xAft - 0.05, D(f.xAft) - 2.2, s * 4.2)
+    r.rotation.y = -Math.PI / 2
+    group.add(r)
+    put(group, box(0.3, 0.3, 3.8), paint(grey), f.xAft - 0.1, D(f.xAft) - 0.8, s * 4.2)
+  }
   flightDeck(group, f, f.xAft + 0.4, s1 - 0.1)
   const rotor = addHelo(group, f, f.xAft + 0.4, s1, true)
   deckRails(group, f, [[s0 + 1, f.xBow - 16], [f.xAft + 0.4, s1 - 0.4]])
   return finish(group, f, rotor)
-}
-
-// ── 보급 기둥(문형 킹포스트 + 붐 + 호스) ─────────────────
-function rasGantry(group, f, x, y, grey) {
-  const hz = f.halfBreadth(x, y) * 0.42
-  const P = paint(grey)
-  for (const s of [-1, 1]) put(group, box(1.2, 13, 1.2), P, x, y + 6.5, s * hz)
-  put(group, box(1.5, 1.2, hz * 2 + 1.2), P, x, y + 13, 0)
-  put(group, box(1.0, 0.6, hz * 2), P, x, y + 9, 0)
-  for (const s of [-1, 1]) {
-    const boom = put(group, cyl(0.22, 0.28, 9, 8), solid('#e0b23a'), x, y + 10, s * (hz + 3.2))
-    boom.rotation.x = s * 1.05
-    const hose = put(group, new THREE.TorusGeometry(1.4, 0.22, 6, 16, Math.PI), M.rubber(), x, y + 8, s * (hz + 2))
-    hose.rotation.y = Math.PI / 2
-    // 보급 받침대(갑판 가장자리)
-    put(group, box(2.4, 1.6, 0.8), P, x, y + 0.8, s * (f.halfBreadth(x, y) - 1.0))
-  }
-}
-
-function fuelPipes(group, x0, x1, y, zs) {
-  for (const z of zs) {
-    const p = put(group, cyl(0.42, 0.42, x1 - x0, 10), M.steel(), (x0 + x1) / 2, y + 0.7, z)
-    p.rotation.z = Math.PI / 2
-  }
 }
 
 // ── 군수지원함(aor, 26,000톤급 수출형) ─────────────────
@@ -683,10 +714,11 @@ function oiler(up, team) {
   const s0 = 58
   const s1 = 32
   const y1 = D(45) + 11
-  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.04, inset: 0.6 })
-  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.04, [0.3, 0.52, 0.74, 0.92])
+  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.04, inset: 0.6, ports: [0.3, 0.52, 0.74] })
+  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.04, [0.92])
   const h2 = house(group, f, s1 + 6, s0 - 1, y1 + 3.6, grey, { hz: f.halfBreadth(48, y1) + 0.6, y0: y1, slope: 0.05, cf: 2.6, windows: 1 })
   pyramidMast(group, s1 + 12, h2.yTop, 9 + (up.radar ?? 0), 2.4, grey, up.radar ?? 0)
+  bridgeWings(group, s0 - 2, h2.yTop - 1.4, f.halfBreadth(48, y1) - 0.2, 1.8, grey)
   funnel(group, s1 + 2, y1, 8, 7, 5, dark)
   for (const s of [-1, 1]) {
     const sd = satDome(1.0)
@@ -700,8 +732,11 @@ function oiler(up, team) {
   }
   sideBoats(group, f, s1 + 4, 7.5, 2.5)
   // 보급 구역(문형 기둥 3기 + 연료관 3줄)
-  for (const gx of [18, -2, -22]) rasGantry(group, f, gx, D(gx), grey)
-  fuelPipes(group, -40, 28, D(0), [-3.2, 0, 3.2])
+  for (const [k, gx] of [18, -2, -22].entries()) rasStation(group, gx, D(gx), f.halfBreadth(gx, D(gx)), grey, { h: 15, seed: k })
+  pipeRack(group, -40, 28, D(0), [-2.2, -1.2, 1.2, 2.2])
+  for (const hx of [8, -12]) {
+    hatch(group, hx, D(hx), 5, 4, grey)
+  }
   // 컨테이너
   const colors = ['#2f6f9f', '#c9553a', '#2f8a5a', '#d7a531']
   for (let i = 0; i < 6; i += 1) put(group, box(6, 2.6, 2.4), solid(colors[i % 4], { roughness: 0.7 }), -36 + (i % 3) * 6.4, D(-36) + 1.3 + Math.floor(i / 3) * 2.6, 7)
@@ -714,7 +749,7 @@ function oiler(up, team) {
     c.position.set(-52, D(-52) + 7.5, 0)
     group.add(c)
   }
-  hangarDoor(group, f, hx0, 13, 6, dark)
+  hangarDoor(group, f, hx0, 13, 6, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, hx0 - 0.2)
   const rotor = addHelo(group, f, f.xAft + 0.4, hx0, true)
   deckRails(group, f, [[s0 + 1, f.xBow - 18], [f.xAft + 0.4, hx0 - 0.4], [hx1 + 1, s1 - 1]])
@@ -731,12 +766,16 @@ function fastSupport(up, team) {
   const s0 = 62
   const s1 = 40
   const y1 = D(50) + 9
-  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.08, inset: 0.8 })
-  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.08, [0.5, 0.78])
+  const h1 = house(group, f, s1, s0, y1, grey, { slope: 0.08, inset: 0.8, ports: [0.4, 0.66] })
+  sideWindows(group, h1.poly, h1.base, y1 - h1.base, 0.08, [0.88])
   const h2 = house(group, f, s1 + 4, s0 - 1, y1 + 3.6, grey, { hz: 9.4, y0: y1, slope: 0.12, cf: 3, windows: 1 })
   pyramidMast(group, s1 + 10, h2.yTop, 11 + (up.radar ?? 0), 2.6, grey, up.radar ?? 0, { panels: true })
+  bridgeWings(group, s0 - 2.5, h2.yTop - 1.4, 9.0, 2.2, grey)
+  // 근접 방어포: 선수 쪽 높은 받침(공개 기사: 함수에 설치)
+  const cx = f.xBow - 22
+  put(group, block(chamferRect(cx - 2.4, cx + 2.4, 2.4, 0.8, 0.4), D(cx) - 0.2, 3.4, 0.12), paint(grey))
   const c = ciwsGun()
-  c.position.set(s0 - 3, h2.yTop, 0)
+  c.position.set(cx, D(cx) + 3.2, 0)
   group.add(c)
   for (const s of [-1, 1]) {
     const d = decoy()
@@ -747,13 +786,14 @@ function fastSupport(up, team) {
     group.add(sd)
   }
   // 보급 구역(문형 기둥 4기) + 연료관
-  for (const gx of [28, 8, -12, -32]) rasGantry(group, f, gx, D(gx), grey)
-  fuelPipes(group, -44, 36, D(0), [-3.4, 0, 3.4])
+  for (const [k, gx] of [28, 8, -12, -32].entries()) rasStation(group, gx, D(gx), f.halfBreadth(gx, D(gx)), grey, { h: 16, seed: k })
+  pipeRack(group, -40, 36, D(0), [-2.4, -1.3, 1.3, 2.4])
+  for (const hx of [18, -2, -22]) hatch(group, hx, D(hx), 5, 4, grey)
   // 뒤쪽 상부 구조·연돌·격납고
   const a0 = -42
   const a1 = -70
   const ya = D(-56) + 8
-  house(group, f, a1, a0, ya, grey, { slope: 0.06, inset: 0.8 })
+  house(group, f, a1, a0, ya, grey, { slope: 0.06, inset: 0.8, ports: [0.5] })
   funnel(group, -50, ya, 9, 8, 5, dark)
   sideBoats(group, f, -50, 7.5, 2.4)
   if ((up.ciws ?? 0) >= 1) {
@@ -761,7 +801,7 @@ function fastSupport(up, team) {
     c2.position.set(-62, ya, 0)
     group.add(c2)
   }
-  hangarDoor(group, f, a1, 14, 6.2, dark)
+  hangarDoor(group, f, a1, 14, 6.2, dark, grey)
   flightDeck(group, f, f.xAft + 0.4, a1 - 0.2)
   const rotor = addHelo(group, f, f.xAft + 0.4, a1, true)
   deckRails(group, f, [[s0 + 1, f.xBow - 20], [f.xAft + 0.4, a1 - 0.4], [a0 + 1, s1 - 1]])
