@@ -49,6 +49,14 @@ function render() {
       <h1 id="hub-title">어떤 함정을 만들어 볼까요?</h1>
       <p>물 위를 지키는 수상함, 물속을 지키는 잠수함. 설계실에서 시운전까지, 두 길 모두 같은 기록에 쌓여요.</p>
     </section>
+    <section class="hub-fleet hub-start" aria-labelledby="start-title">
+      <a class="game-card fleet" href="./flash-intern.html">
+        <span class="game-kind">처음이라면 여기부터 · 대학생 직무 체험</span>
+        <strong id="start-title">번개 인턴십</strong>
+        <span class="game-text">5초짜리 미니게임 12개로 기본설계부터 시운전까지 9개 직무를 맛보고, 나에게 맞는 직무 유형과 수료증을 받아요.</span>
+        <span class="game-foot"><em>약 2분</em><b aria-hidden="true">→</b></span>
+      </a>
+    </section>
     <section class="hub-split">
       <article class="side surface" style="--photo: url(${shipyard})" aria-labelledby="surface-title">
         <div class="side-head">

@@ -13,3 +13,4 @@ dist/*
 !dist/seafloor.html
 !dist/shipyard.html
 !dist/legacy/
+!dist/flash-intern.html
