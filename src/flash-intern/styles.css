@@ -31,7 +31,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .fi-title { display: grid; gap: 1.2rem; }
 .fi-hero { position: relative; border-radius: 1.4rem; overflow: hidden; min-height: min(36rem, 82svh); display: grid; align-items: end; border: 1px solid var(--line); isolation: isolate; }
 .fi-hero-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
-.fi-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, #0b1d2c22 0%, #0b1d2c55 40%, #0b1d2cf0 85%); }
+.fi-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #0b1d2cee 0%, #0b1d2caa 30%, #0b1d2c00 58%), linear-gradient(180deg, #0b1d2c00 0%, #0b1d2c00 55%, #0b1d2ccc 100%); }
 .fi-hero-copy { padding: clamp(1.2rem, 4vw, 2.6rem); display: grid; gap: .8rem; justify-items: start; max-width: 40rem; }
 .fi-hero h1 { font-size: clamp(3rem, 11vw, 5.6rem); line-height: .95; font-weight: 900; letter-spacing: -.04em;
   background: linear-gradient(100deg, #fff 30%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }

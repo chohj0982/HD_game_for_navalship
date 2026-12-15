@@ -1,4 +1,7 @@
 // 번개 인턴십 공통 그리기 도구 (논리 좌표 600×800)
+import { shipArt } from './ships.js'
+
+const TAU = Math.PI * 2
 export const W = 600
 export const H = 800
 export const FONT = '"Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic", system-ui, sans-serif'
@@ -62,75 +65,69 @@ export function waves(g, y, t, { color = C.sea, deep = C.seaDeep, amp = 6, len =
   g.stroke()
 }
 
-/**
- * 측면 함정 실루엣. kind: destroyer | opv | fast | sub | supply | amphib
- * 중심 (x, y)=수선 중앙, s=배율(길이 약 300*s)
- */
-export function shipSide(g, kind, x, y, s = 1, { hull = C.hull, top = C.deck, dark = C.hullDark } = {}) {
-  g.save()
-  g.translate(x, y)
-  g.scale(s, s)
-  g.lineJoin = 'round'
-  if (kind === 'sub') {
-    g.fillStyle = dark
-    rr(g, -150, -26, 290, 40, 20); g.fill()
-    g.fillStyle = hull
-    rr(g, -150, -26, 290, 22, [20, 20, 0, 0]); g.fill()
-    g.fillStyle = dark
-    g.beginPath(); g.moveTo(-40, -26); g.lineTo(-32, -64); g.lineTo(10, -64); g.lineTo(18, -26); g.closePath(); g.fill()
-    g.fillRect(-36, -50, 64, 4)
-    g.beginPath(); g.moveTo(-150, -6); g.lineTo(-184, -26); g.lineTo(-184, 14); g.closePath(); g.fill()
-    g.restore()
-    return
+/** 측면 함정: ships.js의 상세 일러스트로 그린다 (색 옵션은 무시) */
+export function shipSide(g, kind, x, y, s = 1, opts = {}) {
+  shipArt(g, kind, x, y, s, { palette: opts.palette, shadow: opts.shadow ?? true })
+}
+
+/** 하늘·구름·먼 산·바다가 있는 원경. horizon=수평선 y */
+export function skyScene(g, t, horizon, { mood = 'day', hills = true, to = H } = {}) {
+  const sky = mood === 'dusk'
+    ? [[0, '#24365e'], [0.55, '#c76b6b'], [1, '#ffc58a']]
+    : [[0, '#4aa3d6'], [0.7, '#a9dcf2'], [1, '#e6f6fc']]
+  const grd = g.createLinearGradient(0, 0, 0, horizon)
+  sky.forEach(([o, c]) => grd.addColorStop(o, c))
+  g.fillStyle = grd
+  g.fillRect(0, 0, W, horizon + 2)
+  const sunX = mood === 'dusk' ? 430 : 470, sunY = mood === 'dusk' ? horizon - 30 : horizon * 0.35
+  const sun = g.createRadialGradient(sunX, sunY, 4, sunX, sunY, 160)
+  sun.addColorStop(0, mood === 'dusk' ? '#fff1c8' : '#ffffff')
+  sun.addColorStop(0.12, mood === 'dusk' ? '#ffd08acc' : '#fffbe6cc')
+  sun.addColorStop(1, '#ffffff00')
+  g.fillStyle = sun
+  g.fillRect(0, 0, W, horizon)
+  g.fillStyle = mood === 'dusk' ? '#ffd9c255' : '#ffffffaa'
+  for (let k = 0; k < 4; k += 1) {
+    const cx = ((k * 190 + t * (8 + k * 3)) % (W + 240)) - 120, cy = 40 + k * 26 + (k % 2) * 18
+    if (cy > horizon - 30) continue
+    for (const [dx, dy, r] of [[0, 0, 26], [26, -8, 22], [50, 2, 24], [-24, 4, 18], [74, 6, 16]]) {
+      g.beginPath(); g.ellipse(cx + dx, cy + dy, r * 1.4, r * 0.7, 0, 0, TAU); g.fill()
+    }
   }
-  const L = kind === 'fast' ? 220 : kind === 'supply' ? 330 : kind === 'amphib' ? 320 : kind === 'opv' ? 280 : 300
-  const hb = kind === 'fast' ? 22 : 30
-  g.fillStyle = dark
-  g.beginPath()
-  g.moveTo(-L / 2, -hb)
-  g.lineTo(L / 2 + 18, -hb - 8)
-  g.lineTo(L / 2 - 14, 8)
-  g.lineTo(-L / 2 + 6, 8)
-  g.closePath()
-  g.fill()
-  g.fillStyle = hull
-  g.beginPath()
-  g.moveTo(-L / 2, -hb)
-  g.lineTo(L / 2 + 18, -hb - 8)
-  g.lineTo(L / 2 + 4, -hb + 10)
-  g.lineTo(-L / 2, -hb + 10)
-  g.closePath()
-  g.fill()
-  g.fillStyle = top
-  if (kind === 'destroyer') {
-    rr(g, -40, -hb - 38, 90, 38, 4); g.fill()
-    g.beginPath(); g.moveTo(-10, -hb - 38); g.lineTo(0, -hb - 92); g.lineTo(14, -hb - 92); g.lineTo(26, -hb - 38); g.fill()
-    rr(g, -110, -hb - 24, 50, 24, 3); g.fill()
-    g.fillRect(90, -hb - 14, 26, 10); g.fillRect(110, -hb - 12, 34, 4)
-  } else if (kind === 'opv') {
-    rr(g, 10, -hb - 40, 80, 40, 4); g.fill()
-    g.beginPath(); g.moveTo(40, -hb - 40); g.lineTo(48, -hb - 76); g.lineTo(58, -hb - 76); g.lineTo(66, -hb - 40); g.fill()
-    rr(g, -60, -hb - 30, 66, 30, 3); g.fill()
-    g.fillStyle = C.gold
-    g.fillRect(-138, -hb - 3, 70, 3)
-    g.fillStyle = top
-  } else if (kind === 'fast') {
-    rr(g, -10, -hb - 30, 70, 30, 6); g.fill()
-    g.fillRect(24, -hb - 52, 6, 22)
-    g.fillRect(70, -hb - 10, 16, 8)
-  } else if (kind === 'supply') {
-    rr(g, -150, -hb - 44, 60, 44, 4); g.fill()
-    for (const px of [-60, 0, 60]) { g.fillRect(px, -hb - 60, 6, 60); g.fillRect(px - 20, -hb - 60, 46, 5) }
-    rr(g, 110, -hb - 26, 40, 26, 3); g.fill()
-  } else if (kind === 'amphib') {
-    rr(g, 60, -hb - 46, 70, 46, 4); g.fill()
-    g.fillRect(84, -hb - 76, 8, 30)
-    g.fillStyle = '#8297a5'
-    g.fillRect(-160, -hb - 12, 210, 12)
-    g.fillStyle = top
-    rr(g, -140, -hb - 28, 40, 16, 3); g.fill(); rr(g, -90, -hb - 28, 40, 16, 3); g.fill()
+  if (hills) {
+    g.fillStyle = mood === 'dusk' ? '#4a3d5a' : '#7aa5b8'
+    g.beginPath(); g.moveTo(0, horizon)
+    for (let x = 0; x <= W; x += 20) g.lineTo(x, horizon - 10 - Math.abs(Math.sin(x * 0.011 + 1)) * 22 - Math.sin(x * 0.037) * 5)
+    g.lineTo(W, horizon); g.fill()
   }
-  g.restore()
+  const sea = g.createLinearGradient(0, horizon, 0, to)
+  sea.addColorStop(0, mood === 'dusk' ? '#5a6f93' : '#3d9bc7')
+  sea.addColorStop(0.4, mood === 'dusk' ? '#2f4a6e' : '#1f76a3')
+  sea.addColorStop(1, mood === 'dusk' ? '#132a44' : '#0b3f60')
+  g.fillStyle = sea
+  g.fillRect(0, horizon, W, to - horizon)
+  g.fillStyle = mood === 'dusk' ? '#ffd59a66' : '#ffffff55'
+  for (let k = 0; k < 26; k += 1) {
+    const yy = horizon + 6 + (k * k * 3) % Math.max(10, to - horizon - 10)
+    const ww = 10 + (k * 7) % 30
+    const xx = ((k * 97 + t * 14 * ((k % 3) + 1)) % (W + 60)) - 30
+    g.fillRect(xx, yy, ww * (1 + (yy - horizon) / 300), 1.5)
+  }
+}
+
+/** 배 앞을 덮는 반투명 물 (배가 물에 잠긴 것처럼 보이게) */
+export function waterFront(g, y, t, { alpha = 0.72, to = H, color = '31,118,163', width = W } = {}) {
+  const grd = g.createLinearGradient(0, y, 0, to)
+  grd.addColorStop(0, `rgba(${color},${alpha * 0.85})`)
+  grd.addColorStop(1, `rgba(11,50,80,${Math.min(1, alpha + 0.2)})`)
+  g.fillStyle = grd
+  g.beginPath(); g.moveTo(0, to)
+  for (let x = 0; x <= width; x += 8) g.lineTo(x, y + Math.sin(x / 34 + t * 2.4) * 2.2 + Math.sin(x / 13 - t * 3) * 1)
+  g.lineTo(width, to); g.closePath(); g.fill()
+  g.strokeStyle = '#ffffffaa'; g.lineWidth = 1.6
+  g.beginPath()
+  for (let x = 0; x <= width; x += 8) g.lineTo(x, y + Math.sin(x / 34 + t * 2.4) * 2.2 + Math.sin(x / 13 - t * 3) * 1)
+  g.stroke()
 }
 
 export function check(g, x, y, r = 22, color = C.green) {

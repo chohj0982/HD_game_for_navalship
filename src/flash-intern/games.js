@@ -1,7 +1,27 @@
 // 번개 인턴십 미니게임 12종. 한 판 5~7초, 직무 하나씩.
 // 인스턴스: update(dt, t) / draw(g, t) / down(x, y) / move(x, y) / up(x, y) / key(name, isDown), state: null | 'win' | 'lose'
 // key name: left right up down action 1..6
-import { W, H, C, rr, text, bg, blueprint, waves, shipSide, check, cross, keyHint } from './art.js'
+import { W, H, C, rr, text, bg, blueprint, shipSide, skyScene, waterFront, check, cross, keyHint } from './art.js'
+
+const lin = (g, y0, y1, a, b) => { const k = g.createLinearGradient(0, y0, 0, y1); k.addColorStop(0, a); k.addColorStop(1, b); return k }
+
+/** 선체 블록: 늑골·외판 이음·선행 의장 배관이 보이는 블록 */
+function hullBlock(g, x, y, w, h, { glow = false, seed = 0 } = {}) {
+  g.fillStyle = lin(g, y, y + h, '#a7b8c4', '#6b8191')
+  rr(g, x, y, w, h, 5); g.fill()
+  g.fillStyle = lin(g, y + h * 0.62, y + h, '#b23a3a', '#7d2427')
+  g.fillRect(x, y + h * 0.66, w, h * 0.34)
+  g.strokeStyle = '#ffffff33'; g.lineWidth = 1
+  for (let k = 1; k < 4; k += 1) { g.beginPath(); g.moveTo(x + w * k / 4, y + 3); g.lineTo(x + w * k / 4, y + h - 2); g.stroke() }
+  g.beginPath(); g.moveTo(x + 2, y + h * 0.33); g.lineTo(x + w - 2, y + h * 0.33); g.stroke()
+  g.strokeStyle = '#2f8fd0'; g.lineWidth = 3
+  g.beginPath(); g.moveTo(x + 8, y + 14 + (seed % 3) * 4); g.lineTo(x + w - 10, y + 14 + (seed % 3) * 4); g.stroke()
+  g.strokeStyle = '#e8c547'; g.lineWidth = 2
+  g.beginPath(); g.moveTo(x + 12 + (seed % 2) * 20, y + 8); g.lineTo(x + 12 + (seed % 2) * 20, y + h * 0.6); g.stroke()
+  g.fillStyle = '#ffffff40'; g.fillRect(x + 2, y + 1, w - 4, 2)
+  if (glow) { g.strokeStyle = '#ffd166'; g.lineWidth = 3; rr(g, x - 2, y - 2, w + 4, h + 4, 6); g.stroke() }
+}
+
 
 const TAU = Math.PI * 2
 const randInt = (rng, a, b) => a + Math.floor(rng() * (b - a + 1))
@@ -52,10 +72,16 @@ function stiffen(level, rng) {
       bg(g, '#1d3446', '#0e1e2b')
       const sx = Math.sin(t * 60) * shake * 6
       g.save(); g.translate(sx, 0)
-      const grd = g.createLinearGradient(0, 170, 0, 680)
-      grd.addColorStop(0, '#9fb3c1'); grd.addColorStop(1, '#6d8496')
+      g.fillStyle = '#00000055'; rr(g, 50, 176, 520, 520, 18); g.fill()
+      const grd = g.createLinearGradient(40, 160, 560, 680)
+      grd.addColorStop(0, '#b3c4cf'); grd.addColorStop(0.5, '#8ca1b0'); grd.addColorStop(1, '#647b8c')
       g.fillStyle = grd
       rr(g, 40, 160, 520, 520, 18); g.fill()
+      g.strokeStyle = '#ffffff55'; g.lineWidth = 2; rr(g, 42, 162, 516, 516, 17); g.stroke()
+      g.fillStyle = '#ffffff10'
+      for (let k = 0; k < 7; k += 1) { g.beginPath(); g.moveTo(40 + k * 90, 160); g.lineTo(80 + k * 90, 160); g.lineTo(k * 90 - 40, 680); g.lineTo(k * 90 - 80, 680); g.closePath(); g.fill() }
+      g.fillStyle = '#d7b46a'; g.fillRect(40, 418, 520, 4)
+      text(g, '외판 패널 · 늑골 간격 120', 300, 696, { size: 13, weight: 700, color: '#9fb6c4' })
       g.strokeStyle = '#ffffff30'; g.lineWidth = 2
       for (let y = 220; y < 680; y += 110) { g.beginPath(); g.moveTo(40, y); g.lineTo(560, y); g.stroke() }
       g.strokeStyle = '#3d5466'; g.lineWidth = 3
@@ -72,6 +98,9 @@ function stiffen(level, rng) {
           check(g, s.x + 34, s.y - 50, 17)
         } else {
           const p = 1 + Math.sin(t * 9 + i) * 0.12
+          const dent = g.createRadialGradient(s.x - 14, s.y - 14, 2, s.x, s.y, 46)
+          dent.addColorStop(0, '#ffffff66'); dent.addColorStop(0.5, '#00000000'); dent.addColorStop(1, '#00000044')
+          g.fillStyle = dent; g.beginPath(); g.arc(s.x, s.y, 46, 0, TAU); g.fill()
           const rg = g.createRadialGradient(s.x, s.y, 4, s.x, s.y, 58 * p)
           rg.addColorStop(0, '#ff5d6cee'); rg.addColorStop(0.55, '#ff8a5c88'); rg.addColorStop(1, '#ff8a5c00')
           g.fillStyle = rg
@@ -137,24 +166,41 @@ function balance(level, rng) {
       if (b) move(b)
     },
     draw(g, t) {
-      bg(g, '#7cc4e6', '#d9f1fb')
+      skyScene(g, t, cy + 40)
       g.save(); g.translate(cx, cy); g.rotate(heel)
-      g.fillStyle = C.hullDark
-      g.beginPath(); g.moveTo(-210, -40); g.lineTo(210, -40); g.lineTo(196, 60); g.quadraticCurveTo(180, 130, 60, 140); g.lineTo(-60, 140); g.quadraticCurveTo(-180, 130, -196, 60); g.closePath(); g.fill()
-      g.fillStyle = '#c0392b'
-      g.beginPath(); g.moveTo(-200, 40); g.lineTo(200, 40); g.lineTo(196, 60); g.quadraticCurveTo(180, 130, 60, 140); g.lineTo(-60, 140); g.quadraticCurveTo(-180, 130, -196, 60); g.closePath(); g.fill()
-      g.fillStyle = C.deck; g.fillRect(-214, -46, 428, 8)
-      g.fillStyle = '#dfe8ee'; rr(g, -26, -120, 52, 74, 6); g.fill()
-      g.fillStyle = '#9fb0bc'; g.fillRect(-4, -168, 8, 50); g.fillRect(-22, -150, 44, 5)
+      const hullShape = () => { g.beginPath(); g.moveTo(-212, -40); g.lineTo(212, -40); g.lineTo(198, 60); g.quadraticCurveTo(182, 132, 60, 142); g.lineTo(-60, 142); g.quadraticCurveTo(-182, 132, -198, 60); g.closePath() }
+      hullShape(); g.fillStyle = lin(g, -40, 142, '#9aa7b1', '#4d5a64'); g.fill()
+      g.save(); hullShape(); g.clip()
+      g.fillStyle = lin(g, 40, 142, '#a33535', '#5a1a1d'); g.fillRect(-220, 40, 440, 110)
+      g.fillStyle = '#1c2228'; g.fillRect(-220, 36, 440, 5)
+      g.fillStyle = '#ffffff22'; g.fillRect(-220, -40, 440, 3)
+      // 내부 구획(단면) 힌트
+      g.strokeStyle = '#ffffff26'; g.lineWidth = 2
+      g.beginPath(); g.moveTo(-190, 20); g.lineTo(190, 20); g.moveTo(-150, 90); g.lineTo(150, 90); g.moveTo(0, -40); g.lineTo(0, 142); g.stroke()
+      g.restore()
+      g.fillStyle = '#5f6b74'; g.fillRect(-216, -46, 432, 7)
+      g.strokeStyle = '#d9e2e8'; g.lineWidth = 1.5
+      g.beginPath(); g.moveTo(-216, -56); g.lineTo(-216, -46); g.moveTo(216, -56); g.lineTo(216, -46); g.moveTo(-216, -54); g.lineTo(-180, -54); g.moveTo(216, -54); g.lineTo(180, -54); g.stroke()
+      g.fillStyle = lin(g, -126, -46, '#c3ced6', '#8996a0')
+      g.beginPath(); g.moveTo(-34, -46); g.lineTo(-28, -122); g.lineTo(28, -122); g.lineTo(34, -46); g.closePath(); g.fill()
+      g.fillStyle = '#1a2a36'; g.fillRect(-22, -112, 44, 8)
+      g.fillStyle = '#9fd6ff55'; g.fillRect(-22, -112, 44, 2)
+      g.fillStyle = lin(g, -170, -122, '#b4c0c9', '#7f8c96')
+      g.beginPath(); g.moveTo(-16, -122); g.lineTo(-10, -172); g.lineTo(10, -172); g.lineTo(16, -122); g.closePath(); g.fill()
+      g.fillStyle = '#3a4650'; g.fillRect(-2, -196, 4, 24); g.fillRect(-14, -186, 28, 3)
       g.fillStyle = C.ink; g.beginPath(); g.arc(0, 30, 6, 0, TAU); g.fill()
+      text(g, 'G', 0, 30, { size: 9, color: '#fff' })
       for (const b of boxes) {
-        g.fillStyle = b.side === 1 ? '#f4a261' : '#f4a261'
-        rr(g, b.x - 20, -86, 40, 40, 5); g.fill()
-        g.strokeStyle = '#8a4b1f'; g.lineWidth = 2; g.strokeRect(b.x - 14, -80, 28, 28)
-        g.beginPath(); g.moveTo(b.x - 14, -80); g.lineTo(b.x + 14, -52); g.stroke()
+        const bx = b.x - 20
+        g.fillStyle = '#00000033'; g.fillRect(bx + 3, -48, 40, 3)
+        g.fillStyle = lin(g, -86, -46, '#ffb36b', '#d9792f')
+        rr(g, bx, -86, 40, 40, 4); g.fill()
+        g.strokeStyle = '#9a4d16'; g.lineWidth = 1.5
+        for (let k = 1; k < 5; k += 1) { g.beginPath(); g.moveTo(bx + k * 8, -84); g.lineTo(bx + k * 8, -48); g.stroke() }
+        g.fillStyle = '#ffffff55'; g.fillRect(bx + 2, -85, 36, 2)
       }
       g.restore()
-      waves(g, cy + 40, t, { color: '#2a8fbf', deep: '#0d4d70', amp: 5 })
+      waterFront(g, cy + 40, t, { alpha: 0.62 })
       // 경사계
       g.save(); g.translate(W / 2, 205)
       g.fillStyle = '#0b1d2ccc'; rr(g, -150, -70, 300, 112, 16); g.fill()
@@ -243,12 +289,15 @@ function pipes(level, rng) {
         rr(g, cxp - cell / 2 + 4, cyp - cell / 2 + 4, cell - 8, cell - 8, 10); g.fill()
         g.save(); g.translate(cxp, cyp); g.rotate(p.spin)
         const arms = [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]].filter(([m]) => p.cur & m)
-        for (const [width, color] of [[34, '#2b3f4f'], [24, '#a9bccb'], i < flow ? [12, '#4fc3ff'] : [0, '']]) {
+        for (const [width, color] of [[34, '#2b3f4f'], [24, '#a9bccb'], [8, '#d8e4ec'], i < flow ? [12, '#4fc3ff'] : [0, '']]) {
           if (!width) continue
           g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'
           for (const [, ax, ay] of arms) { g.beginPath(); g.moveTo(0, 0); g.lineTo(ax * cell / 2, ay * cell / 2); g.stroke() }
         }
-        g.fillStyle = '#2b3f4f'; g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fill()
+        g.fillStyle = '#5d7384'
+        for (const [, ax, ay] of arms) { const fx = ax * (cell / 2 - 6), fy = ay * (cell / 2 - 6); g.save(); g.translate(fx, fy); g.rotate(Math.atan2(ay, ax)); g.fillRect(-3, -20, 6, 40); g.restore() }
+        g.fillStyle = lin(g, -12, 12, '#c3d3dd', '#4b6273'); g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.fill()
+        g.fillStyle = '#2b3f4f'; g.beginPath(); g.arc(0, 0, 5, 0, TAU); g.fill()
         g.restore()
       })
       g.strokeStyle = '#4fc3ff'; g.lineWidth = 12; g.lineCap = 'round'
@@ -308,12 +357,22 @@ function power(level, rng) {
     },
     draw(g, t) {
       bg(g, '#14283a', '#0a1824')
-      g.fillStyle = '#22394d'; rr(g, 40, 180, 140, 520, 16); g.fill()
+      g.fillStyle = lin(g, 180, 700, '#2b4760', '#182b3c'); rr(g, 40, 180, 140, 520, 16); g.fill()
+      g.strokeStyle = '#ffffff22'; g.lineWidth = 2; rr(g, 46, 186, 128, 508, 12); g.stroke()
+      g.fillStyle = '#0b1d2c88'
+      for (let k = 0; k < 10; k += 1) rr(g, 150, 224 + k * 46, 18, 30, 3), g.fill()
+      g.fillStyle = '#59e39a'; for (let k = 0; k < 10; k += 1) g.fillRect(156, 230 + k * 46 + (k % 3) * 6, 6, 8)
       text(g, '배전반', 110, 205, { size: 17, color: '#cfe2ee' })
       g.fillStyle = '#ffffff0c'; rr(g, 380, 180, 180, 520, 16); g.fill()
       for (const [i, j] of links) {
-        g.strokeStyle = left[i].color; g.lineWidth = 10; g.lineCap = 'round'
+        g.lineCap = 'round'
+        g.strokeStyle = left[i].color + '55'; g.lineWidth = 20
         g.beginPath(); g.moveTo(140, pos(i)); g.bezierCurveTo(280, pos(i), 320, pos(j), 430, pos(j)); g.stroke()
+        g.strokeStyle = left[i].color; g.lineWidth = 10; g.stroke()
+        g.strokeStyle = '#ffffffaa'; g.lineWidth = 2; g.stroke()
+        const pt = (now * 0.8 + i * 0.3) % 1, bx = (1 - pt) ** 3 * 140 + 3 * (1 - pt) ** 2 * pt * 280 + 3 * (1 - pt) * pt * pt * 320 + pt ** 3 * 430
+        const by = (1 - pt) ** 3 * pos(i) + 3 * (1 - pt) ** 2 * pt * pos(i) + 3 * (1 - pt) * pt * pt * pos(j) + pt ** 3 * pos(j)
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, 5, 0, TAU); g.fill()
       }
       if (drag) {
         g.strokeStyle = left[drag.i].color; g.lineWidth = 10; g.lineCap = 'round'
@@ -436,12 +495,17 @@ function anchor(level, rng) {
     up() { release() },
     key(name, isDown) { if (name === 'action') { if (isDown) holding = true; else release() } },
     draw(g, t) {
-      bg(g, '#8fd3ef', '#cdeefa')
-      waves(g, ship, t, { color: '#2a86b4', deep: '#0b3550', amp: 4, to: H })
-      g.fillStyle = '#c9a66b'
+      skyScene(g, t, ship, { to: H })
+      g.fillStyle = '#ffffff0c'
+      for (let i = 0; i < 5; i += 1) { g.beginPath(); g.moveTo(60 + i * 120, ship); g.lineTo(20 + i * 120 + Math.sin(t + i) * 16, seabed); g.lineTo(70 + i * 120, seabed); g.closePath(); g.fill() }
+      g.fillStyle = lin(g, seabed - 10, H, '#c9a66b', '#7d6440')
       g.beginPath(); g.moveTo(0, H)
       for (let x = 0; x <= W; x += 20) g.lineTo(x, seabed + Math.sin(x * 0.03) * 8)
       g.lineTo(W, H); g.fill()
+      g.fillStyle = '#a5864f'
+      for (let k = 0; k < 9; k += 1) { g.beginPath(); g.ellipse((k * 83) % W, seabed + 18 + (k % 3) * 14, 10 + (k % 4) * 4, 4, 0, 0, TAU); g.fill() }
+      g.strokeStyle = '#3f8a5a'; g.lineWidth = 3; g.lineCap = 'round'
+      for (const sx of [40, 120, 470, 560]) { g.beginPath(); g.moveTo(sx, seabed + 4); g.quadraticCurveTo(sx + Math.sin(t * 2 + sx) * 10, seabed - 26, sx + 4, seabed - 48); g.stroke() }
       shipSide(g, 'opv', 250, ship, 0.9)
       const hx = 360, hy = ship - 14
       const depthPx = seabed - hy - 10
@@ -458,6 +522,7 @@ function anchor(level, rng) {
       g.beginPath(); g.moveTo(0, -24); g.lineTo(0, 4); g.stroke()
       g.beginPath(); g.arc(0, -8, 16, Math.PI * 0.15, Math.PI * 0.85); g.stroke()
       g.restore()
+      waterFront(g, ship, t, { alpha: 0.28 })
       // 게이지
       const gx = 520, gy = 300, gh = 360
       g.fillStyle = '#0b1d2ccc'; rr(g, gx - 30, gy - 40, 76, gh + 70, 14); g.fill()
@@ -499,34 +564,53 @@ function crane(level, rng) {
     },
     down: drop,
     key(name, isDown) { if (isDown && name === 'action') drop() },
-    draw(g) {
-      bg(g, '#f2c38b', '#9fd3ea')
-      g.fillStyle = '#5c6b76'; g.fillRect(0, floor, W, H - floor)
-      g.fillStyle = '#46535d'; g.fillRect(0, floor, W, 10)
+    draw(g, t) {
+      skyScene(g, t, floor - 40, { mood: 'dusk', hills: false, to: floor })
+      // 먼 조선소 실루엣
+      g.fillStyle = '#3b3550'
+      g.fillRect(0, floor - 70, W, 30)
+      for (const [bx, bh] of [[80, 120], [250, 90], [420, 140]]) {
+        g.fillRect(bx, floor - 70 - bh, 6, bh); g.fillRect(bx - 50, floor - 74 - bh, 120, 6)
+        g.fillRect(bx + 60, floor - 70 - bh * 0.8, 3, bh * 0.8)
+      }
+      g.fillStyle = '#ffd59a'
+      for (let k = 0; k < 14; k += 1) g.fillRect((k * 47) % W, floor - 60 + (k % 3) * 6, 3, 2)
+      g.fillStyle = lin(g, floor, H, '#5c6b76', '#2f3a42'); g.fillRect(0, floor, W, H - floor)
+      g.fillStyle = '#46535d'; g.fillRect(0, floor, W, 8)
+      g.strokeStyle = '#ffd16655'; g.lineWidth = 3; g.setLineDash([18, 14])
+      g.beginPath(); g.moveTo(0, floor + 40); g.lineTo(W, floor + 40); g.stroke(); g.setLineDash([])
       for (let i = 0; i < 5; i += 1) {
         if (i === gapI) {
+          g.fillStyle = `rgba(255,209,102,${0.12 + Math.sin(t * 8) * 0.06})`
+          g.fillRect(x0 + i * slotW + 4, floor - 90, slotW - 8, 90)
           g.strokeStyle = '#ffd166'; g.setLineDash([10, 8]); g.lineWidth = 3
           g.strokeRect(x0 + i * slotW + 4, floor - 90, slotW - 8, 90); g.setLineDash([])
           continue
         }
-        g.fillStyle = i % 2 ? '#6f8696' : '#7d95a6'
-        rr(g, x0 + i * slotW + 2, floor - 90, slotW - 4, 90, 4); g.fill()
-        g.fillStyle = '#c0392b'; g.fillRect(x0 + i * slotW + 2, floor - 30, slotW - 4, 30)
+        hullBlock(g, x0 + i * slotW + 2, floor - 90, slotW - 4, 90, { seed: i })
       }
       // 골리앗 크레인
-      g.fillStyle = '#ffd166'
-      g.fillRect(20, 160, 24, floor - 160); g.fillRect(W - 44, 160, 24, floor - 160)
-      g.fillRect(10, 140, W - 20, 34)
-      g.fillStyle = '#e0b04e'; for (let k = 30; k < W - 30; k += 40) g.fillRect(k, 146, 22, 22)
-      g.fillStyle = '#2b3f4f'; rr(g, x - 40, 172, 80, 30, 6); g.fill()
-      g.strokeStyle = '#2b3f4f'; g.lineWidth = 3
-      g.beginPath(); g.moveTo(x - 20, 202); g.lineTo(x - 30, falling ? 260 : y - 10); g.moveTo(x + 20, 202); g.lineTo(x + 30, falling ? 260 : y - 10); g.stroke()
+      const leg = (lx) => {
+        g.fillStyle = lin(g, 160, floor, '#ffd166', '#d9a23a'); g.fillRect(lx, 160, 24, floor - 160)
+        g.strokeStyle = '#b9832a'; g.lineWidth = 2
+        for (let yy = 190; yy < floor; yy += 40) { g.beginPath(); g.moveTo(lx, yy); g.lineTo(lx + 24, yy + 20); g.stroke() }
+        g.fillStyle = '#2b3f4f'; g.fillRect(lx - 6, floor - 12, 36, 12)
+      }
+      leg(20); leg(W - 44)
+      g.fillStyle = lin(g, 136, 176, '#ffe08a', '#e0a83e'); g.fillRect(10, 136, W - 20, 40)
+      g.strokeStyle = '#b9832a'; g.lineWidth = 2
+      for (let k = 14; k < W - 20; k += 24) { g.beginPath(); g.moveTo(k, 138); g.lineTo(k + 12, 174); g.lineTo(k + 24, 138); g.stroke() }
+      g.fillStyle = '#ffffff'; g.font = '900 15px system-ui'; g.textAlign = 'center'; g.fillText('900 t', W / 2, 160)
+      g.fillStyle = '#2b3f4f'; rr(g, x - 42, 176, 84, 28, 6); g.fill()
+      g.fillStyle = '#ffb35c'; g.fillRect(x - 4, 180, 8, 6)
+      g.strokeStyle = '#1d2c38'; g.lineWidth = 2.5
+      const hookY = falling ? 260 : y - 6
+      g.beginPath(); g.moveTo(x - 24, 204); g.lineTo(x - 34, hookY); g.moveTo(x + 24, 204); g.lineTo(x + 34, hookY); g.moveTo(x - 8, 204); g.lineTo(x - 12, hookY); g.moveTo(x + 8, 204); g.lineTo(x + 12, hookY); g.stroke()
+      if (!falling) { g.fillStyle = '#00000030'; g.beginPath(); g.ellipse(x, floor - 2, 46, 6, 0, 0, TAU); g.fill() }
       g.save(); g.translate(x, y + 45); g.rotate(tilt)
-      g.fillStyle = '#8fa7b8'; rr(g, -slotW / 2 + 4, -45, slotW - 8, 90, 4); g.fill()
-      g.fillStyle = '#c0392b'; g.fillRect(-slotW / 2 + 4, 15, slotW - 8, 30)
-      g.strokeStyle = '#ffffff44'; g.lineWidth = 2; g.strokeRect(-slotW / 2 + 12, -37, slotW - 24, 40)
+      hullBlock(g, -slotW / 2 + 4, -45, slotW - 8, 90, { glow: true, seed: 7 })
       g.restore()
-      text(g, '마지막 블록! 빈자리 위에서 내려놓아요', W / 2, 118, { size: 20, color: '#2b1d0e' })
+      text(g, '마지막 블록! 빈자리 위에서 내려놓아요', W / 2, 112, { size: 20, color: '#fff', stroke: '#2b1d3088' })
       keyHint(g, '탭 또는 Space로 내리기', 740)
     },
   }
@@ -624,6 +708,9 @@ function channel(level, rng) {
     },
     draw(g, t) {
       bg(g, '#1c7cab', '#0f4f74')
+      const glint = g.createRadialGradient(470, 120, 10, 470, 120, 380)
+      glint.addColorStop(0, '#ffffff38'); glint.addColorStop(1, '#ffffff00')
+      g.fillStyle = glint; g.fillRect(0, 0, W, H)
       g.strokeStyle = '#ffffff14'; g.lineWidth = 2
       for (let i = 0; i < 18; i += 1) {
         const yy = ((i * 61 + world * 0.9) % (H + 40)) - 20
@@ -650,12 +737,29 @@ function channel(level, rng) {
         }
       }
       // 항적과 함정
-      g.strokeStyle = '#ffffff55'; g.lineWidth = 6
-      g.beginPath(); g.moveTo(x - 10, shipY + 40); g.lineTo(x - 30 - vx * 0.05, H); g.moveTo(x + 10, shipY + 40); g.lineTo(x + 30 - vx * 0.05, H); g.stroke()
+      g.fillStyle = '#ffffff30'
+      g.beginPath(); g.moveTo(x - 14, shipY + 40); g.lineTo(x - 46 - vx * 0.05, H); g.lineTo(x + 46 - vx * 0.05, H); g.lineTo(x + 14, shipY + 40); g.closePath(); g.fill()
+      g.strokeStyle = '#ffffffaa'; g.lineWidth = 4
+      g.beginPath(); g.moveTo(x - 12, shipY + 40); g.lineTo(x - 40 - vx * 0.05, H); g.moveTo(x + 12, shipY + 40); g.lineTo(x + 40 - vx * 0.05, H); g.stroke()
+      g.fillStyle = '#ffffffcc'
+      g.beginPath(); g.moveTo(x - 4, shipY - 62); g.quadraticCurveTo(x - 26, shipY - 30, x - 22, shipY); g.lineTo(x - 18, shipY - 20); g.quadraticCurveTo(x - 14, shipY - 46, x, shipY - 60); g.fill()
+      g.beginPath(); g.moveTo(x + 4, shipY - 62); g.quadraticCurveTo(x + 26, shipY - 30, x + 22, shipY); g.lineTo(x + 18, shipY - 20); g.quadraticCurveTo(x + 14, shipY - 46, x, shipY - 60); g.fill()
       g.save(); g.translate(x, shipY); g.rotate(vx * 0.0012)
-      g.fillStyle = crashed ? C.red : '#e3edf3'
-      g.beginPath(); g.moveTo(0, -56); g.quadraticCurveTo(20, -20, 17, 44); g.lineTo(-17, 44); g.quadraticCurveTo(-20, -20, 0, -56); g.fill()
-      g.fillStyle = '#7f97a8'; rr(g, -9, -10, 18, 28, 4); g.fill()
+      g.fillStyle = '#00000033'
+      g.beginPath(); g.moveTo(6, -52); g.quadraticCurveTo(28, -14, 25, 50); g.lineTo(-9, 50); g.closePath(); g.fill()
+      const deckG = g.createLinearGradient(-20, 0, 20, 0)
+      deckG.addColorStop(0, crashed ? '#b83a46' : '#7c8994'); deckG.addColorStop(0.5, crashed ? C.red : '#b4c0c9'); deckG.addColorStop(1, crashed ? '#b83a46' : '#7c8994')
+      g.fillStyle = deckG
+      g.beginPath(); g.moveTo(0, -60); g.quadraticCurveTo(21, -22, 18, 46); g.lineTo(-18, 46); g.quadraticCurveTo(-21, -22, 0, -60); g.fill()
+      g.strokeStyle = '#e8eef2'; g.lineWidth = 1.2; g.stroke()
+      g.fillStyle = '#5f6b74'; g.beginPath(); g.arc(0, -36, 6, 0, TAU); g.fill()
+      g.strokeStyle = '#3a4650'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, -38); g.lineTo(0, -54); g.stroke()
+      g.fillStyle = '#8a97a1'; rr(g, -10, -22, 20, 34, 4); g.fill()
+      g.fillStyle = '#1a2a36'; g.fillRect(-8, -20, 16, 4)
+      g.fillStyle = '#2b3138'; g.fillRect(-4, 4, 8, 6)
+      g.fillStyle = '#5f6b74'; g.fillRect(-15, 22, 30, 22)
+      g.strokeStyle = '#ffd166'; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 33, 8, 0, TAU); g.stroke()
+      text(g, 'H', 0, 33, { size: 9, color: '#ffd166' })
       g.restore()
       text(g, '빨강·초록 부표 사이를 지나가요', W / 2, 138, { size: 20, color: '#e9f8ff', stroke: '#0b1d2c88' })
       keyHint(g, '화면 왼쪽·오른쪽을 누르고 있기 · 키보드 ←→', 744)
@@ -680,6 +784,9 @@ function noise(level, rng) {
     key(name, isDown) { if (!isDown) return; const k = Number(name) - 1; if (k >= 0 && k < 6) choose(k) },
     draw(g, t) {
       bg(g, '#2a2f3a', '#14171d')
+      g.strokeStyle = '#ffffff0a'; g.lineWidth = 1
+      for (let x = 0; x < W; x += 24) { g.beginPath(); g.moveTo(x, 190); g.lineTo(x + 40, H); g.stroke() }
+      g.fillStyle = '#6b7883'; g.fillRect(0, 186, W, 6)
       names.forEach((name, i) => {
         const shaking = i === loud
         const ox = shaking ? Math.sin(t * 70) * amp : 0
@@ -687,10 +794,21 @@ function noise(level, rng) {
         g.save(); g.translate(cellX(i) + ox, cellY(i) + oy)
         g.fillStyle = picked === i ? (i === loud ? '#59e39a44' : '#ff5d6c44') : '#ffffff10'
         rr(g, -118, -64, 236, 128, 16); g.fill()
-        g.fillStyle = ['#7f97a8', '#5ec8f2', '#c9a7ff', '#7fe3c7', '#ffb35c', '#9ec5ff'][i]
-        rr(g, -60, -34, 74, 50, 8); g.fill()
-        g.fillStyle = '#ffffff55'; g.beginPath(); g.arc(-23, -9, 15, 0, TAU); g.fill()
-        g.fillStyle = '#394552'; g.fillRect(-68, 16, 90, 8)
+        const col = ['#7f97a8', '#5ec8f2', '#c9a7ff', '#7fe3c7', '#ffb35c', '#9ec5ff'][i]
+        g.fillStyle = '#00000044'; g.beginPath(); g.ellipse(-22, 26, 50, 6, 0, 0, TAU); g.fill()
+        g.fillStyle = '#394552'; g.fillRect(-70, 14, 96, 10)
+        g.fillStyle = '#56636e'; for (const bx of [-64, 14]) g.fillRect(bx, 10, 6, 6)
+        g.fillStyle = lin(g, -36, 14, col, '#3a4650')
+        rr(g, -62, -36, 78, 50, 9); g.fill()
+        g.fillStyle = '#ffffff40'; g.fillRect(-58, -34, 70, 3)
+        g.strokeStyle = '#00000040'; g.lineWidth = 1.5
+        for (let k = 0; k < 5; k += 1) { g.beginPath(); g.moveTo(-54 + k * 8, -26); g.lineTo(-54 + k * 8, 6); g.stroke() }
+        g.fillStyle = '#e9eef2'; g.beginPath(); g.arc(-4, -12, 12, 0, TAU); g.fill()
+        g.fillStyle = '#2b3138'; g.beginPath(); g.arc(-4, -12, 9, 0, TAU); g.fill()
+        g.strokeStyle = shaking && picked < 0 ? '#ff5d6c' : '#59e39a'; g.lineWidth = 2
+        g.beginPath(); g.moveTo(-4, -12); g.lineTo(-4 + Math.cos(-2.2 + (shaking ? Math.sin(t * 40) * 0.6 + 1.4 : 0.3)) * 8, -12 + Math.sin(-2.2 + (shaking ? Math.sin(t * 40) * 0.6 + 1.4 : 0.3)) * 8); g.stroke()
+        g.strokeStyle = '#8a97a1'; g.lineWidth = 5
+        g.beginPath(); g.moveTo(16, -20); g.lineTo(28, -20); g.lineTo(28, -60); g.stroke()
         text(g, `${i + 1}`, 60, -24, { size: 22, color: '#ffffffaa' })
         text(g, name, 60, 10, { size: 19, color: '#fff' })
         g.restore()
@@ -734,7 +852,11 @@ function buoyancy(level) {
       for (let d = 0; d <= 8; d += 1) { const yy = 180 + d * 60; text(g, `${d * 25}m`, 34, yy, { size: 13, weight: 600, color: '#ffffff66' }); g.fillStyle = '#ffffff33'; g.fillRect(60, yy, 12, 2) }
       text(g, '작전 심도', W - 70, mid, { size: 16, color: out ? C.red : C.green })
       for (const b of bubbles) { g.strokeStyle = `rgba(255,255,255,${b.life})`; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, 5, 0, TAU); g.stroke() }
-      shipSide(g, 'sub', 300, y + 6, 0.95, { hull: '#4a5966', dark: '#262f37' })
+      g.fillStyle = '#04121b'
+      g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 30) g.lineTo(x, 700 + Math.sin(x * 0.02) * 18 + Math.sin(x * 0.07) * 6); g.lineTo(W, H); g.fill()
+      g.fillStyle = '#ffffff22'
+      for (let k = 0; k < 30; k += 1) { const px = (k * 73 + t * 10) % W, py = (k * 131 + t * (6 + k % 4)) % H; g.fillRect(px, py, 2, 2) }
+      shipSide(g, 'sub', 300, y + 6, 0.95)
       text(g, '탭할 때마다 밸러스트를 불어 살짝 떠올라요', W / 2, 140, { size: 20, color: '#d9f3ff' })
       keyHint(g, '초록 띠 안에 머물기 · 탭 또는 Space', 740)
     },
@@ -765,7 +887,7 @@ function order(level, rng) {
     debug: () => ({ answer: options.indexOf(req.kind) }),
     down(x, y) { const i = options.findIndex((_, k) => Math.abs(y - cardY(k)) < 62 && x > 40 && x < 560); if (i >= 0) choose(i) },
     key(name, isDown) { if (!isDown) return; const k = Number(name) - 1; if (k >= 0 && k < 3) choose(k) },
-    draw(g) {
+    draw(g, t) {
       bg(g, '#efe6d2', '#d9cdb3')
       g.fillStyle = '#fffaf0'; rr(g, 40, 130, 520, 120, 14); g.fill()
       g.strokeStyle = '#c94f4f'; g.lineWidth = 3; g.strokeRect(470, 145, 72, 30)
@@ -778,8 +900,10 @@ function order(level, rng) {
         g.fillStyle = state === 'ok' ? '#d9f7e3' : state === 'bad' ? '#ffe0e3' : '#ffffffcc'
         rr(g, 40, y - 60, 520, 120, 16); g.fill()
         g.save(); g.beginPath(); g.rect(40, y - 60, 330, 120); g.clip()
-        g.fillStyle = '#a9d6ea'; g.fillRect(40, y + 22, 330, 38)
-        shipSide(g, kind, 205, y + 26, 0.58, { hull: '#56697a', top: '#b7c4ce', dark: '#33444f' })
+        g.fillStyle = lin(g, y - 60, y + 22, '#cfeaf6', '#f4fbfe'); g.fillRect(40, y - 60, 330, 82)
+        g.fillStyle = lin(g, y + 22, y + 60, '#3d9bc7', '#1f76a3'); g.fillRect(40, y + 22, 330, 38)
+        shipSide(g, kind, 205, kind === 'sub' ? y + 34 : y + 24, 0.58)
+        waterFront(g, y + 24, 0, { alpha: 0.55, to: y + 60 })
         g.restore()
         text(g, `${i + 1}`, 400, y, { size: 26, color: '#9b8a70' })
         text(g, KIND_NAME[kind], 480, y, { size: 24, color: '#2b241a' })
