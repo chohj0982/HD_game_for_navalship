@@ -4,6 +4,7 @@
 import { SPECS } from './specs.js'
 import { DEFAULT_SYSTEMS, normalizeSystems, systemsCost, systemsMods } from './systems.js'
 
+import { SEA_MISSIONS } from './sea-missions.js'
 export const BUDGET = 110
 export const MAX_SHIPS = 4
 
@@ -318,6 +319,9 @@ MISSIONS.push(
     ],
   },
 )
+
+// 한반도 주변 실제 해저지형 작전 5개(황해·남해·동해·동중국해·태평양). 자유 작전에서 고른다.
+MISSIONS.push(...SEA_MISSIONS)
 
 export const CAMPAIGN = [
   {

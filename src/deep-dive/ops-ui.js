@@ -2,7 +2,8 @@
 import { findSub, subPlans, subStats } from './fleet.js'
 import { paintSubPlan } from './fleet-art.js'
 import { statBars } from './fleet-ui.js'
-import { act, canAttack, cols, detectRange, distance, findMission, isLand, missions, newOps, previewDetection, reachable, rows, signature, sonarRange } from './ops.js'
+import { act, canAttack, cols, detectRange, distance, findMission, isDeepWater, isLand, isShoal, missions, newOps, previewDetection, reachable, rows, seabedAt, signature, sonarRange } from './ops.js'
+import { paintRelief } from '../seafloor/paint.js'
 import { subSprite } from './sub-sprite.js'
 
 function unlockedMission(save, mission) {
@@ -49,15 +50,16 @@ export function mountOpsPrep(app, save, { onLaunch, writeSave }) {
                 const open = unlockedMission(save, candidate)
                 const best = save.ops?.[candidate.id]
                 return `<button class="route-card" type="button" data-mission="${candidate.id}" aria-pressed="${candidate.id === mission.id}" ${open ? '' : 'disabled'}>
-                  <span class="route-art ops-art" aria-hidden="true"><i></i><i></i><b></b></span>
+                  ${candidate.real ? `<canvas class="route-art sea-art" width="160" height="112" data-sea-thumb="${candidate.id}" aria-hidden="true"></canvas>` : '<span class="route-art ops-art" aria-hidden="true"><i></i><i></i><b></b></span>'}
                   <span><strong>${candidate.title}</strong><small>${open ? candidate.brief : '해역 정찰 훈련 성공 후 열려요'}</small></span>
-                  <span class="route-time">${best ? `${best.grade} · ${best.score}` : candidate.rank}</span></button>`
+                  <span class="route-time" ${candidate.sea ? `style="--sea:${candidate.sea.color}" data-sea` : ''}>${best ? `${best.grade} · ${best.score}` : candidate.rank}</span></button>`
               }).join('')}
             </div>
             <button class="primary ops-launch" type="button" data-launch>${sub.short} 출동 <span aria-hidden="true">→</span></button>
           </section>
         </div>
       </section>`
+    for (const thumb of app.querySelectorAll('[data-sea-thumb]')) paintRelief(thumb, findMission(thumb.dataset.seaThumb).real)
     for (const tile of app.querySelectorAll('[data-pick-sub]')) {
       const candidate = findSub(tile.dataset.pickSub)
       paintSubPlan(tile.querySelector('canvas'), candidate, { installed: save.fleet[candidate.id], tail: save.tails[candidate.id] ?? candidate.cls.tail })
@@ -118,6 +120,7 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
             <button class="utility" type="button" data-depth="deep">깊게 · 변온층 아래</button>
             <button class="utility" type="button" data-depth="shallow">잠망경 심도</button>
           </div>
+          ${mission.real ? `<p class="ops-seabed" data-seabed style="--sea:${mission.sea.color}"></p>` : ''}
           <p class="ops-preview" role="status" aria-live="polite"></p>
           <div class="ops-actions">
             <button class="primary" type="button" data-confirm disabled>이동 확정 <span aria-hidden="true">→</span></button>
@@ -162,6 +165,13 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
     app.querySelector('[data-alerts]').innerHTML = [0, 1, 2].map((i) => `<i data-on="${i < ops.alerts}"></i>`).join('')
     app.querySelector('[data-observed]').textContent = `${ops.observed.length} / ${mission.objectives.length}`
     for (const button of app.querySelectorAll('[data-depth]')) button.setAttribute('aria-pressed', String(button.dataset.depth === ops.depth))
+    const shoalHere = isShoal(mission, ops.pos.c, ops.pos.r)
+    app.querySelector('[data-depth="deep"]').disabled = shoalHere || ops.done
+    const seabed = app.querySelector('[data-seabed]')
+    if (seabed) {
+      const d = seabedAt(mission, ops.pos.c, ops.pos.r)
+      seabed.innerHTML = `<b>현재 칸 수심 약 ${d.toLocaleString()}m</b> · ${shoalHere ? '얕은 바다: 깊게 잠항 불가' : isDeepWater(mission, ops.pos.c, ops.pos.r) ? '깊은 바다: 깊게 잠항하면 소음 −1' : '대륙붕: 보통'}`
+    }
     app.querySelector('[data-op="snorkel"]').disabled = ops.depth !== 'shallow' || ops.done
     app.querySelector('[data-op="attack"]').disabled = !canAttack(ops) || ops.done
     app.querySelector('[data-op="listen"]').disabled = ops.done
@@ -172,7 +182,9 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
     const unknown = ops.enemies.filter((enemy) => !enemy.seen).length
     if (ops.done) preview.textContent = ''
     else if (selected) {
-      preview.innerHTML = `<b>${action.steps}칸 이동</b> · 축전지 −${[1, 4, 8, 13][action.steps]} · 소음 ${Math.max(0, sig + 2)}<br>${risky.length ? `<span class="warn">보이는 함정 ${risky.length}척의 탐지 범위 안이에요</span>` : '보이는 함정에게는 들키지 않을 것 같아요'}${unknown ? ` · 안 보이는 함정 ${unknown}척` : ''}`
+      const dest = seabedAt(mission, selected.c, selected.r)
+      const destNote = dest == null ? '' : ` · 도착 수심 약 ${dest.toLocaleString()}m${isShoal(mission, selected.c, selected.r) && ops.depth === 'deep' ? '(얕아서 부상)' : ''}`
+      preview.innerHTML = `<b>${action.steps}칸 이동</b> · 축전지 −${[1, 4, 8, 13][action.steps]} · 소음 ${Math.max(0, sig + 2)}${destNote}<br>${risky.length ? `<span class="warn">보이는 함정 ${risky.length}척의 탐지 범위 안이에요</span>` : '보이는 함정에게는 들키지 않을 것 같아요'}${unknown ? ` · 안 보이는 함정 ${unknown}척` : ''}`
     } else {
       preview.innerHTML = `이동할 칸을 누르세요. 멀리 갈수록, 얕을수록 시끄러워요.${ops.depth === 'shallow' ? '<br>잠망경 심도: 정찰점을 관측할 수 있지만 탐지 거리 +1' : '<br>깊은 심도: 조용하지만 정찰점 관측은 못 해요'}`
     }
@@ -201,6 +213,15 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
     ctx.restore()
   }
 
+  // 실제 해역: 공개 수심 음영 해도를 지도 바탕으로 한 번만 그려 둔다.
+  let relief = null
+  if (mission.real) {
+    relief = document.createElement('canvas')
+    relief.width = cols * 64
+    relief.height = rows * 64
+    paintRelief(relief, mission.real)
+  }
+
   function render(time) {
     const { width, height, ratio } = size
     const { cell, ox, oy } = cellGeometry()
@@ -209,11 +230,32 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
     sea.addColorStop(0, '#0f4a68'); sea.addColorStop(1, '#082a40')
     ctx.fillStyle = sea
     ctx.fillRect(0, 0, width, height)
+    if (relief) {
+      ctx.drawImage(relief, ox, oy, cell * cols, cell * rows)
+      ctx.fillStyle = 'rgba(4,22,36,.28)'
+      ctx.fillRect(ox, oy, cell * cols, cell * rows)
+    }
     const center = (c, r) => [ox + (c + .5) * cell, oy + (r + .5) * cell]
     const reach = ops.done ? new Map() : reachable(ops)
     for (let c = 0; c < cols; c += 1) for (let r = 0; r < rows; r += 1) {
       const x = ox + c * cell
       const y = oy + r * cell
+      if (relief && isLand(mission, c, r)) {
+        ctx.fillStyle = 'rgba(52,72,48,.55)'
+        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2)
+        ctx.strokeStyle = 'rgba(20,30,20,.5)'
+        ctx.strokeRect(x + .5, y + .5, cell - 1, cell - 1)
+        continue
+      }
+      if (relief && isShoal(mission, c, r)) {
+        // 얕은 바다: 사선 무늬(깊게 잠항 불가)
+        ctx.save()
+        ctx.beginPath(); ctx.rect(x, y, cell, cell); ctx.clip()
+        ctx.strokeStyle = 'rgba(255,240,200,.22)'
+        ctx.lineWidth = 1
+        for (let k = -cell; k < cell; k += cell / 5) { ctx.beginPath(); ctx.moveTo(x + k, y + cell); ctx.lineTo(x + k + cell, y); ctx.stroke() }
+        ctx.restore()
+      }
       if (isLand(mission, c, r)) {
         ctx.fillStyle = '#4f6b4a'
         ctx.beginPath(); ctx.roundRect(x + 3, y + 3, cell - 6, cell - 6, cell * .3); ctx.fill()
@@ -239,6 +281,35 @@ export function mountOps(app, save, sub, mission, { onFinish, reduce }) {
     ctx.fillStyle = '#ffd38f'
     ctx.font = `800 ${Math.max(9, cell * .18)}px system-ui`
     ctx.fillText('귀환', hx - cell * .38, hy - cell * .26)
+    // 실제 해역 지명(섬은 흰색, 해저 지형은 하늘색 기울임)
+    if (mission.real) {
+      const r0 = mission.real
+      // 격자보다 작은 섬: 칸 안에 작은 섬 모양
+      for (const isl of mission.islands.filter((i) => i.unresolved)) {
+        const [x, y] = center(isl.c, isl.r)
+        const k = isl.tiny ? .16 : .28
+        ctx.fillStyle = '#6f8c5f'
+        ctx.beginPath(); ctx.ellipse(x, y + cell * .08, cell * k * 1.2, cell * k, -.3, 0, Math.PI * 2); ctx.fill()
+        ctx.fillStyle = '#9bb27a'
+        ctx.beginPath(); ctx.ellipse(x - cell * k * .2, y + cell * .04, cell * k * .6, cell * k * .45, -.3, 0, Math.PI * 2); ctx.fill()
+      }
+      ctx.textAlign = 'center'
+      for (const f of mission.labels) {
+        const isl = mission.islands.find((i) => i.name === f.name)
+        let x = ox + ((f.lon - r0.west) / (r0.east - r0.west)) * cell * cols
+        let y = oy + ((r0.north - f.lat) / (r0.north - r0.south)) * cell * rows
+        if (isl) [x, y] = center(isl.c, isl.r)
+        const under = f.kind !== 'island'
+        ctx.font = `${under ? 'italic 600' : '800'} ${Math.max(10, cell * .2)}px system-ui`
+        ctx.lineWidth = 3
+        ctx.strokeStyle = 'rgba(2,16,26,.8)'
+        const ly = y - cell * (isl ? .18 : .4)
+        ctx.strokeText(f.name, x, ly)
+        ctx.fillStyle = under ? 'rgba(190,232,255,.85)' : '#fff'
+        ctx.fillText(f.name, x, ly)
+      }
+      ctx.textAlign = 'start'
+    }
     // 정찰점
     for (const objective of mission.objectives) {
       const [x, y] = center(objective.c, objective.r)

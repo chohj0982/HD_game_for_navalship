@@ -145,16 +145,39 @@ export function isLand(mission, cell) {
   return cell.c < 0 || cell.r < 0 || cell.c >= mission.cols || cell.r >= mission.rows || mission.land.includes(key(cell))
 }
 
+// ── 해저지형(실제 해역 작전만). mission.depth = { 'c,r': 수심 m }. 수치 경계는 게임 가정이다. ──
+export const SHOAL_DEPTH = 40
+export const DEEP_DEPTH = 200
+export const depthOf = (mission, cell) => mission.depth?.[key(cell)] ?? null
+
+/** 잠수함이 잠항한 채 들어갈 수 없는 얕은 바다인지. */
+export function isShoal(mission, cell) {
+  const d = depthOf(mission, cell)
+  return d != null && d < SHOAL_DEPTH
+}
+
+/** 이 함이 그 칸에 못 들어가는지: 육지, 그리고 잠수함에게는 얕은 바다. */
+export function blockedFor(mission, unit, cell) {
+  return isLand(mission, cell) || (unit?.kind === 'sub' && isShoal(mission, cell))
+}
+
+/** 깊은 바다(변온층 아래)에 숨은 잠수함의 추가 정숙. */
+export function depthStealth(mission, target, cell = target.pos) {
+  if (target.kind !== 'sub') return 0
+  const d = depthOf(mission, cell)
+  return d != null && d >= DEEP_DEPTH ? 1 : 0
+}
+
 export function unitAt(state, cell) {
   return alive(state).find((u) => same(u.pos, cell)) ?? null
 }
 
 /** viewer 함이 target을 찾는 거리. 잠수함은 소나로만, 수상함은 레이더·소나 중 긴 쪽. 상대 정숙만큼 줄고 최소 1. */
-export function senseRange(viewerStats, target, targetStats = target.stats) {
+export function senseRange(viewerStats, target, targetStats = target.stats, extraStealth = 0) {
   // 수상 표적을 소나로 들을 때는 추진 방식의 소음(quiet)이 거리를 바꾼다
   const range = target.kind === 'sub' ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
   if (range <= 0) return 0
-  return Math.max(1, range - targetStats.stealth)
+  return Math.max(1, range - targetStats.stealth - extraStealth)
 }
 
 export function visibleTo(state, side, target, { baseSensors = false, baseStealth = false, noQuiet = false } = {}) {
@@ -162,7 +185,8 @@ export function visibleTo(state, side, target, { baseSensors = false, baseStealt
   if (target.revealed > 0) return true
   let targetStats = baseStealth ? target.base : target.stats
   if (noQuiet) targetStats = { ...targetStats, quiet: 0 }
-  return alive(state, side).some((v) => distance(v.pos, target.pos) <= senseRange(baseSensors ? v.base : v.stats, target, targetStats))
+  const hide = depthStealth(state.mission, target)
+  return alive(state, side).some((v) => distance(v.pos, target.pos) <= senseRange(baseSensors ? v.base : v.stats, target, targetStats, hide))
 }
 
 export function canHit(attacker, target, stats = attacker.stats) {
@@ -196,7 +220,7 @@ export function reachable(state, unit) {
     for (const cell of frontier) {
       for (const n of neighbors(cell)) {
         const k = key(n)
-        if (seen.has(k) || isLand(state.mission, n)) continue
+        if (seen.has(k) || blockedFor(state.mission, unit, n)) continue
         const occupant = unitAt(state, n)
         if (occupant && occupant.side !== unit.side) continue
         const path = [...seen.get(key(cell)), n]
@@ -484,7 +508,7 @@ function shortestStep(state, unit, goal) {
     if (same(cell, goal)) break
     for (const n of neighbors(cell)) {
       const k = key(n)
-      if (prev.has(k) || isLand(state.mission, n)) continue
+      if (prev.has(k) || blockedFor(state.mission, unit, n)) continue
       prev.set(k, cell)
       queue.push(n)
     }
@@ -559,7 +583,7 @@ function planScore(state, unit, cell) {
     if (f.convoy || !visibleTo(state, side, f)) continue
     const d = distance(cell, f.pos)
     if (unit.kind === 'sub') {
-      if (d <= senseRange(f.stats, unit, fakeStats)) score -= 9
+      if (d <= senseRange(f.stats, unit, fakeStats, depthStealth(state.mission, unit, cell))) score -= 9
     } else if (canHit(f, unit) && d <= canHit(f, unit) + f.stats.move) score -= 2.5
   }
   // 아직 아무도 안 보이면 상대 쪽으로 천천히
