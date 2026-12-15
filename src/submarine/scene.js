@@ -339,16 +339,17 @@ void main(){
     if (dive) {
       this.scene.background = DEEP
       this.scene.environment = this.envDive
-      this.scene.environmentIntensity = 0.55
+      this.scene.environmentIntensity = 0.75
       this.scene.fog = new THREE.FogExp2(0x0a3550, 0.0052)
       this.sun.color.set(0xcff3ff)
       this.sun.intensity = 3.4
       this.sun.position.set(18, 90, 30)
       this.hemi.color.set(0x7cc8ec)
-      this.hemi.groundColor.set(0x020a12)
-      this.hemi.intensity = 0.9
+      // 물속 산란광: 아래쪽도 완전히 검지 않게 푸른 반사광을 깐다
+      this.hemi.groundColor.set(0x0b3348)
+      this.hemi.intensity = 1.15
       this.rim.color.set(0x3fa7e0)
-      this.rim.intensity = 1.4
+      this.rim.intensity = 1.9
       this.rim.position.set(-60, -10, -50)
       this.renderer.toneMappingExposure = 1.15
       this.bloom.enabled = true

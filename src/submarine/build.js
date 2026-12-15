@@ -484,14 +484,13 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     }
   }
 
-  // 측면 소나 배열(어두운 띠)
+  // 측면 소나 배열: 검은 줄 대신 선체 위에 낮게 볼록 솟은 긴 덮개 패널(가장자리·양끝은 선체로 스며듦)
   if (cls.flank) {
-    const flankMat = solid(0x1a1d20, { roughness: 0.4, clearcoat: 0.4, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
+    const flankMat = solid(0x2a2e33, { roughness: 0.52, clearcoat: 0.3 }, uniforms)
     for (const side of [1, -1]) {
       // 1·2차 측면도의 옆구리 선: 선체 중앙선보다 아래, 함수 뒤에서 기관실 앞까지 길게
-      const a = side > 0 ? 1.84 : -1.96
-      const band = new THREE.Mesh(hullBand(cls, L * 0.17, L * 0.72, a, a + 0.12, 0.035, 8, 60), flankMat)
-      band.receiveShadow = true
+      const a = side > 0 ? 1.82 : -1.98
+      const band = shadowed(new THREE.Mesh(hullBand(cls, L * 0.17, L * 0.72, a, a + 0.16, D * 0.012, 18, 120, { bulge: true }), flankMat))
       group.add(band)
     }
   }

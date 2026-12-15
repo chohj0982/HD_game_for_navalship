@@ -37,7 +37,7 @@ export function hullGeometry(cls, radial = 128, lengthwise = 220) {
 }
 
 /** 선체 일부 구간·각도 범위만 감싸는 띠(소나창, 구획 표시 등). */
-export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, lengthwise = 60) {
+export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, lengthwise = 60, { bulge = false } = {}) {
   const positions = []
   const uvs = []
   const index = []
@@ -45,7 +45,15 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
     const s = s0 + (s1 - s0) * (j / lengthwise)
     for (let i = 0; i <= radial; i += 1) {
       const phi = phi0 + (phi1 - phi0) * (i / radial)
-      const r = sectionRadius(cls, s, phi) + lift
+      // bulge: 가운데가 볼록하고 가장자리·양끝이 선체로 스며드는 패널(측면 소나 덮개 등)
+      let h = lift
+      if (bulge) {
+        const across = Math.sin(Math.PI * (i / radial)) ** 0.6
+        const t = j / lengthwise
+        const along = Math.min(1, Math.min(t, 1 - t) / 0.04) ** 0.7
+        h = 0.004 + lift * across * along
+      }
+      const r = sectionRadius(cls, s, phi) + h
       positions.push(sToX(cls, s), r * Math.cos(phi) + bowDrop(cls, s), r * Math.sin(phi))
       uvs.push(i / radial, j / lengthwise)
     }
