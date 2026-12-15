@@ -76,6 +76,14 @@ function render() {
         <span class="game-foot"><em>3~8분</em><b aria-hidden="true">→</b></span>
       </a>
     </section>
+    <section class="hub-archive" aria-labelledby="archive-title">
+      <h2 id="archive-title">이전 시제품 보관함</h2>
+      <p>처음 기획 단계에서 만든 시제품이에요. 지금 게임들의 출발점이라 함께 보관해요.</p>
+      <div class="archive-links">
+        <a href="./legacy/pipe-trial.html"><strong>내 배 만들기 · 배관 시제품</strong><span>세면실 급수·밸브 점검구 요구에서 시운전 보고까지 (첫 인계 시제품)</span></a>
+        <a href="./legacy/overhaul.html"><strong>함정사업부 직무 탐험 · 창정비</strong><span>설계·생산·품질 미션과 3D 함정 업그레이드 슬롯 창정비 미션</span></a>
+      </div>
+    </section>
     <section class="hub-compare" aria-labelledby="compare-title">
       <h2 id="compare-title">수상함과 잠수함, 무엇이 다를까요?</h2>
       <div class="compare-grid" role="table" aria-label="수상함과 잠수함 비교">

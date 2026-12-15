@@ -1,5 +1,24 @@
 # 첫 출항까지 · 함정사업부 직무 탐험
 
+## 게임 목록 (통합 저장소)
+
+수상함 편(공동개발자)과 잠수함 편, 함대 전략·조선소·지도까지 모든 게임을 이 저장소 한 곳에서 관리합니다. `npm ci && npm run build` 후 `dist/hub.html`(게임 센터)에서 모두 열 수 있고, 각 HTML은 단일 파일이라 내려받아 오프라인으로도 실행됩니다. 개발 서버는 `npm run dev`.
+
+| 게임 | 편 | 단일 HTML | 소스 |
+| --- | --- | --- | --- |
+| 게임 센터 (허브·통합 기록) | 공통 | [dist/hub.html](dist/hub.html) | `src/hub/` |
+| 첫 출항까지 (네 단계 직무 체험) | 수상함 | [dist/index.html](dist/index.html) | `src/*.js` |
+| 도크 점프 | 수상함 | [dist/dock-jump.html](dist/dock-jump.html) | `src/dock-jump/` |
+| 조선소 블록 탑재 (3D) | 수상함 | [dist/shipyard.html](dist/shipyard.html) | `src/shipyard/` |
+| 첫 잠항까지 | 잠수함 | [dist/sub-mission.html](dist/sub-mission.html) | `src/sub-mission/` |
+| 딥 다이브 | 잠수함 | [dist/deep-dive.html](dist/deep-dive.html) | `src/deep-dive/` |
+| 3D 잠수함 도크 | 잠수함 | [dist/submarine.html](dist/submarine.html) | `src/submarine/` |
+| 오션 커맨드 (함대 전략) | 공통 | [dist/fleet-ops.html](dist/fleet-ops.html) | `src/fleet-ops/` |
+| 한반도 해저지형 지도 | 공통 | [dist/seafloor.html](dist/seafloor.html) | `src/seafloor/` |
+| 이전 시제품: 배관·창정비 | 보관 | [dist/legacy/](dist/legacy/) | 빌드본만 남음 (`public/legacy/`) |
+
+`warship-lab.html`은 군함 3D 모델 검수용 개발 페이지로, 개발 서버에서만 엽니다.
+
 ## 도크 점프
 
 함정사업부 신입이 요구서, 작업도, 설비 블록을 인계하며 시운전 구간까지 달리는 모바일 러너입니다. 점프와 슬라이드로 장애물을 피하면서 체력을 관리합니다. 완주하면 모은 부품으로 함정 컬렉션을 채우고, 다음 판에는 자신의 최고 기록을 따라 달립니다. [도크 점프 단일 HTML](dist/dock-jump.html)

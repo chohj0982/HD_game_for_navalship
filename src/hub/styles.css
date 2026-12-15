@@ -93,3 +93,13 @@ a:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
 .game-card.fleet { border-color: #ffd16666; background: linear-gradient(120deg, #123f5ccc, #0b2436cc); }
 .game-card.fleet:hover { border-color: #ffd166; }
 .game-card.fleet strong { font-size: 1.35rem; }
+
+/* 이전 시제품 보관함 */
+.hub-archive { max-width: 72rem; margin: 1.5rem auto 0; padding: 0 1rem; }
+.hub-archive h2 { margin: 0 0 .3rem; font-size: 1.05rem; }
+.hub-archive p { margin: 0 0 .7rem; font-size: .85rem; opacity: .75; }
+.archive-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .6rem; }
+.archive-links a { display: grid; gap: .2rem; padding: .75rem .9rem; border-radius: 12px; border: 1px dashed #ffffff40; color: inherit; text-decoration: none; background: #ffffff0a; }
+.archive-links a:hover, .archive-links a:focus-visible { border-style: solid; background: #ffffff14; }
+.archive-links strong { font-size: .92rem; }
+.archive-links span { font-size: .78rem; opacity: .75; }

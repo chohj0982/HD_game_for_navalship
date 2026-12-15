@@ -12,3 +12,4 @@ dist/*
 .cache/
 !dist/seafloor.html
 !dist/shipyard.html
+!dist/legacy/
