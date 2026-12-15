@@ -3,11 +3,15 @@ import './styles.css'
 import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
 import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
 import { COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
-import { key, same } from './hex.js'
+import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
 import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
+<<<<<<< HEAD
 import { paintRelief } from '../seafloor/paint.js'
 import { alive, attack, canUseSkill, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+=======
+import { FORMATIONS, alive, attack, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+>>>>>>> origin/claude/project-thread-5w0e0d
 import * as simAll from './sim.js'
 import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -624,6 +628,12 @@ class Battle {
         <div class="banner" hidden></div>
         <footer class="dock">
           <div class="unit-card"></div>
+          <div class="fleet-bar" role="group" aria-label="함대 지휘">
+            <button class="ghost small toggle" data-act="fleet" aria-pressed="false" title="여러 척을 골라 한꺼번에 움직이고 쏘기 (F)">함대 지휘</button>
+            <button class="ghost small" data-act="all" title="움직일 수 있는 우리 함 모두 고르기 (A)">전체 선택</button>
+            <span class="form-pick">${Object.entries(FORMATIONS).map(([id, f]) => `<button class="ghost small" data-form="${id}" aria-pressed="${id === 'keep'}" title="${f.note} (${f.key})">${f.name}</button>`).join('')}</span>
+            <button class="ghost small" data-act="undo" disabled title="공격·대기 전 이동 되돌리기 (Z)">↶ 되돌리기</button>
+          </div>
           <div class="actions">
             <button class="ghost" data-act="next">다음 함</button>
             <button class="ghost" data-act="skill" disabled>지휘</button>
@@ -636,8 +646,15 @@ class Battle {
         </footer>
       </section>`
     const $ = (s) => ui.querySelector(s)
-    this.el = { round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]'), dash: $('[data-act="dash"]') }
+    this.group = []
+    this.formation = 'keep'
+    this.fleetMode = false
+    this.el = { fleet: $('[data-act="fleet"]'), undo: $('[data-act="undo"]'), forms: [...ui.querySelectorAll('[data-form]')], formPick: $('.form-pick'), round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]'), dash: $('[data-act="dash"]') }
     $('[data-act="dash"]').onclick = () => this.dash()
+    $('[data-act="fleet"]').onclick = () => this.toggleFleet()
+    $('[data-act="all"]').onclick = () => this.selectAll()
+    $('[data-act="undo"]').onclick = () => this.undo()
+    for (const b of ui.querySelectorAll('[data-form]')) b.onclick = () => this.setFormation(b.dataset.form)
     $('[data-act="end"]').onclick = () => this.endTurn()
     $('[data-act="wait"]').onclick = () => {
       if (!this.sel || this.busy) return
@@ -670,9 +687,21 @@ class Battle {
           waitUnit(this.state, this.sel)
           this.nextUnit()
         }
-      } else if (e.key === 'Escape') this.select(null)
+      } else if (e.key === 'Escape') {
+        if (this.fleetMode) this.toggleFleet(false)
+        else this.select(null)
+      } else if (e.key === 'f' || e.key === 'F') this.toggleFleet()
+      else if (e.key === 'a' || e.key === 'A') this.selectAll()
+      else if (e.key === 'z' || e.key === 'Z') this.undo()
+      else {
+        const form = Object.entries(FORMATIONS).find(([, f]) => f.key === e.key)
+        if (form) this.setFormation(form[0])
+      }
     }
     addEventListener('keydown', this.keys)
+    this.shiftKeys = (e) => { this.shiftHeld = e.shiftKey }
+    addEventListener('keydown', this.shiftKeys)
+    addEventListener('keyup', this.shiftKeys)
   }
 
   menu() {
@@ -696,6 +725,8 @@ class Battle {
 
   leave(next) {
     removeEventListener('keydown', this.keys)
+    removeEventListener('keydown', this.shiftKeys)
+    removeEventListener('keyup', this.shiftKeys)
     battle = null
     next()
   }
@@ -707,13 +738,15 @@ class Battle {
   select(id, focus = true) {
     this.sel = id
     this.pending = null
+    this.pendingCell = null
+    this.plan = null
     const u = id && this.unit(id)
     if (u && focus) this.w.focusOn(u.pos)
     this.refresh()
   }
 
   nextUnit(force = false) {
-    const list = combatants(this.state, 'blue').filter((u) => !u.acted)
+    const list = combatants(this.state, 'blue').filter((u) => !u.acted && (!u.moved || targetsFrom(this.state, u).length))
     if (!list.length) {
       this.select(null)
       return
@@ -731,8 +764,15 @@ class Battle {
     const occupant = unitAt(st, cell)
     const visible = occupant && (occupant.side === 'blue' || visibleTo(st, 'blue', occupant))
     const sel = this.sel && this.unit(this.sel)
+    if (this.fleetMode) return this.pickFleet(cell, occupant, visible)
     if (visible && occupant.side === 'blue' && !occupant.convoy) {
       sfx('ui')
+      if (this.shiftHeld && sel && sel.id !== occupant.id) {
+        // Shift+클릭: 지금 함과 함께 함대 지휘로
+        this.group = [sel.id, occupant.id]
+        this.toggleFleet(true, false)
+        return
+      }
       this.select(occupant.id, false)
       return
     }
@@ -761,9 +801,12 @@ class Battle {
         await this.w.animateMove(sel.id, ev.path)
         this.busy = false
         this.pending = null
-        // 이동 뒤 쏠 표적이 없으면 행동 끝
+        if (ev.mine) {
+          this.w.floatText(this.w.worldPos(sel.id, 2), `기뢰 접촉 -${ev.mine.dmg}`, 'hit')
+          this.w.setMines(st.mines)
+        }
+        // 이동 뒤 쏠 표적이 없으면 다음 함으로(이 함은 눌러서 되돌리기 가능)
         if (!targetsFrom(st, sel).length) {
-          waitUnit(st, sel.id)
           this.refresh()
           await wait(150)
           this.nextUnit()
@@ -773,6 +816,149 @@ class Battle {
     }
     this.inspect = null
     this.pending = null
+    this.refresh()
+  }
+
+  // ── 함대 지휘 ─────────────────────────────────────
+  movableGroup() {
+    return this.group.map((id) => this.unit(id)).filter((u) => u && !u.disabled && !u.acted && !u.convoy)
+  }
+
+  toggleFleet(on = !this.fleetMode, seed = true) {
+    if (this.busy) return
+    this.fleetMode = on
+    if (on && seed && !this.group.length) {
+      const first = this.sel && this.unit(this.sel)
+      this.group = first && !first.acted && first.side === 'blue' ? [first.id] : []
+      if (!this.group.length) this.selectAll(false)
+    }
+    if (!on) this.group = []
+    this.pendingCell = null
+    this.plan = null
+    this.pending = null
+    sfx('ui')
+    this.refresh()
+  }
+
+  selectAll(render = true) {
+    if (this.busy) return
+    const list = combatants(this.state, 'blue').filter((u) => !u.acted)
+    // 기함: 지금 고른 함이 있으면 그 함, 없으면 첫 함
+    const flag = list.find((u) => u.id === this.sel) ?? list[0]
+    this.group = flag ? [flag.id, ...list.filter((u) => u.id !== flag.id).map((u) => u.id)] : []
+    this.fleetMode = true
+    this.pendingCell = null
+    this.plan = null
+    if (render) {
+      sfx('ui')
+      this.refresh()
+    }
+  }
+
+  setFormation(id) {
+    if (!FORMATIONS[id]) return
+    this.formation = id
+    for (const b of this.el.forms) b.setAttribute('aria-pressed', String(b.dataset.form === id))
+    if (this.pendingCell) this.plan = planFleetMove(this.state, this.movableGroup().filter((u) => !u.moved).map((u) => u.id), this.pendingCell, id)
+    sfx('ui')
+    this.refresh()
+  }
+
+  async pickFleet(cell, occupant, visible) {
+    const st = this.state
+    if (visible && occupant.side === 'blue' && !occupant.convoy) {
+      // 함 누르기: 함대에 넣기/빼기(처음 고른 함이 기함)
+      sfx('ui')
+      const i = this.group.indexOf(occupant.id)
+      if (i >= 0) this.group.splice(i, 1)
+      else if (!occupant.acted) this.group.push(occupant.id)
+      this.sel = occupant.id
+      this.pendingCell = null
+      this.plan = null
+      this.refresh()
+      return
+    }
+    const members = this.movableGroup()
+    if (visible && occupant.side === 'red') {
+      const shooters = members.filter((u) => targetsFrom(st, u).includes(occupant))
+      if (!shooters.length) {
+        this.inspect = occupant.id
+        this.refresh()
+        return
+      }
+      if (this.pending !== occupant.id) {
+        this.pending = occupant.id
+        this.pendingCell = null
+        this.plan = null
+        sfx('lock')
+        this.refresh()
+        return
+      }
+      await this.fleetFire(shooters, occupant)
+      return
+    }
+    const movers = members.filter((u) => !u.moved)
+    if (!movers.length || this.mission.land.includes(key(cell))) return
+    const k = key(cell)
+    if (this.pendingCell !== k) {
+      this.pendingCell = k
+      this.pending = null
+      this.plan = planFleetMove(st, movers.map((u) => u.id), cell, this.formation)
+      sfx('lock')
+      this.refresh()
+      return
+    }
+    this.busy = true
+    const evs = fleetMove(st, movers.map((u) => u.id), cell, this.formation)
+    this.pendingCell = null
+    this.plan = null
+    sfx('move')
+    this.refresh()
+    await Promise.all(evs.map((ev, i) => wait(i * 120).then(() => this.w.animateMove(ev.id, ev.path, 0.2))))
+    for (const ev of evs) if (ev.mine) this.w.floatText(this.w.worldPos(ev.id, 2), `기뢰 접촉 -${ev.mine.dmg}`, 'hit')
+    this.w.setMines(st.mines)
+    this.busy = false
+    this.toast(`함대 ${evs.length}척 이동 · ${FORMATIONS[this.formation].name}`)
+    this.refresh()
+    if (st.over) return this.finish()
+  }
+
+  async fleetFire(shooters, target) {
+    this.busy = true
+    this.pending = null
+    const st = this.state
+    let n = 0
+    for (const u of shooters) {
+      if (target.disabled || st.over) break
+      const [ev] = fleetFire(st, [u.id], target.id)
+      if (!ev) continue
+      n += 1
+      this.refresh()
+      sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
+      await this.w.animateAttack(ev)
+      sfx(ev.killed ? 'kill' : ev.dmg ? 'hit' : 'lock')
+    }
+    this.busy = false
+    this.toast(`집중 사격 ${n}척${target.disabled ? ` · ${target.name} 무력화` : ''}`)
+    this.refresh()
+    if (st.over) return this.finish()
+  }
+
+  async undo() {
+    if (this.busy) return
+    const targets = this.fleetMode ? this.group : [this.sel]
+    const evs = []
+    for (const id of targets) {
+      const u = id && this.unit(id)
+      if (u && canUndo(this.state, u)) evs.push(undoMove(this.state, id))
+    }
+    if (!evs.length) return
+    this.busy = true
+    sfx('ui')
+    this.refresh()
+    await Promise.all(evs.map((ev) => this.w.animateMove(ev.id, ev.path, 0.14)))
+    this.busy = false
+    this.toast(`이동 되돌리기 ${evs.length}척`)
     this.refresh()
   }
 
@@ -1018,14 +1204,30 @@ class Battle {
     w.setLayer('threat', threat, '#ff6b5e', 0.18)
     const fill = []
     const ring = []
-    if (sel && !sel.acted) {
+    if (!enemyPhase && this.fleetMode) {
+      const members = this.movableGroup()
+      const seenFill = new Set()
+      for (const u of members) {
+        if (!u.moved) for (const opt of reachable(st, u).values()) if (opt.steps > 0 && !seenFill.has(key(opt.cell))) {
+          seenFill.add(key(opt.cell))
+          fill.push({ ...opt.cell, color: '#5aa9e6' })
+        }
+        for (const t of targetsFrom(st, u)) ring.push({ ...t.pos, color: t.id === this.pending ? '#ffffff' : '#ff4a3d' })
+      }
+      this.group.forEach((id, i) => {
+        const u = this.unit(id)
+        if (u && !u.disabled) ring.push({ ...u.pos, color: i === 0 ? '#ffd166' : '#9fe2ff' })
+      })
+      for (const p of this.plan ?? []) if (!same(p.from, p.to)) ring.push({ ...p.to, color: '#ffe08a' })
+      if (this.pendingCell) ring.push({ ...parseKeyCell(this.pendingCell), color: '#ffffff' })
+    } else if (sel && !sel.acted) {
       if (!sel.moved) for (const opt of reachable(st, sel).values()) if (opt.steps > 0) {
         fill.push({ ...opt.cell, color: '#38b6ff' })
         if (allThreats.has(key(opt.cell))) ring.push({ ...opt.cell, color: '#ff9a4d' })
       }
       for (const t of targetsFrom(st, sel)) ring.push({ ...t.pos, color: t.id === this.pending ? '#ffffff' : '#ff4a3d' })
     }
-    if (sel) ring.push({ ...sel.pos, color: '#9fe2ff' })
+    if (sel && !this.fleetMode) ring.push({ ...sel.pos, color: '#9fe2ff' })
     const insp = this.inspect && this.unit(this.inspect)
     if (insp && !insp.disabled) ring.push({ ...insp.pos, color: '#ffd166' })
     w.setLayer('fill', fill, '#38b6ff', 0.22)
@@ -1036,8 +1238,13 @@ class Battle {
   refresh() {
     const st = this.state
     this.setLayers()
-    this.w.syncUnits(st, { visibleIds: this.visibleIds(), selectedId: this.sel })
+    this.w.syncUnits(st, { visibleIds: this.visibleIds(), selectedId: this.fleetMode ? null : this.sel, groupIds: this.fleetMode ? new Set(this.group) : null })
     this.w.setMines(st.mines)
+    this.el.fleet.setAttribute('aria-pressed', String(this.fleetMode))
+    this.el.fleet.textContent = this.fleetMode ? `함대 지휘 ${this.group.length}척` : '함대 지휘'
+    this.el.formPick.dataset.on = String(this.fleetMode)
+    const undoIds = this.fleetMode ? this.group : [this.sel]
+    this.el.undo.disabled = !undoIds.some((id) => id && canUndo(st, this.unit(id)))
     this.el.round.textContent = `${Math.min(st.round, this.mission.rounds)} / ${this.mission.rounds} 턴`
     if (this.mission.buoys.length) {
       this.el.score.innerHTML = `<span class="blue">${st.score.blue}</span><span class="buoys">${this.mission.buoys.map((b) => `<i data-owner="${st.owner[b.label] ?? ''}">${b.label}</i>`).join('')}</span><span class="red">${st.score.red}</span>`
@@ -1057,7 +1264,7 @@ class Battle {
     }
     const sel = this.sel && this.unit(this.sel)
     const shown = (this.inspect && this.unit(this.inspect)) || sel
-    this.el.card.innerHTML = shown ? this.cardHtml(shown) : '<p class="muted">함을 눌러 선택하세요.</p>'
+    this.el.card.innerHTML = this.fleetMode && !(this.inspect && this.unit(this.inspect)) ? this.fleetCardHtml() : shown ? this.cardHtml(shown) : '<p class="muted">함을 눌러 선택하세요.</p>'
     this.el.skill.disabled = !(sel && canUseSkill(st, sel))
     this.el.skill.textContent = sel && skillOf(sel) ? `지휘: ${skillOf(sel).name}${st.skillsUsed[sel.id] ? ' (사용함)' : ''}` : '지휘'
     this.el.wait.disabled = !(sel && !sel.acted)
@@ -1074,6 +1281,19 @@ class Battle {
   hintText(sel) {
     const st = this.state
     if (st.over) return ''
+    if (this.fleetMode) {
+      const members = this.movableGroup()
+      if (!members.length) return '함대 지휘: 우리 함을 눌러 함대에 넣으세요(처음 고른 함이 노란 고리 기함). 전체 선택(A)도 돼요.'
+      if (this.pending) {
+        const t = this.unit(this.pending)
+        const n = members.filter((u) => targetsFrom(st, u).includes(t)).length
+        const dmg = members.filter((u) => targetsFrom(st, u).includes(t)).reduce((a, u) => a + previewAttack(st, u, t).dmg, 0)
+        return `집중 사격: ${n}척이 ${t.name}을(를) 차례로 쏴요(예상 합계 최대 ${dmg} 피해, 내구 ${t.hp}). 한 번 더 누르면 발사.`
+      }
+      if (!members.some((u) => !u.moved) && !members.some((u) => targetsFrom(st, u).length)) return '함대 이동을 마쳤어요. 되돌리기(Z)로 무르거나 턴 종료를 누르세요.'
+      if (this.plan) return `${FORMATIONS[this.formation].name}: 노란 칸이 도착 자리예요. 같은 칸을 한 번 더 누르면 출발, 진형 버튼으로 바꿔 볼 수 있어요.`
+      return `함대 ${members.length}척 · ${FORMATIONS[this.formation].name}(${FORMATIONS[this.formation].note}). 바다 칸을 누르면 기함이 그 칸으로, 나머지는 진형대로 따라가요. 붉은 고리 적을 누르면 집중 사격.`
+    }
     if (this.pending && sel) {
       const t = this.unit(this.pending)
       const p = previewAttack(st, sel, t)
@@ -1086,8 +1306,21 @@ class Battle {
     if (!sel) return '파란 고리의 우리 함을 눌러 고르세요. 다 움직였으면 턴 종료.'
     if (sel.acted) return `${sel.name}은(는) 이번 턴 행동을 마쳤어요.`
     const targets = targetsFrom(st, sel)
+    if (sel.moved && canUndo(st, sel) && !targets.length) return '이동했어요. 되돌리기(Z)로 무를 수 있어요. 대기를 누르거나 다른 함을 고르세요.'
     if (!sel.moved) return targets.length ? '칸을 눌러 이동하거나, 붉은 고리 적을 눌러 바로 공격하세요. 주황 칸은 다음 턴 적 사정권이에요.' : '칸을 눌러 이동하세요(주황 칸은 다음 턴 적 사정권). 적이 사거리에 들면 붉은 고리가 떠요.'
     return targets.length ? '붉은 고리 적을 눌러 공격하거나 대기하세요.' : '대기를 누르세요.'
+  }
+
+  fleetCardHtml() {
+    const st = this.state
+    const rows = this.group.map((id, i) => {
+      const u = this.unit(id)
+      if (!u) return ''
+      const state = u.disabled ? '무력화' : u.acted ? '행동 완료' : u.moved ? (canUndo(st, u) ? '이동함 · 되돌리기 가능' : '이동함') : '대기'
+      return `<li data-flag="${i === 0}"><b>${i === 0 ? '★ ' : ''}${esc(u.name)}</b><small>${esc(u.cls)} · 기동 ${u.stats.move} · 내구 ${u.hp}/${u.stats.hp}</small><em>${state}</em></li>`
+    }).join('')
+    return `<div class="card-head" data-side="blue"><b>함대 지휘</b><small>${FORMATIONS[this.formation].name} · ★ 기함</small><em>${this.group.length}척</em></div>
+      <ul class="fleet-list-mini">${rows || '<li class="muted">우리 함을 눌러 넣으세요</li>'}</ul>`
   }
 
   cardHtml(u) {
@@ -1121,6 +1354,8 @@ class Battle {
 
   finish() {
     removeEventListener('keydown', this.keys)
+    removeEventListener('keydown', this.shiftKeys)
+    removeEventListener('keyup', this.shiftKeys)
     const st = this.state
     const g = grade(st)
     const rec = recordBattle(meta, st, g, this.fleetDesign, campaign)

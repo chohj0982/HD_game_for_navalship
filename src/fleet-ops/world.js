@@ -679,7 +679,7 @@ export class World {
     return holder
   }
 
-  syncUnits(state, { visibleIds, selectedId } = {}) {
+  syncUnits(state, { visibleIds, selectedId, groupIds = null } = {}) {
     const seen = new Set()
     for (const unit of state.units) {
       let entry = this.units.get(unit.id)
@@ -700,14 +700,16 @@ export class World {
       entry.unit = unit
       entry.holder.visible = Boolean(visible || entry.anim)
       entry.label.hidden = !visible || this.noLabels || unit.disabled
-      entry.label.dataset.selected = String(unit.id === selectedId)
+      const picked = unit.id === selectedId || Boolean(groupIds?.has(unit.id))
+      entry.label.dataset.selected = String(picked)
+      entry.label.dataset.group = String(Boolean(groupIds?.has(unit.id)))
       entry.label.dataset.done = String(Boolean(unit.side === 'blue' && !unit.convoy && unit.acted))
       entry.label.dataset.disabled = String(unit.disabled)
       const pct = Math.max(0, unit.hp / unit.stats.hp)
       const warn = this.threatAt ? this.threatAt(unit) : 0
       entry.label.innerHTML = `<b>${unit.name}</b><i style="--hp:${pct}"></i>${unit.revealed > 0 && unit.kind === 'sub' ? '<em>노출</em>' : ''}${warn ? `<em class="warn">위협 ${warn}</em>` : ''}`
-      entry.holder.userData.ring.material.opacity = unit.id === selectedId ? 1 : unit.disabled ? 0 : 0.7
-      entry.holder.userData.ring.scale.setScalar(unit.id === selectedId ? 1.12 : 1)
+      entry.holder.userData.ring.material.opacity = picked ? 1 : unit.disabled ? 0 : 0.7
+      entry.holder.userData.ring.scale.setScalar(picked ? 1.12 : 1)
       if (unit.disabled && !entry.disabledShown) {
         entry.disabledShown = true
         entry.label.hidden = true
