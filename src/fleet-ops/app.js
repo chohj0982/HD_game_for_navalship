@@ -6,12 +6,8 @@ import { COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION,
 import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
 import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
-<<<<<<< HEAD
 import { paintRelief } from '../seafloor/paint.js'
-import { alive, attack, canUseSkill, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
-=======
 import { FORMATIONS, alive, attack, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
->>>>>>> origin/claude/project-thread-5w0e0d
 import * as simAll from './sim.js'
 import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
