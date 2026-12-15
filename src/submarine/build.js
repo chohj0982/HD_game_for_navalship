@@ -70,7 +70,7 @@ function tileMaterial(repeatX, repeatY, uniforms) {
     map: clone(set.map),
     roughnessMap: clone(set.roughnessMap),
     bumpMap: clone(set.bumpMap),
-    bumpScale: 0.6,
+    bumpScale: 0.4,
     roughness: 0.7,
     metalness: 0.05,
     // 젖은 고무 타일처럼 곡면을 따라 흐르는 은은한 반사
@@ -83,6 +83,18 @@ function tileMaterial(repeatX, repeatY, uniforms) {
   })
   addCaustics(m, uniforms)
   return m
+}
+
+/** 부착물(타·해치 등)에 선체와 같은 크기의 흡음 타일 UV를 깔아 도장이 끊겨 보이지 않게 한다. */
+function planarUV(geometry, size) {
+  const p = geometry.attributes.position
+  const uv = new Float32Array(p.count * 2)
+  for (let i = 0; i < p.count; i += 1) {
+    uv[i * 2] = p.getX(i) / size
+    uv[i * 2 + 1] = p.getY(i) / size
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return geometry
 }
 
 function solid(color, opts, uniforms) {
@@ -126,12 +138,12 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   // 갑판 덮개와 침수구(스텔스 선체는 트렁크 없이 매끈)
   if (!stealth) {
   const casingSkin = tileMaterial(3, 3, uniforms)
-  casingSkin.color.set(0x9a9fa5)
+  // 트렁크도 선체와 같은 도장(같은 색·타일)이라 둘이 만나는 곳에 색 경계가 생기지 않는다
   const casing = shadowed(new THREE.Mesh(casingGeometry(cls), casingSkin))
   group.add(casing)
   {
     // 평갑판 미끄럼 방지 도막
-    const deckMat = solid(0x45494e, { roughness: 0.95, clearcoat: 0, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
+    const deckMat = solid(0x383c41, { roughness: 0.9, clearcoat: 0, polygonOffset: true, polygonOffsetFactor: -1 }, uniforms)
     const deck = new THREE.Mesh(casingGeometry(cls, { radial: 16, span: Math.atan((cls.hull.casingWidth * D * 0.7) / (R + cls.hull.casing * D)), lift: 0.015 }), deckMat)
     deck.receiveShadow = true
     group.add(deck)
@@ -286,11 +298,14 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   }
 
   // 함교탑 수평타
-  const finMat = solid(0x3a3f45, { roughness: 0.8, clearcoat: 0 }, uniforms)
+  // 부착물은 선체와 같은 타일 도장(같은 색·광택·타일 크기)으로 이어 붙인다
+  const tileSize = (Math.PI * D) / around
+  const finMat = tileMaterial(1, 1, uniforms)
+  const finG = (o) => planarUV(finGeometry(o), tileSize)
   if (cls.sail.planes) {
     for (const side of [1, -1]) {
       // 참고 사진: 세일 앞쪽 1/3, 높이 절반쯤. 시위는 세일 시위의 약 1/4, 밖으로 지름의 약 0.2배
-      const g = finGeometry({ root: sailChord * 0.25, tip: sailChord * 0.2, span: sailThick / 2 + D * 0.2, sweep: 0.2, rootDepth: 0 })
+      const g = finG({ root: sailChord * 0.25, tip: sailChord * 0.2, span: sailThick / 2 + D * 0.2, sweep: 0.2, rootDepth: 0 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, sailS + sailChord * 0.09), deckAtSail + sailHeight * 0.5, 0)
@@ -304,7 +319,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
       const phi = side * THREE.MathUtils.degToRad(cls.bowPlanes.phi)
       const r = sectionRadius(cls, s, phi)
       const holder = new THREE.Group()
-      const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.26, tip: D * 0.17, span: D * 0.16, sweep: D * 0.08, rootDepth: r * 0.2 }), finMat))
+      const fin = shadowed(new THREE.Mesh(finG({ root: D * 0.26, tip: D * 0.17, span: D * 0.16, sweep: D * 0.08, rootDepth: r * 0.2 }), finMat))
       fin.position.y = r - 0.05
       holder.add(fin)
       holder.rotation.x = phi
@@ -317,7 +332,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     const top = prof.deckHeight(s)
     const half = prof.halfWidth(s)
     for (const side of [1, -1]) {
-      const g = finGeometry({ root: D * 0.36, tip: D * 0.25, span: D * 0.3, sweep: D * 0.05, rootDepth: 0.3 })
+      const g = finG({ root: D * 0.36, tip: D * 0.25, span: D * 0.3, sweep: D * 0.05, rootDepth: 0.3 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, s), top - D * 0.06, side * (half - 0.25))
@@ -326,7 +341,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   }
 
   // 수직발사관 덮개
-  const hatchMat = solid(0x3a3f45, { roughness: 0.55, metalness: 0.15 }, uniforms)
+  const hatchMat = solid(0x34383d, { roughness: 0.62, clearcoat: 0.35, clearcoatRoughness: 0.42, envMapIntensity: 1.05 }, uniforms)
   const seamMat = new THREE.MeshStandardMaterial({ color: 0x0b0d0f, roughness: 0.9 })
   const cols = Math.ceil(cls.vls / cls.vlsRows)
   const vlsStart = sailS + sailChord + 1.6
@@ -473,7 +488,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     const s0 = L * 0.17
     const s1 = L * 0.64
     const len = s1 - s0
-    const fairMat = solid(0x2f3338, { roughness: 0.6, clearcoat: 0.25 }, uniforms)
+    const fairMat = tileMaterial(4, 1, uniforms)
     for (const side of [1, -1]) {
       const phi = side * 1.98
       const r = hullRadius(cls, (s0 + s1) / 2) + fr * 0.5
@@ -496,7 +511,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   }
 
   // 선미 타
-  const tailMat = solid(0x30353a, { roughness: 0.68 }, uniforms)
+  const tailMat = tileMaterial(1, 1, uniforms)
   const finS = L * (cls.tailAt || 0.905)
   const rAt = hullRadius(cls, finS)
   const spanOut = tail === 'x' ? D * 0.38 : D * 0.32
@@ -506,8 +521,8 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
       ? { root: D * 0.46, tip: D * 0.3, span: D * 0.42, sweep: D * 0.2, rootDepth: rAt * 0.95 }
       : { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95 }
     const holder = new THREE.Group()
-    const fixed = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0, u1: 0.62 }), tailMat))
-    const flap = shadowed(new THREE.Mesh(finGeometry({ ...planform, u0: 0.645, u1: 1 }), tailMat))
+    const fixed = shadowed(new THREE.Mesh(finG({ ...planform, u0: 0, u1: 0.62 }), tailMat))
+    const flap = shadowed(new THREE.Mesh(finG({ ...planform, u0: 0.645, u1: 1 }), tailMat))
     fixed.position.set(0, rAt, 0)
     flap.position.set(0, rAt, 0)
     holder.add(fixed, flap)
@@ -520,7 +535,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   if (tail === 'x' && cls.fixedFin) {
     const ahead = (cls.dorsalAhead || 0) * L
     const rFin = hullRadius(cls, finS - ahead)
-    const fin = shadowed(new THREE.Mesh(finGeometry({ root: D * 0.42, tip: D * 0.3, span: D * (stealth ? 0.3 : 0.36), sweep: D * 0.1, rootDepth: rFin * 0.95 }), tailMat))
+    const fin = shadowed(new THREE.Mesh(finG({ root: D * 0.42, tip: D * 0.3, span: D * (stealth ? 0.3 : 0.36), sweep: D * 0.1, rootDepth: rFin * 0.95 }), tailMat))
     fin.position.set(sToX(cls, finS - ahead) + D * 0.05, rFin, 0)
     group.add(fin)
   }

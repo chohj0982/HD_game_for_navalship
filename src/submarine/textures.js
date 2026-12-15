@@ -30,13 +30,14 @@ export function tileTextures(tilesX = 16, tilesY = 16, size = 1024) {
   const bc = bump.getContext('2d')
   const tw = size / tilesX
   const th = size / tilesY
-  cc.fillStyle = '#3a3e42'
+  // 줄눈은 타일과 거의 같은 색으로: 가까이서만 보이고 멀리선 한 장으로 이어진다
+  cc.fillStyle = '#3d4145'
   cc.fillRect(0, 0, size, size)
   rc.fillStyle = '#d0d0d0'
   rc.fillRect(0, 0, size, size)
-  bc.fillStyle = '#6a6a6a'
+  bc.fillStyle = '#8c8c8c'
   bc.fillRect(0, 0, size, size)
-  const gap = Math.max(1.5, size / 512)
+  const gap = Math.max(1, size / 900)
   for (let y = 0; y < tilesY; y += 1) {
     const offset = (y % 2) * tw * 0.5
     for (let x = -1; x < tilesX; x += 1) {
