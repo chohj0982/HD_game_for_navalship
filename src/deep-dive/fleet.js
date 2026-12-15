@@ -1,33 +1,13 @@
 // 나의 잠수함 디자인: 가상 함급 4척 × 모듈 9개.
 // 함명은 모두 가상이다. 대형 두 척은 src/submarine/classes.js의 공개 수준 함형을 그대로 쓰고,
-// 중형 HDS-1800급은 게임용 가정(길이 65m·지름 6.3m, 수직발사관 없음)이다.
+// 중형 HDS-1800급도 3D 원본의 공개 개요 함형을 쓴다.
 import { SUB_CLASSES } from '../submarine/classes.js'
 
 export const planWidth = 640
 export const planHeight = 230
 
-const medium = {
-  ...SUB_CLASSES.k3000,
-  id: 'm1800',
-  name: '중형 HDS-1800급',
-  short: 'HDS-1800급',
-  tagline: '연안 작전용 중형 잠수함(가상, 제원은 게임 가정)',
-  length: 65,
-  beam: 6.3,
-  vls: 0,
-  tubes: 8,
-  tail: 'x',
-  fixedFin: false,
-  bowPlanes: true,
-  hull: { ...SUB_CLASSES.k3000.hull, bow: 0.085, stern: 0.29, casing: 0.07, casingWidth: 0.2 },
-  sail: { at: 0.27, chord: 0.17, height: 0.62, thick: 0.27, fillet: false, planes: false },
-  compartments: [
-    ['무장·소나', 0.0, 0.2, '#5fb3ff'],
-    ['지휘·거주', 0.2, 0.42, '#7ee0c3'],
-    ['배터리·AIP', 0.42, 0.68, '#ff8a65'],
-    ['추진·조타', 0.68, 1.0, '#c59bff'],
-  ],
-}
+// 중형 함은 3D 쪽 SUB_CLASSES.k1800(공개 개요 65m·6.3m·어뢰관 8)을 그대로 쓴다. 저장 호환을 위해 id만 m1800으로 둔다.
+const medium = { ...SUB_CLASSES.k1800, id: 'm1800' }
 
 export const hullClasses = { m1800: medium, k3000: SUB_CLASSES.k3000, n: SUB_CLASSES.n, x: SUB_CLASSES.x }
 
@@ -66,11 +46,15 @@ const modules = {
 const plans = [
   {
     id: 'm1800', tint: '#7fe7d3',
-    summary: '연안에서 조용히 움직이는 작은 잠수함(가상)이에요. 몸집이 작아 숨기 쉬워요.',
+    summary: '연료전지 AIP로 조용히 오래 잠항하는 1,800톤급 개요를 따른 가상 잠수함이에요. 몸집이 작아 숨기 쉬워요.',
     base: { quiet: 3, sonar: 2, battery: 80, agility: 3 },
     skill: '정숙 항주', strength: '정숙 항주 때 소음이 가장 작아요. 몸이 가벼워 빨리 떠올라요.', tradeoff: '평소 속력이 조금 느려요.',
     tuning: { quietNoise: .36, pace: .97, rise: 1.1 },
     costs: [34, 44, 40, 36, 30, 34, 38, 42, 36],
+    spots: { planes: { s: .2, h: .45, label: '함수 트렁크 옆' } },
+    partText: {
+      planes: { name: '선수 수평타', role: '함수 쪽 트렁크 옆에 붙은 날개로 깊이를 정밀하게 바꿔요.', clue: '이 함은 세일 대신 함수 쪽 트렁크 옆에 수평타가 있어요.' },
+    },
   },
   {
     id: 'k3000', tint: '#8abfff',
