@@ -404,14 +404,19 @@ function roofRail(group, poly, y, skip) {
 
 // ── 구축함형 ─────────────────────────────────────────
 function destroyer(up, team) {
+  // up.batch 2 = 2차형(배치-II, 정조대왕급 공개 개요): 길이 170m, 함포 → Mk41 48셀 → 함교 앞 단의 팰렁스형 근접방어포,
+  // 함대함 8발(1차형 16발), 연돌 뒤·비행갑판 앞에 큰 셀(KVLS-II형 24셀)+K-VLS 16셀, MASS형 회전 기만기, RAM·골키퍼 없음.
+  // 근거: navalnews 2022-07 'HHI Launches South Korea's First KDX III Batch II Destroyer', twz 'South Korea's new destroyer…'.
+  // 1차형: 함대함 16발(4연장 2조×양현), 함교 앞 RAM, 격납고 위 근접방어.
+  const b2 = up.batch === 2
   const spec = {
-    L: 166, B: 21.4, Bwl: 20.0, T: 6.3, Dmid: 7.6, Dbow: 10.8, Dstern: 8.6,
+    L: b2 ? 170 : 166, B: 21.4, Bwl: 20.0, T: 6.3, Dmid: 7.6, Dbow: 10.8, Dstern: 8.6,
     stemRake: 0.032, forefoot: 0.1, forefootPow: 1.3, knuckle: 0.74, knuckleFlare: 0.86, knuckleFwd: 0.14,
     entryWL: 0.52, entryDeck: 0.34, transomWL: 0.8, transomDeck: 0.9,
     dome: { len: 22, h: 5.4, w: 4.8, protrude: 2.5, drop: 1.5 },
     shaft: { z: 4.6, dia: 5.2, x: -64 },
   }
-  const { f, group, grey } = baseHull(spec, team, team === 'blue' ? '919' : '')
+  const { f, group, grey } = baseHull(spec, team, team === 'blue' ? (b2 ? '925' : '919') : '')
   const dark = team === 'red' ? '#61666a' : '#7b858c'
   const P = paint(grey)
   const Pd = paint(dark)
@@ -429,7 +434,7 @@ function destroyer(up, team) {
   bowFittings(group, f, grey, { bulwark: 17, breakwaterAt: 0.15 })
 
   // 전방 수직발사관(갑판에 묻힘)
-  const fvCols = 8 + vlsLv * 2
+  const fvCols = (b2 ? 6 : 8) + vlsLv * 2
   const fvx = gx - 9.5 - fvCols * 0.5
   const fv = vls(fvCols, 8, 1.0)
   fv.position.set(fvx, D(fvx) - 0.05, 0)
@@ -461,7 +466,16 @@ function destroyer(up, team) {
   }
   // 근접 방어(RAM 기본) — 함교 앞 단
   const rx = s0 - 3
-  if (up.ram || up.ram === undefined) {
+  if (b2) {
+    // 2차형: 함교 앞 한 단 높은 받침 위 팰렁스형 근접방어포
+    const ped = chamferRect(rx - 2.4, rx + 2.0, 2.4, 0.8, 0.6)
+    put(group, block(ped, y01, 2.2, 0.12), P)
+    put(group, fillet(ped, y01, 0.12, 0.2), P, 0, 0, 0, false)
+    railPoly(group, offsetPoly(ped, 0.12 * 2.2), y01 + 2.2, 0.9)
+    const c = ciwsGun()
+    c.position.set(rx - 0.2, y01 + 2.2, 0)
+    group.add(c)
+  } else if (up.ram || up.ram === undefined) {
     const r = ramLauncher()
     r.position.set(rx, y01, 0)
     group.add(r)
@@ -526,11 +540,14 @@ function destroyer(up, team) {
   funnelBurke(group, -28, y01, 10.0, 9.4, 7.0, grey, dark)
   // 연돌 사이: 함대함 발사통(교차 배치)·구명정
   if (up.ssm !== false) {
+    // 1차형 16발(양현 4연장 2조), 2차형 8발(양현 1조)
     for (const s of [-1, 1]) {
-      const q = ssmQuad(5.4)
-      q.position.set(-17, y01, s * 2.3)
-      q.rotation.y = s * 0.28 + Math.PI
-      group.add(q)
+      for (let k = 0; k < (b2 ? 1 : 2); k += 1) {
+        const q = ssmQuad(5.4)
+        q.position.set(-17 - k * 0.2, y01 + k * 1.15, s * (2.3 - k * 0.1))
+        q.rotation.y = s * 0.28 + Math.PI
+        group.add(q)
+      }
     }
   }
   // 단정(상부 구조 옆 보트 베이)과 데빗
@@ -558,23 +575,44 @@ function destroyer(up, team) {
   // 02갑판 짧은 데크하우스(연돌 사이 연결)
   put(group, block(chamferRect(-24, -10, 3.4, 0.6, 0.6), y01, 2.4, 0.08), P)
   for (const s of [-1, 1]) {
-    const d = decoy()
+    const d = b2 ? massDecoy() : decoy()
     d.position.set(5, y01, s * 5.6)
+    if (b2) d.rotation.y = s * 0.6
     group.add(d)
+    if (b2) {
+      const d2 = massDecoy()
+      d2.position.set(-46.5, y01, s * 6.2)
+      d2.rotation.y = Math.PI - s * 0.6
+      group.add(d2)
+    }
   }
 
   // 후방 수직발사관(01갑판 위 낮은 단)
-  const avCols = 6 + vlsLv * 2
-  const avx = -41
-  put(group, block(chamferRect(avx - avCols * 0.5 - 0.8, avx + avCols * 0.5 + 0.8, 4.6, 0.6, 0.6), y01, 0.5, 0.2), P)
-  const av = vls(avCols, 8, 1.0)
-  av.position.set(avx, y01 + 0.3, 0)
-  group.add(av)
+  if (b2) {
+    // 2차형: 큰 셀 24(4셀 모듈 6개, 셀 폭 약 1.3m) + K-VLS 16 — 연돌 뒤·격납고 앞
+    const bigX = -40.5
+    put(group, block(chamferRect(bigX - 7.4, bigX + 3.4, 5.0, 0.6, 0.6), y01, 0.7, 0.2), P)
+    const big = vls(4, 6, 1.32)
+    big.position.set(bigX - 0.8, y01 + 0.5, 0)
+    group.add(big)
+    const kv = vls(2 + vlsLv, 8, 1.0)
+    kv.position.set(bigX - 5.6, y01 + 0.5, 0)
+    group.add(kv)
+  } else {
+    const avCols = 6 + vlsLv * 2
+    const avx = -41
+    put(group, block(chamferRect(avx - avCols * 0.5 - 0.8, avx + avCols * 0.5 + 0.8, 4.6, 0.6, 0.6), y01, 0.5, 0.2), P)
+    const av = vls(avCols, 8, 1.0)
+    av.position.set(avx, y01 + 0.3, 0)
+    group.add(av)
+  }
 
   // 격납고(01갑판 안) 위 근접 방어
-  const ch = ciwsLv >= 1 ? ciwsHeavy() : ciwsGun()
-  ch.position.set(-53, y01, 0)
-  group.add(ch)
+  if (!b2 || ciwsLv >= 1) {
+    const ch = ciwsLv >= 1 ? (b2 ? ciwsGun() : ciwsHeavy()) : ciwsGun()
+    ch.position.set(-53, y01, 0)
+    group.add(ch)
+  }
   if (ciwsLv >= 2) {
     for (const s of [-1, 1]) {
       const c = ciwsGun()
@@ -617,6 +655,23 @@ function destroyer(up, team) {
   ensign(group, f)
   group.userData = { length: f.L, beam: f.B, rotor, spin: group.getObjectByName('spin'), waterline: waterline(f) }
   return group
+}
+
+
+/** MASS형 회전 기만기: 받침 위에서 도는 상자에 발사관 여러 줄(공개 사진의 일반 형태) */
+function massDecoy() {
+  const g = new THREE.Group()
+  put(g, cyl(0.55, 0.7, 0.9, 14), M.dark(), 0, 0.45, 0)
+  const head = new THREE.Group()
+  put(head, box(1.5, 1.3, 1.9), M.dark(), 0, 0, 0)
+  for (let r = 0; r < 3; r += 1) for (let c = 0; c < 4; c += 1) {
+    const t = put(head, cyl(0.16, 0.16, 0.2, 8), M.black(), 0.76, -0.4 + r * 0.4, -0.66 + c * 0.44)
+    t.rotation.z = Math.PI / 2
+  }
+  head.position.set(0, 1.5, 0)
+  head.rotation.z = 0.35
+  g.add(head)
+  return g
 }
 
 /** 이지스 구축함형 주 마스트: 뒤로 기운 삼각 기둥(앞 1·뒤 2) + 플랫폼 3단 + 가로 활대 + 꼭대기 안테나 */
