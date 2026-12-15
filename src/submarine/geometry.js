@@ -70,6 +70,13 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
  * 선체 원과 합집합을 이룬다. 위는 평갑판, 옆은 거의 수직인 벽이 선체에 얹힌다.
  * 반환하는 radiusAt(s, φ)은 축에서 φ 방향으로 잰 바깥면까지 거리. φ는 정상부(+Y)에서 +Z 쪽 각도.
  */
+/** 두 값의 부드러운 최댓값(다항식 smooth max): 차이가 k보다 작은 곳에서 둥글게 이어진다. */
+export function smoothMax(a, b, k) {
+  if (k <= 0) return Math.max(a, b)
+  const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (b - a)) / k))
+  return a + (b - a) * h + k * h * (1 - h)
+}
+
 export function casingProfile(cls) {
   const L = cls.length
   const R = cls.beam / 2
@@ -99,6 +106,7 @@ export function casingProfile(cls) {
     const lift = top - r
     return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * (cls.hull.casingCap || 0.7)) }
   }
+  const filletK = cls.hull.seamFillet ?? c0 * 0.5 + 0.18
   const radiusAt = (s, phi) => {
     const { r, f, top, half } = box(s)
     if (f <= 0.001 || s < 0) return r + 0.015
@@ -117,7 +125,9 @@ export function casingProfile(cls) {
       else hi = mid
     }
     // 끝으로 갈수록 트렁크가 선체로 스며들도록 돌출량 자체를 줄인다.
-    return r + 0.015 + Math.max(0, lo - r) * Math.min(1, f * 1.4)
+    const boxR = r + (lo - r) * Math.min(1, f * 1.4)
+    // 트렁크 옆면과 선체가 만나는 곳을 각진 모서리 대신 부드러운 필릿(smooth max)으로 잇는다.
+    return 0.015 + smoothMax(r, boxR, filletK)
   }
   const deckHeight = (s) => box(s).top
   const halfWidth = (s) => box(s).half
@@ -200,21 +210,26 @@ function sectionPart(count, t, u0, u1) {
  * 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y. 끝단은 평평하게 막는다.
  * u0~u1로 시위 일부만 만들면 고정 안정판과 움직이는 타판을 나눠 그릴 수 있다.
  */
-export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 12, u0 = 0, u1 = 1 }) {
+export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0.16 }) {
   const loop = sectionPart(chordSeg, thick, u0, u1)
   const n = loop.length
   const positions = []
   const index = []
   const total = span + rootDepth
+  // 뿌리 필릿: 선체와 만나는 곳에서 두께·시위가 부드럽게 넓어져 꺾인 이음새 대신 둥글게 붙는다.
+  const fh = Math.max(0.05, rootFillet * root)
   for (let j = 0; j <= spanSeg; j += 1) {
-    const f = j / spanSeg
+    const f = Math.pow(j / spanSeg, 1.35)
     const y = -rootDepth + total * f
     const g = Math.max(0, (y + rootDepth) / total)
     const chord = root + (tip - root) * g
     const le = -sweep * g
+    const q = y < fh ? Math.min(1.6, 1 - y / fh) : 0
+    const thickK = 1 + 1.4 * q * q
+    const grow = rootFillet > 0 ? 0.08 * chord * q * q : 0
     for (let i = 0; i < n; i += 1) {
       const [u, z] = loop[i]
-      positions.push(le - u * chord, y, z * chord)
+      positions.push(le + grow - u * (chord + 2 * grow), y, z * chord * (rootFillet > 0 ? thickK : 1))
     }
   }
   for (let j = 0; j < spanSeg; j += 1) {
@@ -411,9 +426,11 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2, shapeOpts = {
   const positions = []
   for (const { v, k, lift } of rows) {
     const vv = Math.max(v, 0)
-    const xf = sh.front(vv)
-    const xr = sh.rear(vv)
-    const w = sh.width(vv) / 2
+    // 갑판 아래로 묻히는 부분은 계속 바깥으로 벌려서, 둥근 갑판과 만나는 선이 꺾이지 않고 필릿처럼 눕게 한다.
+    const under = Math.max(0, -v) * height
+    const xf = sh.front(vv) + under * 0.9
+    const xr = sh.rear(vv) - under * 0.9
+    const w = sh.width(vv) / 2 + under * 1.1
     const inset = (1 - k) * rTop
     for (const [u, h] of loop) {
       const x = xf - inset + (xr + inset - (xf - inset)) * u
