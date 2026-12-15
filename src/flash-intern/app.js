@@ -1,7 +1,8 @@
 // 번개 인턴십: 5초 미니게임 12개로 함정사업부 9개 직무를 체험하고, 나의 직무 유형과 수료증을 받는다.
 import './styles.css'
 import { GAMES } from './games.js'
-import { W, H, C, text, shipSide, FONT } from './art.js'
+import { W, H, C, text, shipSide, skyScene, waterFront, FONT } from './art.js'
+import { bowWave } from './ships.js'
 import { JOBS, JOB_IDS, MAJORS, DIVISION_FACTS, SOURCES, computeResult, readSave, writeSave } from './jobs.js'
 
 const app = document.querySelector('#app')
@@ -86,22 +87,18 @@ function factsBlock() {
 
 function drawHero(canvas) {
   const g = canvas.getContext('2d')
-  const w = canvas.width, h = canvas.height
-  const grd = g.createLinearGradient(0, 0, 0, h)
-  grd.addColorStop(0, '#163f5c'); grd.addColorStop(0.62, '#2b7aa6'); grd.addColorStop(0.63, '#1d6690'); grd.addColorStop(1, '#0b2a40')
-  g.fillStyle = grd; g.fillRect(0, 0, w, h)
-  const sun = g.createRadialGradient(930, 300, 10, 930, 300, 300)
-  sun.addColorStop(0, '#ffd59a'); sun.addColorStop(0.2, '#ffb35c88'); sun.addColorStop(1, '#ffb35c00')
-  g.fillStyle = sun; g.fillRect(0, 0, w, h)
-  g.save(); g.scale(2, 2)
-  shipSide(g, 'destroyer', 410, 205, 1.05, { hull: '#3e5262', top: '#8ea2b0', dark: '#22313c' })
-  shipSide(g, 'opv', 160, 214, 0.55, { hull: '#4a5f70', top: '#9db0bd', dark: '#2a3a46' })
-  g.restore()
-  g.fillStyle = '#ffffff22'
-  for (let i = 0; i < 40; i += 1) g.fillRect((i * 173) % w, 420 + (i * 37) % 200, 30 + (i % 4) * 12, 2)
-  // 물속 잠수함
-  g.save(); g.globalAlpha = 0.55; g.scale(2, 2)
-  shipSide(g, 'sub', 230, 290, 0.8, { hull: '#183a50', dark: '#0f2a3b' })
+  g.save(); g.scale(canvas.width / 600, canvas.height / 320)
+  skyScene(g, 3, 186, { mood: 'dusk', hills: false, to: 320 })
+  // 먼 조선소 골리앗 크레인
+  g.fillStyle = '#3a3350'
+  g.fillRect(40, 120, 5, 66); g.fillRect(150, 120, 5, 66); g.fillRect(30, 114, 136, 8)
+  g.fillRect(470, 140, 4, 46); g.fillRect(540, 140, 4, 46); g.fillRect(462, 136, 90, 6)
+  g.fillRect(0, 178, 600, 8)
+  shipSide(g, 'opv', 545, 189, 0.3, { shadow: false })
+  shipSide(g, 'destroyer', 350, 210, 0.9)
+  bowWave(g, 350, 210, 0.9, 3)
+  shipSide(g, 'sub', 420, 282, 0.5)
+  waterFront(g, 210, 3, { alpha: 0.5, to: 320, color: '47,74,110' })
   g.restore()
 }
 
@@ -176,7 +173,7 @@ function runScreen(bonusLevel = 0) {
   const g = canvas.getContext('2d')
   run = {
     order: buildOrder(rng), rng, i: -1, lives: 3, score: 0, stats: [], bonusLevel,
-    phase: 'intro', phaseT: 0, t: 0, game: null, def: null, timeLeft: 0, timeMax: 0, last: performance.now(), result: null,
+    phase: 'intro', phaseT: 0, t: 0, game: null, parts: [], shake: 0, flash: 0, flashColor: '#fff', def: null, timeLeft: 0, timeMax: 0, last: performance.now(), result: null,
   }
   const fit = () => {
     const stage = app.querySelector('.fi-stage')
@@ -256,6 +253,7 @@ function startGame() { run.phase = 'play'; run.phaseT = 0 }
 function step(dt) {
   run.t += dt
   run.phaseT += dt
+  stepFx(dt)
   if (run.phase === 'intro') {
     if (run.phaseT > 1.25) startGame()
     return
@@ -274,6 +272,7 @@ function step(dt) {
       run.phase = 'result'
       run.phaseT = 0
       win ? sfx.win() : sfx.lose()
+      burst(win)
       updateHud()
       app.querySelector('.fi-sr').textContent = win ? `성공! ${run.result.points}점` : '실패. 안전모 하나를 잃었어요'
     }
@@ -283,6 +282,33 @@ function step(dt) {
     run.game.update?.(dt * 0.25, run.t)
     if (run.phaseT > 1.45) next()
   }
+}
+
+function burst(win) {
+  const colors = win ? ['#ffd166', '#7fe3c7', '#5ec8f2', '#ff7ab6', '#ffffff', '#8ee07a'] : ['#ff5d6c', '#ffb35c', '#ffffff']
+  const n = win ? 70 : 24
+  for (let k = 0; k < n; k += 1) {
+    const a = Math.random() * Math.PI * 2, v = (win ? 260 : 160) + Math.random() * 320
+    run.parts.push({ x: W / 2, y: 330, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (win ? 220 : 60), r: Math.random() * 6, life: 1.4, size: 5 + Math.random() * 7, c: colors[k % colors.length], spin: (Math.random() - 0.5) * 12 })
+  }
+  run.flash = 1; run.flashColor = win ? '#ffffff' : '#ff5d6c'
+  if (!win) run.shake = 0.45
+}
+
+function stepFx(dt) {
+  run.shake = Math.max(0, run.shake - dt)
+  run.flash = Math.max(0, run.flash - dt * 4)
+  run.parts = run.parts.filter((p) => (p.life -= dt) > 0)
+  for (const p of run.parts) { p.vy += 900 * dt; p.vx *= 0.985; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.spin * dt }
+}
+
+function drawFx(g) {
+  for (const p of run.parts) {
+    g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.min(1, p.life * 1.5)
+    g.fillStyle = p.c; g.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2)
+    g.restore()
+  }
+  if (run.flash > 0) { g.globalAlpha = run.flash * 0.35; g.fillStyle = run.flashColor; g.fillRect(0, 0, W, H); g.globalAlpha = 1 }
 }
 
 function updateHud() {
@@ -304,9 +330,20 @@ function drawFrame(g) {
     const grd = g.createLinearGradient(0, 0, W, H)
     grd.addColorStop(0, '#0b1d2c'); grd.addColorStop(1, '#173a52')
     g.fillStyle = grd; g.fillRect(0, 0, W, H)
-    g.fillStyle = job.color
+    g.strokeStyle = '#ffffff0d'; g.lineWidth = 1
+    for (let x = 0; x <= W; x += 30) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke() }
+    for (let y = 0; y <= H; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke() }
+    const rays = run.t * 0.4
+    g.save(); g.translate(W / 2, 400)
+    for (let r = 0; r < 14; r += 1) { g.rotate(Math.PI * 2 / 14); g.fillStyle = r % 2 ? '#ffffff06' : '#ffffff0c'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 700, rays, rays + 0.2); g.fill() }
+    g.restore()
     g.save(); g.translate(W / 2, H / 2); g.rotate(-0.06)
+    g.fillStyle = job.color
     g.fillRect(-W, -140, W * 2, 280 * k)
+    g.fillStyle = '#00000014'
+    for (let x = -W; x < W; x += 36) { g.beginPath(); g.moveTo(x, -140); g.lineTo(x + 18, -140); g.lineTo(x + 18 - 140, 140 * k * 2 - 140); g.lineTo(x - 140, 140 * k * 2 - 140); g.fill() }
+    g.fillStyle = '#ffffff55'; g.fillRect(-W, -140, W * 2, 4)
+    g.fillStyle = '#00000033'; g.fillRect(-W, -140 + 280 * k - 4, W * 2, 4)
     g.restore()
     const stage = Math.floor(run.i / 4)
     text(g, `${run.i + 1} / ${run.order.length}${stage > 0 || run.bonusLevel ? ` · 속도 ${'▲'.repeat(Math.min(4, stage + run.bonusLevel))}` : ''}`, W / 2, 190, { size: 22, color: '#ffffffaa' })
@@ -319,7 +356,10 @@ function drawFrame(g) {
     text(g, '탭하면 바로 시작 · Space', W / 2, 700, { size: 16, weight: 600, color: '#ffffff77' })
     return
   }
+  g.save()
+  if (run.shake > 0) g.translate((Math.random() - 0.5) * 18 * run.shake, (Math.random() - 0.5) * 12 * run.shake)
   run.game.draw(g, run.t)
+  g.restore()
   // 상단 직무 띠
   g.fillStyle = '#0b1d2cdd'; g.fillRect(0, 0, W, 86)
   g.fillStyle = job.color; g.fillRect(0, 82, W, 4)
@@ -345,6 +385,7 @@ function drawFrame(g) {
     text(g, `이 일을 하는 사람 · ${job.name}`, W / 2, 516, { size: 18, color: job.color })
     wrapLine(g, job.line, 566, 22, '#eef6fa')
   }
+  drawFx(g)
 }
 
 function wrapLine(g, str, y, size = 18, color = '#d6e6ef') {
@@ -495,7 +536,10 @@ function drawCertificate(canvas, { name, result }) {
   const wg = g.createLinearGradient(0, 1150, 0, 1290)
   wg.addColorStop(0, '#1f6f95'); wg.addColorStop(1, '#0b3550')
   g.fillStyle = wg; g.fillRect(60, 1150, w - 120, 140)
-  shipSide(g, 'destroyer', w / 2, 1152, 1.6, { hull: '#3e5262', top: '#8ea2b0', dark: '#22313c' })
+  shipSide(g, 'destroyer', w / 2 + 60, 1152, 1.5)
+  bowWave(g, w / 2 + 60, 1152, 1.5)
+  shipSide(g, 'sub', w / 2 - 180, 1232, 0.9)
+  waterFront(g, 1152, 0, { alpha: 0.45, to: 1290, width: w })
   g.restore()
   const d = new Date()
   T(`${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.  ·  채용 홍보용 가상 체험`, w / 2, 1255, 26, '#ffffffcc', 600)
