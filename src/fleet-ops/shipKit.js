@@ -483,13 +483,68 @@ export function flightDeckTexture(len, wid) {
 }
 
 // ── 재질 ─────────────────────────────────────────────
+/**
+ * 풍화 셰이더(절차적, 해상도 무관): 모형 좌표(m) 기준 잡음으로
+ *  - 수직 벽: 빗물·배수 자국(세로 줄), 드문 녹물 번짐, 거칠기 얼룩
+ *  - 수평 면: 때·소금 얼룩
+ *  - 수선 근처(hull=true): 물때 띠
+ * 모델이 게임에서 축소돼도 같은 크기로 보이도록 모델 행렬의 배율로 나눈다.
+ */
+const WEATHER_GLSL = `
+varying vec3 vWxPos;
+varying vec3 vWxNrm;
+float wxHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float wxNoise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wxHash(i), wxHash(i + vec2(1.0, 0.0)), u.x), mix(wxHash(i + vec2(0.0, 1.0)), wxHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+`
+export function weathered(material, { strength = 1, hull = false } = {}) {
+  material.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWxPos;\nvarying vec3 vWxNrm;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+  float wxSc = max(length(modelMatrix[0].xyz), 1e-4);
+  vWxPos = (modelMatrix * vec4(transformed, 1.0)).xyz / wxSc;
+  vWxNrm = normalize(mat3(modelMatrix) * objectNormal);`)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + WEATHER_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 wp = vWxPos;
+    vec3 wn = normalize(vWxNrm);
+    float vert = 1.0 - abs(wn.y);
+    float u = dot(wp.xz, normalize(vec2(-wn.z, wn.x) + 1e-5));
+    float s1 = wxNoise(vec2(u * 2.3, wp.y * 0.18));
+    float s2 = wxNoise(vec2(u * 8.0, wp.y * 0.55));
+    float streak = smoothstep(0.5, 0.95, s1 * 0.55 + s2 * 0.45);
+    float rs = smoothstep(0.80, 0.97, wxNoise(vec2(u * 0.9 + 17.0, wp.y * 0.07 + 3.0)));
+    float rr = rs * smoothstep(0.45, 1.0, wxNoise(vec2(u * 11.0, wp.y * 0.35)));
+    float W = ${strength.toFixed(2)};
+    diffuseColor.rgb *= 1.0 - W * 0.11 * streak * vert;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 0.62, 0.42), W * 0.55 * rr * vert);
+    float gb = wxNoise(wp.xz * 0.3) * 0.6 + wxNoise(wp.xz * 1.9) * 0.4;
+    diffuseColor.rgb *= 1.0 - W * 0.09 * (1.0 - vert) * gb;
+    ${hull ? `float wl = smoothstep(2.2, 0.95, wp.y) * step(0.95, wp.y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.8, 0.74), W * 0.35 * wl * (0.6 + 0.4 * s1));` : ''}
+    wxStreak = streak * vert;
+  }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = clamp(roughnessFactor + ${strength.toFixed(2)} * (0.14 * wxStreak - 0.05), 0.05, 1.0);`)
+      .replace('void main() {', 'void main() {\n  float wxStreak = 0.0;')
+  }
+  material.customProgramCacheKey = () => `wx|${strength}|${hull}`
+  return material
+}
+
 const matCache = new Map()
 /** 도장면(판 이음·얼룩·노멀맵 + 정점 AO) */
 export function paint(color, opts = {}) {
   const k = `paint|${color}|${JSON.stringify(opts)}`
   if (!matCache.has(k)) {
     const p = plateMaps()
-    matCache.set(k, new THREE.MeshStandardMaterial({ color, map: p.map, normalMap: p.normal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.58, metalness: 0.04, vertexColors: true, ...opts }))
+    matCache.set(k, weathered(new THREE.MeshStandardMaterial({ color, map: p.map, normalMap: p.normal, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.58, metalness: 0.04, vertexColors: true, ...opts })))
   }
   return matCache.get(k)
 }

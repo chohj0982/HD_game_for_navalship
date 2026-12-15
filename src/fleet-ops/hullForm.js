@@ -273,3 +273,15 @@ export function sonarDome(f, { len = 16, h = 4.2, w = 3.8, protrude = 2.5, drop 
   g.computeVertexNormals()
   return g
 }
+
+/** 수선(y≈0) 반폭 표본: 항주 물거품을 선체에 붙일 때 쓴다 */
+export function waterline(f, n = 40) {
+  const x0 = f.xAft
+  const x1 = f.xStemWL
+  const hb = []
+  for (let i = 0; i <= n; i += 1) {
+    const x = x0 + ((x1 - x0) * i) / n
+    hb.push(Math.max(0, f.halfBreadth(x, 0.05)))
+  }
+  return { xAft: x0, xBow: x1, hb }
+}

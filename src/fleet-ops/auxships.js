@@ -12,10 +12,10 @@
 //  - aor 군수지원함(26,000톤급 수출형): 앞쪽 거주 구역·연돌 → 보급용 문형 기둥 3기·연료관 → 컨테이너 → 격납고·비행갑판
 //  - aoe 고속전투지원함: 앞쪽 함교(근접 방어포) → 보급 기둥 4기 → 뒤쪽 연돌 → 격납고·비행갑판
 import * as THREE from 'three'
-import { deckMesh, hullForm, hullMeshes, sonarDome, transomMesh } from './hullForm.js'
+import { deckMesh, hullForm, hullMeshes, sonarDome, transomMesh, waterline } from './hullForm.js'
 import {
   M, block, box, chamferRect, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
-  offsetPoly, paint, put, rhib, rod, satDome, solid, ssmQuad, vls, whip, whiteColors, yardArm,
+  offsetPoly, paint, put, rhib, rod, satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, yardArm,
 } from './shipKit.js'
 import {
   V_MAX, V_MIN, appendages, bowFittings, conformPlane, deckBlock, deckRails, draftMarks, edgeNormal, edgePoly, ensign, flightDeck, hullNumber,
@@ -39,7 +39,7 @@ function auxHull(spec, team, number, { hullPaint = null, deck = '#d4d8dc' } = {}
   const grey = spec.superPaint ?? (team === 'red' ? '#73787c' : '#8c959b')
   const hullGrey = hullPaint ?? (team === 'red' ? '#6e7377' : '#858e94')
   const maps = hullMaps({ L: f.L, vMin: V_MIN, vMax: V_MAX, grey: hullGrey, red: '#7a2a24' })
-  const hullMat = new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.6, metalness: 0.03 })
+  const hullMat = weathered(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.6, metalness: 0.03 }), { strength: 0.9, hull: true })
   const hm = hullMeshes(f, { vMin: V_MIN, vMax: V_MAX })
   put(group, hm.lower, hullMat)
   put(group, hm.upper, hullMat)
@@ -185,7 +185,7 @@ function sideBoats(group, f, x, len = 6.5, raise = 1.6) {
 
 function finish(group, f, rotor) {
   ensign(group, f)
-  group.userData = { length: f.L, beam: f.B, rotor, spin: group.getObjectByName('spin') }
+  group.userData = { length: f.L, beam: f.B, rotor, spin: group.getObjectByName('spin'), waterline: waterline(f) }
   return group
 }
 

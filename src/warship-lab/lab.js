@@ -11,6 +11,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { buildWarship } from '../fleet-ops/warship.js'
 import { AUX_TYPES, buildAuxShip } from '../fleet-ops/auxships.js'
+import { buildWake } from '../fleet-ops/wakeFoam.js'
 
 const q = new URLSearchParams(location.search)
 const W = Number(q.get('w') || innerWidth)
@@ -70,9 +71,9 @@ function buildSea() {
   g.add(sky)
   // 바다: 짙은 남색 + 잔물결 노멀맵 + 하늘 환경 반사(거울 반사 대신 거칠기로 흐리게)
   const waterNormals = noiseNormalTexture()
-  waterNormals.repeat.set(220, 220)
+  waterNormals.repeat.set(825, 825)
   const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(8000, 8000),
+    new THREE.PlaneGeometry(30000, 30000),
     new THREE.MeshPhysicalMaterial({ color: '#0b3550', roughness: 0.22, metalness: 0, normalMap: waterNormals, normalScale: new THREE.Vector2(0.55, 0.55), clearcoat: 0.6, clearcoatRoughness: 0.08, envMapIntensity: 6 }),
   )
   water.rotation.x = -Math.PI / 2
@@ -158,6 +159,18 @@ function loadShip() {
     }
   })
   scene.add(ship)
+  // 항주 물거품(바다 장면 + wake=속력 0~1)
+  if (q.get('wake')) {
+    const wl = ship.userData.waterline
+    const n = wl.hb.length - 1
+    const hb = (x) => {
+      const t = Math.min(1, Math.max(0, (x - wl.xAft) / (wl.xBow - wl.xAft))) * n
+      const i = Math.min(n - 1, Math.floor(t))
+      return wl.hb[i] + (wl.hb[i + 1] - wl.hb[i]) * (t - i)
+    }
+    const wk = buildWake({ length: ship.userData.length, beam: ship.userData.beam, speed: Number(q.get('wake')), xBow: wl.xBow, xAft: wl.xAft, hb })
+    ship.add(wk)
+  }
   window.lab.shipInfo = { length: ship.userData.length, beam: ship.userData.beam }
 }
 
@@ -191,6 +204,17 @@ function posterComposer() {
   ao.updateGtaoMaterial({ radius: Number(q.get('aoR') || 4), distanceExponent: 1.0, thickness: 6, scale: 2.0, samples: 24 })
   ao.blendIntensity = Number(q.get('ao') || 1.0)
   if (q.get('aoOnly')) ao.output = GTAOPass.OUTPUT.Denoise
+  // 투명한 물거품은 AO 깊이·법선 패스에서 뺀다(수평선 쪽 검은 얼룩 방지)
+  const baseHide = ao._overrideVisibility.bind(ao)
+  ao._overrideVisibility = () => {
+    baseHide()
+    scene.traverse((o) => {
+      if (o.name === 'wake' && o.visible) {
+        o.visible = false
+        ao._visibilityCache.push(o)
+      }
+    })
+  }
   composer.addPass(ao)
   composer.addPass(new OutputPass())
   composer.addPass(new SMAAPass())
