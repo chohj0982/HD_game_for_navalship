@@ -160,8 +160,9 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const deckAtSail = prof.deckHeight(sailS + sailChord * 0.4)
   // 앞면이 눕은 세일은 윗면이 그만큼 뒤로 물러나므로 위쪽 장비도 같이 옮긴다
   const topRake = (cls.sail.shape?.topStart ?? cls.sail.shape?.frontRake ?? 0) * sailChord
-  const sailMat = tileMaterial(1.2, 1.2, uniforms)
-  sailMat.color.set(0x989da3)
+  // 세일도 선체와 같은 색·같은 크기 타일(세일 UV는 미터/3 단위). 따로 밝거나 촘촘하면 반투명하게 떠 보인다.
+  const sailTile = 3 / ((Math.PI * D) / around)
+  const sailMat = tileMaterial(sailTile, sailTile, uniforms)
   const blended = Boolean(cls.sail.blended)
   const { geometry: sailGeo } = blended ? blendedSailGeometry(sailChord, sailThick, sailHeight, 1.6) : sailLoftGeometry(sailChord, sailThick, sailHeight, 1.6, cls.sail.shape || {})
   const sail = shadowed(new THREE.Mesh(sailGeo, sailMat))
@@ -246,7 +247,8 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const lathe = (pts, mat) => shadowed(new THREE.Mesh(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 32), mat))
   // 참고 단면도처럼 마스트마다 모양을 다르게: 아래 덮개(슬리브) + 몸통 + 머리 + 가는 휩 안테나
   for (const [f, r, up, kind] of masts) {
-    const h = mastsUp ? up : blended ? 0.06 : 0.35
+    // 잠항 중에는 마스트를 세일 윗면까지 완전히 내려 덮개 뚜껑만 평평하게 보이게 한다
+    const h = mastsUp ? up : 0.06
     const x = sToX(cls, sailS + topRake + (sailChord - topRake) * f)
     const y0 = sailTop - 0.1
     const mast = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.78, r * 0.85, h, 28), mastMat))
