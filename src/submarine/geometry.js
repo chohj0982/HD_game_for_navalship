@@ -393,7 +393,8 @@ export function sailShape(chord, thick, height, { frontRake = 0, frontCurve = 'l
     }
     return -C - rake - flare + round
   }
-  const width = (v) => thick * (1 + 0.55 * (1 - smooth(0, 0.2, v)) ** 2)
+  // 밑동은 살짝만 벌린다: 트렁크 폭보다 넓어지면 옆으로 턱이 진 치마처럼 보인다
+  const width = (v) => thick * (1 + 0.12 * (1 - smooth(0, 0.22, v)) ** 2)
   const half = (u) => {
     if (u < 0.2) {
       const t = 1 - u / 0.2
@@ -436,9 +437,10 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2, shapeOpts = {
     const vv = Math.max(v, 0)
     // 갑판 아래로 묻히는 부분은 계속 바깥으로 벌려서, 둥근 갑판과 만나는 선이 꺾이지 않고 필릿처럼 눕게 한다.
     const under = Math.max(0, -v) * height
-    const xf = sh.front(vv) + under * 0.9
-    const xr = sh.rear(vv) - under * 0.9
-    const w = sh.width(vv) / 2 + under * 1.1
+    // 단, 트렁크 밖으로 삐져나와 반투명한 치마처럼 보이지 않게 조금만 벌린다.
+    const xf = sh.front(vv) + Math.min(under, 0.25) * 0.5
+    const xr = sh.rear(vv) - Math.min(under, 0.25) * 0.5
+    const w = sh.width(vv) / 2 + Math.min(under, 0.25) * 0.2
     const inset = (1 - k) * rTop
     for (const [u, h] of loop) {
       const x = xf - inset + (xr + inset - (xf - inset)) * u
@@ -450,7 +452,8 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2, shapeOpts = {
     for (let i = 0; i < n; i += 1) {
       const a = j * n + i
       const b = j * n + ((i + 1) % n)
-      index.push(a, b, a + n, b, b + n, a + n)
+      // 바깥을 향하는 감김 순서(예전에는 안쪽을 향해 세일이 반투명하게·뒤집혀 보였다)
+      index.push(a, a + n, b, b, a + n, b + n)
     }
   }
   const geometry = new THREE.BufferGeometry()
