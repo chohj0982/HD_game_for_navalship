@@ -1,10 +1,12 @@
 import './styles.css'
+import { dockInternReflections } from '../missions.js'
 import { courses, jobs } from './courses.js'
 import { mountTrack, paintRunner } from './art.js'
 import { equippedShip, equipShip, findShip, readyShips, restoreFleet, shipPlans, starterShip } from './fleet.js'
 import { paintShipPlan } from './fleet-art.js'
 import { mountFleetDesigner } from './fleet-ui.js'
-import { activeUltimate, answerGate, breaks, chooseBreak, isBoarding, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
+import { showShipGuide } from './ship-guide.js'
+import { activeUltimate, answerGate, breaks, chooseBreak, continueQuiz, currentQuizResult, isBoarding, isSliding, jumpsLeft, newRun, queueJump, queueSlide, releaseJump, tickRun, useUltimate } from './model.js'
 import { drawQuizzes, quizBonus } from './quizzes.js'
 import { findRunner, runners } from './runners.js'
 import { chargeCapacity, dashDuration } from './ultimates.js'
@@ -27,7 +29,8 @@ function readSave() {
   for (const key of [storageKey, 'dock-jump-save-v2', 'dock-jump-save-v1']) {
     try {
       const saved = JSON.parse(localStorage.getItem(key))
-      if (!Number.isInteger(saved?.bolts) || saved.bolts < 0) continue
+      const bolts = saved?.bolts
+      if (typeof bolts !== 'number' || !Number.isSafeInteger(bolts * 2) || bolts < 0) continue
       const records = {}
       for (const id of key === 'dock-jump-save-v1' ? [] : courses.flatMap((course) => [course.id, course.recordId])) {
         const record = saved.records?.[id]
@@ -36,7 +39,7 @@ function readSave() {
       const previousLevel = key !== storageKey && Number.isInteger(saved.ship) ? Math.max(0, Math.min(3, saved.ship)) : 0
       const fleet = restoreFleet(saved.fleet, previousLevel)
       return {
-        bolts: saved.bolts, records, runner: findRunner(saved.runner).id,
+        bolts, records, runner: findRunner(saved.runner).id,
         fleet, equippedShip: equippedShip(fleet, saved.equippedShip).id,
         shipPlan: findShip(saved.shipPlan ?? (previousLevel ? 'frigate' : '')).id,
       }
@@ -56,7 +59,10 @@ let sound = false
 let previousQuizzes = []
 
 function writeSave() {
-  try { localStorage.setItem(storageKey, JSON.stringify(save)) } catch {}
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(save))
+    return true
+  } catch { return false }
 }
 
 function unlocked(course) {
@@ -71,7 +77,8 @@ function playSound(event) {
   if (!sound || audio?.state !== 'running') return
   const notes = { jump: [284, 468], air: [468, 684], bolt: [850, 1210], hit: [188, 92], fall: [166, 83], shortcut: [374, 635],
     slide: [658, 283], handoff: [393, 598], recharged: [550, 785, 988], finish: [466, 580, 766],
-    'quiz-right': [520, 680, 860], install: [396, 620], launch: [396, 594, 792, 990], splash: [294, 392, 523, 784, 1047],
+    'quiz-right': [520, 680, 860], 'quiz-miss': [390, 293], install: [396, 620], launch: [294, 392, 494], splash: [170, 218, 326, 452],
+    'ship-reveal': [392, 523, 659, 784, 1047], 'sub-reveal': [220, 294, 440, 587, 880],
     charge: [760, 950], 'charge-ready': [520, 748, 1040], board: [284, 420], 'board-flip': [492, 686],
     ultimate: [280, 418, 628, 860], 'dash-hit': [115, 207, 512], 'dash-evade': [440, 880], 'ultimate-guard': [395, 610] }[event]
   if (!notes) return
@@ -103,7 +110,7 @@ function heading() {
   window.scrollTo(0, 0)
 }
 
-function showHub(focusAction = '') {
+function showHub(focusAction = '', savedParts = 0) {
   closeScreen()
   run = null
   app.dataset.screen = 'hub'
@@ -116,6 +123,7 @@ function showHub(focusAction = '') {
         <p class="pitch">요구서를 받아 시운전까지 달려요.</p>
         <button class="primary start" data-action="start" type="button">달리기 시작 <span aria-hidden="true">→</span></button>
         <span class="selected-track">${selected.title}</span>
+        ${savedParts ? `<p class="run-saved" role="status">✓ 부품 ${savedParts}개 저장</p>` : ''}
       </div>
     </section>
     <div class="hub-grid">
@@ -139,6 +147,7 @@ function showHub(focusAction = '') {
           <canvas width="450" height="158" aria-hidden="true"></canvas>
           <span><small>장착 함정 · ${ship.name}</small><strong>설계실 열기 <b aria-hidden="true">→</b></strong></span>
         </button>
+        <button class="utility hub-guide" type="button" data-action="guide">함정 도감 <span aria-hidden="true">↗</span></button>
       </section>
     </div>
   `
@@ -158,8 +167,8 @@ function showDesign() {
   app.dataset.screen = 'design'
   mountFleetDesigner(app, save, (complete) => {
     writeSave()
-    playSound(complete ? 'launch' : 'install')
-  }, writeSave, () => playSound('splash'))
+    if (!complete) playSound('install')
+  }, writeSave, playSound)
   heading()
 }
 
@@ -323,10 +332,6 @@ function syncControls() {
   if (session.controls.inert !== blocked) session.controls.inert = blocked
 }
 
-function quizFeedback(correct) {
-  return correct ? `정답 · 부품 +${quizBonus}` : '오답 · 완주 후 해설 확인'
-}
-
 function feedbackFor(event) {
   const messages = {
     shortcut: '지름길 가속', hit: '충돌 · 체력 −11', fall: '발판 복귀 · 체력 −15', fatigue: '체력 부족 · 감속',
@@ -338,7 +343,6 @@ function feedbackFor(event) {
   if (event === 'gate') showGate()
   if (event === 'break-stop') showBreak()
   if (event === 'recharged') messages.recharged = `체력 +${Math.ceil(run.breaksTaken.at(-1).gained)}`
-  if ((event === 'quiz-right' || event === 'quiz-miss') && !run.breakType) messages[event] = quizFeedback(event === 'quiz-right')
   if (messages[event]) {
     session.cue.textContent = messages[event]
     session.cue.dataset.effect = event
@@ -348,14 +352,26 @@ function feedbackFor(event) {
   playSound(event)
 }
 
-function showGate() {
+function presentGate(mode, content) {
   jumpUp()
+  const { gate } = session
+  gate.dataset.mode = mode
+  gate.innerHTML = content
+  gate.hidden = false
+  gate.scrollTop = 0
+  syncControls()
+  gate.querySelector('h2').focus({ preventScroll: true })
+}
+
+function gateHeader(content) {
+  return `<header class="job-header">${content}<button class="utility job-exit" type="button" data-action="hub">나가기</button></header>`
+}
+
+function showGate() {
   const quiz = run.quizzes[run.gate]
-  session.gate.hidden = false
-  session.gate.dataset.mode = quiz ? 'quiz' : 'work'
-  session.gate.innerHTML = quiz ? `
+  presentGate('quiz', `
     <div class="job-card quiz-card">
-      <p>${jobs[run.gate].label} 퀴즈</p>
+      ${gateHeader(`<p>${jobs[run.gate].label} 퀴즈</p>`)}
       <h2 id="job-dialog" tabindex="-1">${quiz.prompt}</h2>
       <div class="quiz-options" role="group" aria-label="선택지">
         ${quiz.choices.map((choice, index) => `
@@ -363,64 +379,61 @@ function showGate() {
             <kbd aria-hidden="true">${index + 1}</kbd><span>${choice.text}</span>
           </button>`).join('')}
       </div>
-    </div>` : `
-    <div class="job-card">
-      <p>시운전 보고</p>
-      <h2 id="job-dialog" tabindex="-1">작업등 반응을 보고해요</h2>
-      <div class="job-evidence"><span>기대 · 켜짐</span><strong>실제 · ${run.course.lampOn ? '켜짐' : '꺼짐'}</strong></div>
-      <div class="job-options">
-        <button type="button" class="utility" data-action="answer" data-value="normal">정상 보고</button>
-        <button type="button" class="utility" data-action="answer" data-value="different">이상 보고</button>
+    </div>`)
+}
+
+function showQuizResult({ stage, quiz, choice, answer, correct }) {
+  presentGate('quiz-result', `
+    <div class="job-card quiz-result-card" data-correct="${correct}">
+      ${gateHeader(`<p>${jobs[stage].label} 퀴즈</p>`)}
+      <div class="quiz-verdict">
+        <span class="quiz-result-icon" aria-hidden="true">${correct ? '✓' : '×'}</span>
+        <h2 id="job-dialog" tabindex="-1">${correct ? '정답이에요!' : '오답이에요'}</h2>
+        ${correct ? `<span class="wallet quiz-reward"><i aria-hidden="true"></i> 부품 +${quizBonus}</span>` : ''}
       </div>
-      <p class="gate-feedback" role="status"></p>
-    </div>`
-  syncControls()
-  session.gate.querySelector('h2').focus({ preventScroll: true })
+      <dl class="quiz-answers">
+        ${correct ? '' : `<div class="quiz-answer" data-answer="chosen"><dt>내 선택</dt><dd>${choice.text}</dd></div>`}
+        <div class="quiz-answer" data-answer="correct"><dt>정답</dt><dd>${answer.text}</dd></div>
+      </dl>
+      <p class="quiz-lesson">${quiz.lesson}</p>
+      <button class="primary quiz-continue" type="button" data-action="continue-quiz" aria-keyshortcuts="Enter">
+        <span>이어가기</span><kbd aria-hidden="true">Enter</kbd>
+      </button>
+    </div>`)
 }
 
 function showBreak() {
   const type = run.breakType
   if (!type || session.gate.dataset.mode === type && !session.gate.hidden) return
-  jumpUp()
   const option = breaks[type]
   const gain = Math.ceil(Math.min(option.restore, 100 - run.energy))
-  const result = run.quizAnswers.at(-1)
-  session.gate.hidden = false
-  session.gate.dataset.mode = type
-  session.gate.innerHTML = `
+  presentGate(type, `
     <div class="job-card break-card">
-      <span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>
+      ${gateHeader(`<span class="break-mark" aria-hidden="true">${type === 'lunch' ? '🍙' : '☕'}</span>`)}
       <h2 id="job-dialog" tabindex="-1">${option.title}</h2>
-      ${result ? `<p class="break-quiz" data-correct="${result.correct}" role="status">${quizFeedback(result.correct)}</p>` : ''}
       <div class="job-evidence"><span>현재 체력</span><strong>${Math.ceil(run.energy)}%</strong></div>
       <div class="job-options">
         <button type="button" class="utility" data-action="rest" data-value="take">${option.action}<small>체력 +${gain} · 기록 +${option.cost}초</small></button>
         <button type="button" class="utility" data-action="rest" data-value="skip">바로 달리기<small>기록 유지</small></button>
       </div>
-    </div>`
-  syncControls()
-  session.gate.querySelector('h2').focus({ preventScroll: true })
+    </div>`)
+}
+
+function dismissGate() {
+  if (run.breakType) showBreak()
+  else session.gate.hidden = true
+  updateHud()
+  if (!run.breakType && !run.done) session.jumpButton.focus({ preventScroll: true })
 }
 
 function dismissBreak(value) {
-  if (!session || !chooseBreak(run, value === 'take')) return
-  session.gate.hidden = true
-  updateHud()
-  session.jumpButton.focus({ preventScroll: true })
+  if (session && chooseBreak(run, value === 'take')) dismissGate()
 }
 
 function respond(value) {
-  if (!session || run.gate === null) return
-  if (!answerGate(run, value)) {
-    const feedback = session.gate.querySelector('.gate-feedback')
-    if (feedback) feedback.textContent = '기대 동작과 실제 반응을 다시 비교해요 · 1.2초 추가'
-    updateHud()
-    return
-  }
-  session.gate.hidden = true
-  if (run.breakType) showBreak()
+  if (!session || !answerGate(run, value)) return
+  showQuizResult(currentQuizResult(run))
   updateHud()
-  if (!run.breakType) session.jumpButton.focus({ preventScroll: true })
 }
 
 function drawLoop(now) {
@@ -586,15 +599,58 @@ function pause(paused) {
   else session.jumpButton.focus({ preventScroll: true })
 }
 
+function confirmLeave(restart) {
+  if (!session || run.done || session.leave?.open) return
+  if (!session.paused) pause(true)
+  const parts = run.parts
+  const dialog = document.createElement('dialog')
+  dialog.className = 'leave-dialog'
+  dialog.setAttribute('aria-labelledby', 'leave-title')
+  dialog.setAttribute('aria-describedby', 'leave-note')
+  dialog.innerHTML = `
+    <h2 id="leave-title">${restart ? '다시 달릴까요?' : '달리기를 마칠까요?'}</h2>
+    <div class="leave-parts"><span>이번 달리기에서 획득</span><strong class="wallet"><i aria-hidden="true"></i> +${parts} 부품</strong></div>
+    <p id="leave-note">모은 부품을 보관함에 넣어요. 코스 기록과 완주 보상은 완주할 때 반영돼요.</p>
+    <p class="leave-error" role="alert" hidden>저장소에 접근할 수 없어요. 다시 시도하거나 달리기를 이어가세요.</p>
+    <div class="leave-actions">
+      <button class="utility" type="button" data-leave="continue" autofocus>계속 달리기</button>
+      <button class="primary" type="button" data-leave="save">${restart ? '저장하고 다시 달리기' : '저장하고 나가기'}</button>
+    </div>`
+  session.leave = dialog
+  app.append(dialog)
+  dialog.addEventListener('click', (event) => {
+    const choice = event.target.closest('[data-leave]')?.dataset.leave
+    if (choice === 'continue') dialog.close()
+    if (choice !== 'save' || !dialog.open) return
+    const previous = save.bolts
+    save.bolts += parts
+    if (parts && !writeSave()) {
+      save.bolts = previous
+      dialog.querySelector('.leave-error').hidden = false
+      return
+    }
+    dialog.close()
+    if (restart) startRun()
+    else showHub('start', parts)
+  })
+  dialog.addEventListener('close', () => {
+    dialog.remove()
+    if (session?.leave !== dialog) return
+    session.leave = null
+    if (session.paused) pause(false)
+    else session.gate.querySelector('h2')?.focus({ preventScroll: true })
+  }, { once: true })
+  dialog.showModal()
+}
+
 function quizReview(result) {
   if (!result) return ''
-  const { quiz, choice, correct } = result
-  const answer = quiz.choices.find((option) => option.value === quiz.answer).text
+  const { quiz, choice, answer, correct } = result
   return `<details class="quiz-review" data-correct="${correct}">
     <summary>${correct ? '정답' : '오답'} · ${quiz.topic}</summary>
     <p>${quiz.prompt}</p>
     ${correct ? '' : `<p>내 선택 · ${choice.text}</p>`}
-    <p><strong>정답</strong> · ${answer}</p>
+    <p><strong>정답</strong> · ${answer.text}</p>
     <p>${quiz.lesson}</p>
   </details>`
 }
@@ -618,7 +674,7 @@ function showFinish() {
     '선주 요구서 검토',
     '작업도 인계',
     '설비 블록 조립대 도착',
-    course.lampOn ? '점등 확인 · 정상 보고' : '꺼짐 확인 · 이상 보고',
+    jobs[3].delivery,
   ]
   const correct = clear.quizzes.filter((result) => result.correct).length
   closeScreen()
@@ -629,6 +685,16 @@ function showFinish() {
       <div class="finish-photo"><div class="finish-copy"><p>${course.title} · ${runner.name}</p><h1 tabindex="-1">완주!</h1></div></div>
       <div class="finish-body">
         <div class="finish-time"><strong>${fmt(clear.time)}</strong><span>${best ? '최고 기록' : `최고 ${fmt(old.time)}`}</span></div>
+        <section class="finish-reflection" aria-labelledby="intern-reflection-title" style="--reflection-tint: ${runner.tint}">
+          <header>
+            <canvas class="reflection-portrait" width="120" height="120" aria-hidden="true"></canvas>
+            <div>
+              <p>${runner.name}의 소감</p>
+              <h2 id="intern-reflection-title">H-int <span>HD현대중공업 채용연계형 인턴</span></h2>
+            </div>
+          </header>
+          <blockquote>${dockInternReflections[runner.id]}</blockquote>
+        </section>
         <dl class="run-stats">
           <div><dt>획득 부품</dt><dd>+${received}</dd></div>
           <div><dt>지름길</dt><dd>${clear.shortcuts}곳</dd></div>
@@ -659,6 +725,7 @@ function showFinish() {
       </div>
     </section>
   `
+  paintRunner(app.querySelector('.reflection-portrait'), runner, true)
   heading()
 }
 
@@ -667,17 +734,23 @@ app.addEventListener('click', (event) => {
   if (!button || button.disabled) return
   const { action, course, value } = button.dataset
   if (action === 'start' || action === 'crew') showCrew()
-  else if (action === 'restart') startRun()
+  else if (action === 'restart') session ? confirmLeave(true) : startRun()
   else if (action === 'design') showDesign()
+  else if (action === 'guide') showShipGuide(app, button.dataset.guideShip ?? save.equippedShip)
   else if (action === 'course') {
     selected = courses.find((candidate) => candidate.id === course && unlocked(candidate)) ?? selected
     showHub('course')
   } else if (action === 'ultimate') ultimateDown()
   else if (action === 'answer') respond(value)
-  else if (action === 'rest') dismissBreak(value)
+  else if (action === 'continue-quiz') {
+    if (session && continueQuiz(run)) dismissGate()
+  } else if (action === 'rest') dismissBreak(value)
   else if (action === 'pause') pause(true)
   else if (action === 'resume') pause(false)
-  else if (action === 'hub') showHub(app.dataset.screen === 'crew' ? 'start' : app.dataset.screen === 'design' ? 'design' : '')
+  else if (action === 'hub') {
+    if (session) confirmLeave(false)
+    else showHub(app.dataset.screen === 'crew' ? 'start' : app.dataset.screen === 'design' ? 'design' : '')
+  }
   else if (action === 'next-course') {
     selected = courses[1]
     showCrew()
@@ -686,22 +759,31 @@ app.addEventListener('click', (event) => {
 
 function gateKeys(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return
-  if (session.gate.dataset.mode === 'quiz' && /^[1-3]$/.test(event.key)) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    confirmLeave(false)
+  } else if (session.gate.dataset.mode === 'quiz' && /^[1-3]$/.test(event.key)) {
     event.preventDefault()
     if (!event.repeat) session.gate.querySelectorAll('[data-action="answer"]')[Number(event.key) - 1]?.click()
+  } else if (session.gate.dataset.mode === 'quiz-result' && event.key === 'Enter' && !event.target.closest('button')) {
+    event.preventDefault()
+    if (!event.repeat) session.gate.querySelector('[data-action="continue-quiz"]').click()
   } else if (event.key === 'Tab') {
     const buttons = [...session.gate.querySelectorAll('button:enabled')]
     const index = buttons.indexOf(document.activeElement)
     const atEdge = event.shiftKey ? index <= 0 : index === buttons.length - 1
     if (index === -1 || atEdge) {
       event.preventDefault()
-      buttons[event.shiftKey ? buttons.length - 1 : 0]?.focus()
+      const first = index === -1 ? buttons.find((button) => button.dataset.action !== 'hub') : buttons[0]
+      const next = event.shiftKey ? buttons.at(-1) : first
+      next?.focus()
     }
   }
 }
 
 document.addEventListener('keydown', (event) => {
-  if (app.dataset.screen === 'design' && event.key === 'Escape' && !app.querySelector('.launch-dialog[open]')) {
+  if (app.querySelector('dialog[open]')) return
+  if (app.dataset.screen === 'design' && event.key === 'Escape') {
     event.preventDefault()
     showHub('design')
   }
@@ -732,7 +814,7 @@ document.addEventListener('keyup', (event) => {
   if (event.code === 'Space' || event.key === 'ArrowUp') jumpUp()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && session) pause(true)
+  if (document.hidden && session && !session.leave?.open) pause(true)
 })
 
 soundToggle.addEventListener('click', () => {
@@ -747,6 +829,6 @@ soundToggle.addEventListener('click', () => {
   soundToggle.setAttribute('aria-pressed', String(sound))
 })
 if (!(window.AudioContext ?? window.webkitAudioContext)) soundToggle.hidden = true
-homeButton.addEventListener('click', () => session ? pause(true) : showHub())
+homeButton.addEventListener('click', () => session ? confirmLeave(false) : showHub())
 
 showHub()

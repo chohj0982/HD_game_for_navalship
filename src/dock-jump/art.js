@@ -219,12 +219,11 @@ function detailedOffice(ctx, width, field, ground, camera, sheets) {
   })
 }
 
-function trialStation(ctx, x, lampOn) {
+function trialStation(ctx, x) {
   round(ctx, x - 54, -135, 108, 70, 7, '#16394d')
   round(ctx, x - 49, -130, 98, 60, 5, '#244e61')
-  propLabel(ctx, '작업등 시험', x - 6, -110, '#d2e9e8')
-  oval(ctx, x + 33, -111, 8, 8, lampOn ? '#98f9b4' : '#a36764')
-  propLabel(ctx, lampOn ? '켜짐' : '꺼짐', x, -86, lampOn ? '#adf9ce' : '#ffbd9c', 18)
+  propLabel(ctx, '시운전 계측', x, -110, '#d2e9e8')
+  stroke(ctx, [[x - 37, -87], [x - 22, -87], [x - 13, -95], [x - 2, -83], [x + 9, -91], [x + 22, -87], [x + 37, -87]], '#98f9b4', 2.6)
   stroke(ctx, [[x - 31, -66], [x - 31, -18], [x + 31, -18], [x + 31, -66]], '#527482', 4)
 }
 
@@ -496,7 +495,7 @@ function finishGate(ctx, x) {
   ctx.fillStyle = '#f3fff4'
   ctx.textAlign = 'center'
   ctx.font = '900 14px system-ui, sans-serif'
-  ctx.fillText('보고', x, -124)
+  ctx.fillText('완주', x, -124)
 }
 
 function handoffSign(ctx, x) {
@@ -580,7 +579,7 @@ export function mountTrack(canvas, reduce, record) {
       const handoff = run.course.stops[run.stage]
       if (run.quizzes[run.stage] && handoff > camera - 60 && handoff < camera + worldWidth + 60) handoffSign(ctx, handoff)
       const station = run.course.length - 395
-      if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station, run.course.lampOn)
+      if (station > camera - 60 && station < camera + worldWidth + 60) trialStation(ctx, station)
       const prior = ghostPosition(record?.ghost, run.time)
       if (prior && prior.x > camera - 50 && prior.x < camera + worldWidth + 50 && prior.y > -60) {
         avatar(ctx, prior.x, -prior.y, { air: prior.y > 6, time: reduce ? 0 : run.time, slide: prior.slide, ghost: true }, ghostRunner)

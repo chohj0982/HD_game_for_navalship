@@ -2,7 +2,7 @@ import { collectedShips, equipShip, findShip, installPart, planHeight, planWidth
 import { paintShipPart, paintShipPlan } from './fleet-art.js'
 import { showLaunch } from './launch.js'
 
-export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
+export function mountFleetDesigner(app, save, onInstall, writeSave, onLaunchCue) {
   const panel = document.createElement('section')
   panel.className = 'fleet'
   panel.setAttribute('aria-labelledby', 'fleet-title')
@@ -85,7 +85,10 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
             <h2 id="plan-name" tabindex="-1">${ship.name}${ship.designation ? ` <span>${ship.designation}</span>` : ''}</h2>
             <span>${completed ? '✓ 수집 완료' : `${owned().length} / ${ship.parts.length} 장착`}</span>
           </div>
-          <p class="plan-summary">${ship.summary}</p>
+          <div class="plan-intro">
+            <p class="plan-summary">${ship.summary}</p>
+            <button class="utility" type="button" data-action="guide" data-guide-ship="${ship.id}">함정 도감 <span aria-hidden="true">↗</span></button>
+          </div>
           <div class="ship-plan" data-fitted="${fitted ? 'true' : 'false'}">
             <canvas width="${planWidth * 2}" height="${planHeight * 2}" aria-hidden="true"></canvas>
             <div class="ship-stations" role="group" aria-label="${area.name} 장착 위치">
@@ -116,6 +119,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
             </div>
           </div>
           <p class="fit-status" role="status" aria-atomic="true"></p>
+          ${completed ? '<button class="utility launch-replay" type="button" data-launch-replay>진수식 다시 보기 <span aria-hidden="true">↻</span></button>' : ''}
           ${assembled ? (!completed ? '<button class="utility" type="button" data-next-part>다음 부품 →</button>' : '')
             : `<button class="primary fit-buy" type="button" data-fit disabled>${part.cost} 부품으로 장착 <span aria-hidden="true">＋</span></button>`}
           ${!assembled && save.bolts < part.cost ? '<button class="utility fit-earn" type="button" data-action="start">부품 모으러 달리기 →</button>' : ''}
@@ -175,6 +179,17 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
     })
   }
 
+  function openLaunch(returnFocus) {
+    showLaunch(panel, ship, {
+      onCue: onLaunchCue,
+      onEquip: () => {
+        if (save.equippedShip !== ship.id && equipShip(save, ship.id)) writeSave()
+        draw('[data-equip]')
+      },
+      returnFocus,
+    })
+  }
+
   panel.addEventListener('click', (event) => {
     const button = event.target.closest('button')
     if (!button || button.disabled) return
@@ -189,6 +204,8 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
         writeSave()
         draw('[data-equip]')
       }
+    } else if (button.hasAttribute('data-launch-replay') && !nextPart()) {
+      openLaunch('[data-launch-replay]')
     } else if (area) {
       const matches = ship.parts.filter((candidate) => candidate.area === area)
       const candidate = matches.find((item) => !owned().includes(item.id)) ?? matches[0]
@@ -202,12 +219,7 @@ export function mountFleetDesigner(app, save, onInstall, writeSave, onSplash) {
       const completed = !nextPart()
       onInstall(completed)
       draw(completed ? '#plan-name' : '[data-next-part]')
-      if (completed) {
-        showLaunch(panel, ship, () => {
-          if (equipShip(save, ship.id)) writeSave()
-          draw('[data-equip]')
-        }, onSplash)
-      }
+      if (completed) openLaunch('#plan-name')
     } else if (button.hasAttribute('data-next-part')) {
       const candidate = nextPart()
       if (candidate) choosePart(candidate, `[data-part="${candidate.id}"]`)

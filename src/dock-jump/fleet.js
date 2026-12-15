@@ -64,7 +64,8 @@ const submarineModules = {
 
 export const starterShip = {
   id: 'ulsan', name: '울산함', tint: '#a3efad', hullColor: '#497984',
-  parts: assemblyAreas.flatMap((area) => area.stations), ultimate: ultimates.ulsan,
+  ultimate: ultimates.ulsan,
+  parts: assemblyAreas.flatMap((area) => area.stations.map(({ id }) => ({ id, ...modules[id] }))),
 }
 
 export const shipPlans = [
@@ -100,8 +101,8 @@ export const shipPlans = [
   const areas = ship.submarine ? submarineAreas : assemblyAreas
   const parts = areas.flatMap((area) => area.stations.map(({ id }) => ({
     id, area: area.id, ...(ship.submarine ? submarineModules[id] : id === 'aft' ? aft : modules[id]),
-  }))).map((part, index) => ({ ...part, cost: costs[index] }))
-  return { ...ship, areas, parts, ultimate: ultimates[ship.id], total: costs.reduce((sum, cost) => sum + cost, 0) }
+  }))).map((part, index) => ({ ...part, cost: costs[index] / 2 }))
+  return { ...ship, areas, parts, ultimate: ultimates[ship.id], total: parts.reduce((sum, part) => sum + part.cost, 0) }
 })
 
 export function findShip(id) {

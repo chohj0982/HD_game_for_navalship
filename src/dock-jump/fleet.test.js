@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assemblyAreas, collectedShips, equippedShip, equipShip, installPart, restoreFleet, shipPlans } from './fleet.js'
 
-test('다섯 함정은 각각 다른 비용으로 아홉 부품을 조립한다', () => {
-  const prices = [480, 560, 720, 540, 690]
+test('다섯 함정은 각각 인하된 비용으로 아홉 부품을 조립한다', () => {
+  const prices = [240, 280, 360, 270, 345]
   const stations = assemblyAreas.flatMap((area) => area.stations.map(({ id }) => id))
   shipPlans.forEach((ship, index) => {
     assert.deepEqual(ship.parts.map(({ id }) => id), stations)
@@ -23,16 +23,18 @@ test('기존 선체, 조타실, 항해등 조립은 호위함에 옮기고 새 �
 })
 
 test('틀린 위치, 잔액 부족, 선체 미장착 또는 중복 장착은 부품을 쓰지 않는다', () => {
-  const save = { bolts: 33, fleet: restoreFleet() }
+  const save = { bolts: 24, fleet: restoreFleet() }
   assert.equal(installPart(save, 'opv', 'shell', 'drive'), false)
   assert.equal(installPart(save, 'opv', 'bridge', 'bridge'), false)
   assert.equal(installPart(save, 'destroyer', 'shell', 'shell'), false)
-  assert.equal(save.bolts, 33)
+  assert.equal(save.bolts, 24)
   assert.equal(installPart(save, 'opv', 'shell', 'shell'), true)
   save.bolts += 100
   assert.equal(installPart(save, 'opv', 'shell', 'shell'), false)
-  assert.equal(save.bolts, 101)
+  assert.equal(save.bolts, 108)
   assert.deepEqual(save.fleet.opv, ['shell'])
+  assert.equal(installPart(save, 'opv', 'exhaust', 'exhaust'), true)
+  assert.equal(save.bolts, 82.5)
 })
 
 test('마지막 부품을 장착할 때 컬렉션에 한 척이 더해진다', () => {

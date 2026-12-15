@@ -32,7 +32,7 @@ export function newRun(course, runner = null, quizzes = drawQuizzes(), ship = st
     paperStarts: new Map(),
     charge: 0, potions: new Set(), ride: null, ultimateUses: 0, dashHits: 0, breaches: new Map(), guardUntil: 0,
     hurt: 0, recovery: 0, safeX: 72, done: false,
-    stage: 0, gate: null, handedOff: [], corrections: 0, quizzes, quizAnswers: [],
+    stage: 0, gate: null, handedOff: [], quizzes, quizAnswers: [],
     energy: 100, breakType: null, breaksTaken: [],
     slide: 0, slideDelay: 0, slideBuffer: 0,
     events: [], ghost: [[72, 0]], nextSample: ghostInterval,
@@ -324,26 +324,28 @@ export function chooseBreak(run, take) {
   return true
 }
 
-export function answerGate(run, value) {
-  if (run.gate === null || run.done) return false
-  const quiz = run.quizzes[run.gate]
-  let quizEvent
-  if (quiz) {
-    const choice = quiz.choices.find((option) => option.value === value)
-    if (!choice) return false
-    const correct = choice.value === quiz.answer
-    run.quizAnswers.push({ stage: run.gate, quiz, choice, correct })
-    if (correct) run.parts += quizBonus
-    quizEvent = correct ? 'quiz-right' : 'quiz-miss'
-  } else if (value !== (run.course.lampOn ? 'normal' : 'different')) {
-    run.corrections += 1
-    run.time += 1.2
-    updateGhost(run)
-    return false
-  }
+export function currentQuizResult(run) {
+  const result = run.quizAnswers.at(-1)
+  return result?.stage === run.gate ? result : null
+}
+
+export function continueQuiz(run) {
+  if (!currentQuizResult(run) || run.done) return false
   run.gate = null
   handOff(run)
-  if (quizEvent) run.events.push(quizEvent)
+  return true
+}
+
+export function answerGate(run, value) {
+  if (run.gate === null || run.done || currentQuizResult(run)) return false
+  const quiz = run.quizzes[run.gate]
+  const choice = quiz?.choices.find((option) => option.value === value)
+  if (!choice) return false
+  const correct = choice.value === quiz.answer
+  const answer = quiz.choices.find((option) => option.value === quiz.answer)
+  run.quizAnswers.push({ stage: run.gate, quiz, choice, answer, correct })
+  if (correct) run.parts += quizBonus
+  run.events.push(correct ? 'quiz-right' : 'quiz-miss')
   return true
 }
 
@@ -417,11 +419,14 @@ export function tickRun(run, seconds) {
   const stop = run.course.stops?.[run.stage]
   if (stop !== undefined && run.x >= stop && run.recovery === 0) {
     run.x = stop
-    run.gate = run.stage
     run.buffer = 0
     run.holding = false
     run.slideBuffer = 0
-    run.events.push('gate')
+    if (run.stage === run.course.stops.length - 1 || !run.quizzes[run.stage]) handOff(run)
+    else {
+      run.gate = run.stage
+      run.events.push('gate')
+    }
   } else if (!run.course.stops && run.x >= run.course.length) {
     run.done = true
     run.events.push('finish')

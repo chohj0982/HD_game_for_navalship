@@ -13,7 +13,7 @@ export const jobs = [
   { id: 'basic', label: '기본설계', goal: '선주 요구서를 전달하세요', cargo: '요구서', delivery: '요구서 인계', lesson: 'POR·POS·BS·계약서 같은 선주 요구 문건을 검토해 기능과 조건을 다음 설계의 기준으로 넘깁니다.' },
   { id: 'detail', label: '상세설계', goal: '요구 조건에 맞는 작업도를 넘기세요', cargo: '작업도', delivery: '작업도 인계', lesson: '장비 사양을 확인하고 배치와 결선을 도면에 반영합니다.' },
   { id: 'production', label: '생산설계', goal: '설비 블록을 조립대로 옮기세요', cargo: '설비 블록', delivery: '설비 블록 인계', lesson: '블록이 어떻게 만들어지고 이동하고 조립될지 작업 순서와 공간을 확인합니다.' },
-  { id: 'trial', label: '시운전', goal: '작업등 반응을 확인해 보고하세요', cargo: '관찰 기록', delivery: '시운전 기록 제출', lesson: '시험에서 확인한 장비 반응을 설계에서 기대한 동작과 비교해 보고합니다.' },
+  { id: 'trial', label: '시운전', goal: '시운전 구간을 완주하세요', cargo: '점검표', delivery: '시운전 구간 완주', lesson: '조립을 마친 장비가 설계에서 기대한 대로 작동하는지 시험합니다.' },
 ]
 
 function trail(x, y, count, spacing, rise = 0, value = 1) {
@@ -24,8 +24,8 @@ function trail(x, y, count, spacing, rise = 0, value = 1) {
 
 const yard = {
   id: 'yard', title: '신입의 주간 순회', rank: '입문', length: 6900, speed: 267, target: 29.5,
-  summary: '요구서에서 시운전 기록까지 네 부서를 달려요.',
-  stops: [1465, 2905, 4820, 6900], voltage: 24, lampOn: true,
+  summary: '선주 요구서를 받아 시운전 구간까지 달려요.',
+  stops: [1465, 2905, 4820, 6900], voltage: 24,
   ground: [[-240, 1040], [1168, 2645], [2805, 4170], [4325, 5640], [5840, 7200]],
   decks: [
     slipway(1520, 1712, 53), shortcut(1727, 2390, 102), shortcut(2410, 2580, 87),
@@ -53,8 +53,8 @@ const yard = {
 
 const quay = {
   id: 'quay', title: '저녁 시운전', rank: '도전', length: 7720, speed: 293, target: 30.2,
-  summary: '다른 장비 조건과 시운전 결과를 맞춰요.',
-  stops: [1480, 3405, 5215, 7720], voltage: 12, lampOn: false,
+  summary: '저녁 조선소의 다른 장비와 장애물에 도전해요.',
+  stops: [1480, 3405, 5215, 7720], voltage: 12,
   ground: [[-240, 1120], [1295, 2795], [3010, 4200], [4430, 5830], [6055, 7940]],
   decks: [
     slipway(680, 895, 50), shortcut(921, 1104, 107), shortcut(1229, 1455, 101),
