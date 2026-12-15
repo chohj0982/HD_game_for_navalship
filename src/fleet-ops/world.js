@@ -1,0 +1,1301 @@
+// 3D 작전 해역: 바다·섬·육각 격자·함정·연출·카메라·터치 입력.
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { buildSubmarine } from '../submarine/build.js'
+import { SUB_CLASSES } from '../submarine/classes.js'
+import { softDot } from '../submarine/textures.js'
+import { HULLS } from './data.js'
+import { SQRT3, cellCenter, fromAxial, key, neighbors } from './hex.js'
+import { buildCargo } from './ships3d.js'
+import { buildWarship } from './warship.js'
+import { AUX_TYPES, buildAuxShip } from './auxships.js'
+import { buildTerrain } from './terrain.js'
+import { buildSubLite } from './subLite.js'
+import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
+
+export const HEX = 10
+
+const subUniforms = { uTime: { value: 0 }, uCaustic: { value: 0 } }
+let dot = null
+const dotTex = () => (dot ||= softDot(64))
+
+// ── 바다 ──────────────────────────────────────────────
+const oceanVert = /* glsl */ `
+varying vec3 vWorld;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`
+const oceanFrag = /* glsl */ `
+uniform float uTime;
+uniform vec3 uDeep;
+uniform vec3 uShallow;
+uniform vec3 uSky;
+uniform vec3 uSunDir;
+uniform sampler2D uShore;
+uniform vec4 uShoreRect;
+uniform vec3 uFogColor;
+uniform float uFogNear;
+uniform float uFogFar;
+varying vec3 vWorld;
+
+vec2 wave(vec2 p, vec2 dir, float freq, float speed, float amp) {
+  float ph = dot(p, dir) * freq + uTime * speed;
+  return dir * cos(ph) * freq * amp;
+}
+void main() {
+  vec2 p = vWorld.xz;
+  vec2 g = vec2(0.0);
+  g += wave(p, normalize(vec2(1.0, 0.35)), 0.11, 1.3, 0.55);
+  g += wave(p, normalize(vec2(-0.4, 1.0)), 0.17, 1.7, 0.33);
+  g += wave(p, normalize(vec2(0.8, -0.7)), 0.31, 2.4, 0.16);
+  g += wave(p, normalize(vec2(-1.0, -0.2)), 0.63, 3.1, 0.07);
+  g += wave(p, normalize(vec2(0.25, 0.95)), 1.21, 4.3, 0.035);
+  vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+  vec3 viewDir = normalize(cameraPosition - vWorld);
+  float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 4.0);
+  vec2 suv = (p - uShoreRect.xy) / uShoreRect.zw;
+  float shore = 0.0;
+  suv.y = 1.0 - suv.y;
+  if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) shore = texture2D(uShore, suv).r;
+  vec3 base = mix(uDeep, uShallow, smoothstep(0.0, 1.0, shore) * 0.7);
+  vec3 col = mix(base, uSky, 0.08 + fres * 0.55);
+  vec3 h = normalize(uSunDir + viewDir);
+  float spec = pow(max(dot(n, h), 0.0), 220.0);
+  col += vec3(1.0, 0.95, 0.85) * spec * 1.6;
+  // 해안 포말
+  float foam = smoothstep(0.62, 0.9, shore) * (0.55 + 0.45 * sin(uTime * 1.6 + p.x * 0.4 + p.y * 0.3));
+  col = mix(col, vec3(0.92, 0.97, 1.0), foam * 0.55);
+  float d = length(cameraPosition - vWorld);
+  float fog = smoothstep(uFogNear, uFogFar, d);
+  gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
+  #include <colorspace_fragment>
+}`
+
+function shoreTexture(mission) {
+  const pad = HEX * 3
+  const w = HEX * SQRT3 * (mission.cols + 0.5) + pad * 2
+  const h = HEX * 1.5 * (mission.rows - 1) + HEX * 2 + pad * 2
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = Math.round((512 * h) / w)
+  const g = canvas.getContext('2d')
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, canvas.width, canvas.height)
+  const sx = canvas.width / w
+  for (const k of mission.land) {
+    const [c, r] = k.split(',').map(Number)
+    const { x, z } = cellCenter({ c, r }, HEX)
+    const px = (x + pad) * sx
+    const pz = (z + HEX + pad) * sx
+    const grad = g.createRadialGradient(px, pz, 0, px, pz, HEX * 2.1 * sx)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.45, 'rgba(255,255,255,.85)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.globalCompositeOperation = 'lighten'
+    g.fillRect(px - HEX * 2.2 * sx, pz - HEX * 2.2 * sx, HEX * 4.4 * sx, HEX * 4.4 * sx)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  return { tex, rect: new THREE.Vector4(-pad, -HEX - pad, w, h) }
+}
+
+export function makeOcean(size = 1600) {
+  const uniforms = {
+    uTime: { value: 0 },
+    uDeep: { value: new THREE.Color('#0a3d5a') },
+    uShallow: { value: new THREE.Color('#2aa3a8') },
+    uSky: { value: new THREE.Color('#b9dcef') },
+    uSunDir: { value: new THREE.Vector3(0.4, 0.75, 0.3).normalize() },
+    uShore: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) },
+    uShoreRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uFogColor: { value: new THREE.Color('#9cc7de') },
+    uFogNear: { value: 380 },
+    uFogFar: { value: 900 },
+  }
+  uniforms.uShore.value.needsUpdate = true
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms, vertexShader: oceanVert, fragmentShader: oceanFrag }))
+  mesh.rotation.x = -Math.PI / 2
+  mesh.receiveShadow = false
+  return { mesh, uniforms }
+}
+
+function skyDome() {
+  const geo = new THREE.SphereGeometry(1800, 32, 16)
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { uTop: { value: new THREE.Color('#3f86c0') }, uHorizon: { value: new THREE.Color('#cfe6f2') }, uSun: { value: new THREE.Vector3(0.4, 0.75, 0.3).normalize() } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uSun; varying vec3 vDir;
+      void main(){ float h = max(vDir.y, 0.0); vec3 c = mix(uHorizon, uTop, pow(h, 0.55));
+      float s = pow(max(dot(vDir, uSun), 0.0), 64.0); c += vec3(1.0,0.9,0.7) * s * 0.8;
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+      }`,
+  })
+  return new THREE.Mesh(geo, material)
+}
+
+// ── 섬 ────────────────────────────────────────────────
+function hash(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
+  return s - Math.floor(s)
+}
+
+// ── 부표·항구 ──────────────────────────────────────────
+function labelSprite(text, color = '#ffffff', bg = 'rgba(8,24,38,.75)') {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const g = canvas.getContext('2d')
+  g.fillStyle = bg
+  g.beginPath()
+  g.arc(64, 64, 54, 0, Math.PI * 2)
+  g.fill()
+  g.lineWidth = 8
+  g.strokeStyle = color
+  g.stroke()
+  g.fillStyle = color
+  g.font = 'bold 64px sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text, 64, 68)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
+  sprite.renderOrder = 20
+  return sprite
+}
+
+function buoyModel() {
+  const g = new THREE.Group()
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 2.2, 16), new THREE.MeshStandardMaterial({ color: '#f2c84b', roughness: 0.5 }))
+  body.position.y = 0.6
+  g.add(body)
+  const top = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 12), new THREE.MeshStandardMaterial({ color: '#2b2f33' }))
+  top.position.y = 2.9
+  g.add(top)
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff4c2' }))
+  lamp.position.y = 4.3
+  g.add(lamp)
+  g.traverse((n) => { n.castShadow = true })
+  return g
+}
+
+function hexRing(inner, outer) {
+  return new THREE.RingGeometry(HEX * inner, HEX * outer, 6, 1, Math.PI / 6).rotateX(-Math.PI / 2)
+}
+
+// ── 세계 ──────────────────────────────────────────────
+export class World {
+  constructor(canvas, overlay, { onPick, onHover } = {}) {
+    this.canvas = canvas
+    this.overlay = overlay
+    this.onPick = onPick
+    this.onHover = onHover
+    this.mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.mobile ? 1.5 : 2))
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.05
+    this.renderer.shadowMap.enabled = !this.mobile
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.scene = new THREE.Scene()
+    this.scene.fog = new THREE.Fog('#9cc7de', 380, 900)
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    this.scene.environmentIntensity = 0.4
+    this.camera = new THREE.PerspectiveCamera(38, 1, 1, 4000)
+    this.scene.add(skyDome())
+    const hemi = new THREE.HemisphereLight('#dff1ff', '#1b4a63', 0.65)
+    this.scene.add(hemi)
+    this.sun = new THREE.DirectionalLight('#fff2dc', 3.0)
+    this.sun.position.set(160, 260, 120)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(this.sun.shadow.camera, { left: -180, right: 180, top: 140, bottom: -140, near: 50, far: 700 })
+    this.sun.shadow.bias = -0.0006
+    this.scene.add(this.sun)
+    this.scene.add(this.sun.target)
+    const ocean = makeOcean()
+    this.ocean = ocean
+    this.scene.add(ocean.mesh)
+    this.mapGroup = new THREE.Group()
+    this.scene.add(this.mapGroup)
+    this.unitGroup = new THREE.Group()
+    this.scene.add(this.unitGroup)
+    this.fxGroup = new THREE.Group()
+    this.scene.add(this.fxGroup)
+    this.units = new Map()
+    this.effects = []
+    this.clock = new THREE.Clock()
+    this.target = new THREE.Vector3(0, 0, 0)
+    this.view = { dist: 260, tilt: 0.95, yaw: 0 }
+    this.camAnim = null
+    this.showcase = false
+    this.raycaster = new THREE.Raycaster()
+    this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+    this.bindInput()
+    this.resize()
+    this.ro = new ResizeObserver(() => this.resize())
+    this.ro.observe(canvas.parentElement)
+    this.running = true
+    const loop = () => {
+      if (!this.running) return
+      this.raf = requestAnimationFrame(loop)
+      this.frame()
+    }
+    loop()
+  }
+
+  dispose() {
+    this.running = false
+    cancelAnimationFrame(this.raf)
+    this.ro.disconnect()
+    this.renderer.dispose()
+    this.overlay.innerHTML = ''
+  }
+
+  resize() {
+    const el = this.canvas.parentElement
+    const w = el.clientWidth || innerWidth
+    const h = el.clientHeight || innerHeight
+    this.renderer.setSize(w, h, false)
+    this.camera.aspect = w / h
+    this.applyShift()
+    this.fit()
+  }
+
+  /** 화면 아래를 가리는 패널이 있을 때 그림 중심을 위로 올린다(0~0.4, 화면 높이 비율). */
+  setViewShift(fraction) {
+    this.shift = fraction
+    this.applyShift()
+  }
+
+  applyShift() {
+    const el = this.canvas.parentElement
+    const w = el.clientWidth || innerWidth
+    const h = el.clientHeight || innerHeight
+    if (this.shift) this.camera.setViewOffset(w, h, 0, h * this.shift, w, h)
+    else this.camera.clearViewOffset()
+    this.camera.updateProjectionMatrix()
+  }
+
+  // ── 지도 ──
+  setMission(mission) {
+    this.mission = mission
+    if (this.mineGroup) this.setMines([])
+    disposeTree(this.mapGroup)
+    this.mapGroup.clear()
+    this.ocean.uniforms.uShore.value?.dispose?.()
+    const shore = shoreTexture(mission)
+    this.ocean.uniforms.uShore.value = shore.tex
+    this.ocean.uniforms.uShoreRect.value = shore.rect
+    this.terrain = buildTerrain(mission, HEX, this.mobile ? 'low' : 'high')
+    this.mapGroup.add(this.terrain)
+    // 격자선
+    const pts = []
+    const landSet = new Set(mission.land)
+    for (let r = 0; r < mission.rows; r += 1) for (let c = 0; c < mission.cols; c += 1) {
+      if (landSet.has(`${c},${r}`)) continue
+      const { x, z } = cellCenter({ c, r }, HEX)
+      for (let i = 0; i < 6; i += 1) {
+        const a0 = Math.PI / 6 + (i * Math.PI) / 3
+        const a1 = a0 + Math.PI / 3
+        pts.push(x + Math.cos(a0) * HEX, 0.15, z + Math.sin(a0) * HEX, x + Math.cos(a1) * HEX, 0.15, z + Math.sin(a1) * HEX)
+      }
+    }
+    const lineGeo = new THREE.BufferGeometry()
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    this.grid = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: '#e6f6ff', transparent: true, opacity: 0.16, depthWrite: false }))
+    this.mapGroup.add(this.grid)
+    // 지도 테두리(작전 구역)
+    const max = cellCenter({ c: mission.cols - 1, r: mission.rows - 1 }, HEX)
+    this.bounds = { minX: -HEX, maxX: max.x + HEX * 1.8, minZ: -HEX, maxZ: max.z + HEX }
+    this.center = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
+    this.target.copy(this.center)
+    this.target.z += HEX * 1.4
+    this.sun.target.position.copy(this.center)
+    this.sun.position.copy(this.center).add(new THREE.Vector3(160, 260, 120))
+    // 부표
+    this.buoys = new Map()
+    for (const b of mission.buoys ?? []) {
+      const { x, z } = cellCenter(b, HEX)
+      const g = buoyModel()
+      g.position.set(x, 0, z)
+      const ring = new THREE.Mesh(new THREE.RingGeometry(HEX * 2.32, HEX * 2.46, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2c84b', transparent: true, opacity: 0.5, depthWrite: false }))
+      ring.position.set(x, 0.12, z)
+      const label = labelSprite(b.label, '#f2c84b')
+      label.scale.set(7, 7, 1)
+      label.position.set(x, 11, z)
+      this.mapGroup.add(g, ring, label)
+      this.buoys.set(b.label, { model: g, ring, label })
+    }
+    this.rescueMarks = new Map()
+    for (const p of mission.rescue ?? []) {
+      const { x, z } = cellCenter(p, HEX)
+      const raft = new THREE.Group()
+      const tube = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.6, 10, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#ff7a2f', roughness: 0.6 }))
+      const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.6, 2.2, 12), new THREE.MeshStandardMaterial({ color: '#ff9a4d', roughness: 0.7 }))
+      canopy.position.y = 1.2
+      raft.add(tube, canopy)
+      raft.position.set(x, 0.3, z)
+      raft.traverse((n) => { n.castShadow = true })
+      const ring = new THREE.Mesh(new THREE.RingGeometry(HEX * 2.32, HEX * 2.46, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff9a4d', transparent: true, opacity: 0.6, depthWrite: false }))
+      ring.position.set(x, 0.12, z)
+      const label = labelSprite(p.label, '#ff9a4d')
+      label.scale.set(7, 7, 1)
+      label.position.set(x, 10, z)
+      this.mapGroup.add(raft, ring, label)
+      this.rescueMarks.set(p.label, { raft, ring, label })
+    }
+    if (mission.port) {
+      const { x, z } = cellCenter(mission.port, HEX)
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(HEX * 0.8, 2, HEX * 1.6), new THREE.MeshStandardMaterial({ color: '#b8b2a4', roughness: 0.9 }))
+      pier.position.set(x + HEX * 0.95, 0.6, z)
+      pier.castShadow = true
+      const ring = new THREE.Mesh(hexRing(0.8, 1.0), new THREE.MeshBasicMaterial({ color: '#7fe3c7', transparent: true, opacity: 0.7, depthWrite: false }))
+      ring.position.set(x, 0.14, z)
+      const label = labelSprite('★', '#7fe3c7')
+      label.scale.set(7, 7, 1)
+      label.position.set(x, 10, z)
+      this.mapGroup.add(pier, ring, label)
+    }
+    // 하이라이트 계층
+    this.layers = {}
+    const makeLayer = (name, geo, opacity, max = 140) => {
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false }), max)
+      mesh.count = 0
+      mesh.renderOrder = 5
+      mesh.frustumCulled = false
+      this.mapGroup.add(mesh)
+      this.layers[name] = mesh
+    }
+    makeLayer('fog', new THREE.CircleGeometry(HEX * 0.995, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.26, 200)
+    makeLayer('threat', new THREE.CircleGeometry(HEX * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.2, 200)
+    makeLayer('fill', new THREE.CircleGeometry(HEX * 0.9, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.3)
+    makeLayer('ring', hexRing(0.8, 0.96), 0.95)
+    this.fit()
+  }
+
+  setLayer(name, cells, color, y = 0.2) {
+    const mesh = this.layers?.[name]
+    if (!mesh) return
+    const m = new THREE.Matrix4()
+    const c = new THREE.Color()
+    mesh.count = Math.min(cells.length, mesh.instanceMatrix.count)
+    cells.slice(0, mesh.count).forEach((cell, i) => {
+      const { x, z } = cellCenter(cell, HEX)
+      m.makeTranslation(x, y + (name === 'ring' ? 0.05 : 0), z)
+      mesh.setMatrixAt(i, m)
+      mesh.setColorAt(i, c.set(cell.color ?? color))
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  }
+
+  setStorm(on) {
+    this.stormOn = on
+    const u = this.ocean.uniforms
+    u.uDeep.value.set(on ? '#0b2a36' : '#0a3d5a')
+    u.uSky.value.set(on ? '#6f8794' : '#b9dcef')
+    u.uFogColor.value.set(on ? '#56707e' : '#9cc7de')
+    u.uFogNear.value = on ? 160 : 380
+    u.uFogFar.value = on ? 520 : 900
+    this.scene.fog.color.set(u.uFogColor.value)
+    this.scene.fog.near = u.uFogNear.value
+    this.scene.fog.far = u.uFogFar.value
+    this.sun.intensity = on ? 1.1 : 3.0
+    if (on && !this.rain) {
+      const n = 900
+      const pos = new Float32Array(n * 6)
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+      this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#cfe3ee', transparent: true, opacity: 0.35, depthWrite: false }))
+      this.rain.frustumCulled = false
+      this.rain.userData.drops = Array.from({ length: n }, () => ({ x: (Math.random() - 0.5) * 300, y: Math.random() * 120, z: (Math.random() - 0.5) * 220 }))
+      this.scene.add(this.rain)
+    }
+    if (this.rain) this.rain.visible = on
+  }
+
+  updateRain(dt) {
+    if (!this.rain?.visible) return
+    const pos = this.rain.geometry.attributes.position.array
+    this.rain.userData.drops.forEach((d, i) => {
+      d.y -= dt * 140
+      if (d.y < 0) d.y += 120
+      const x = this.target.x + d.x
+      const z = this.target.z + d.z
+      pos.set([x, d.y, z, x - 1.2, d.y + 5, z + 0.6], i * 6)
+    })
+    this.rain.geometry.attributes.position.needsUpdate = true
+  }
+
+  setRescued(rescued) {
+    for (const [label, m] of this.rescueMarks ?? []) {
+      const done = Boolean(rescued[label])
+      m.ring.material.color.set(done ? '#7fe3c7' : '#ff9a4d')
+      m.raft.visible = !done
+      m.label.material.opacity = done ? 0.35 : 1
+    }
+  }
+
+  /** 기뢰 표시: 육각 칸 가운데 작은 계류 기뢰(아군만 보이는 표식). */
+  setMines(mines = []) {
+    if (!this.mineGroup) {
+      this.mineGroup = new THREE.Group()
+      this.scene.add(this.mineGroup)
+      this.mineGeo = new THREE.SphereGeometry(0.55, 12, 8)
+      this.mineMat = new THREE.MeshStandardMaterial({ color: '#2b2f33', roughness: 0.5, metalness: 0.3 })
+      this.hornGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.5, 5)
+      this.hornMat = new THREE.MeshStandardMaterial({ color: '#d1a23a' })
+    }
+    const sig = mines.map((m) => `${m.c},${m.r},${m.side}`).join('|')
+    if (sig === this.mineSig) return
+    this.mineSig = sig
+    this.mineGroup.clear()
+    for (const m of mines) {
+      if (m.side !== 'blue') continue
+      const p = this.cellPos(m, 0.25)
+      const g = new THREE.Group()
+      g.add(new THREE.Mesh(this.mineGeo, this.mineMat))
+      for (const r of [0, Math.PI / 2]) {
+        const h = new THREE.Mesh(this.hornGeo, this.hornMat)
+        h.rotation.z = r
+        g.add(h)
+      }
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 24), new THREE.MeshBasicMaterial({ color: '#d6a8ff', transparent: true, opacity: 0.8, side: THREE.DoubleSide }))
+      ring.rotation.x = -Math.PI / 2
+      ring.position.y = -0.2
+      g.add(ring)
+      g.position.copy(p)
+      this.mineGroup.add(g)
+    }
+  }
+
+  setBuoyOwners(owner) {
+    if (!this.buoys) return
+    for (const [label, b] of this.buoys) {
+      const side = owner[label]
+      const color = side === 'blue' ? '#5fc3ff' : side === 'red' ? '#ff6b5e' : '#f2c84b'
+      b.ring.material.color.set(color)
+      b.ring.material.opacity = side ? 0.95 : 0.5
+    }
+  }
+
+  // ── 함정 ──
+  modelFor(unit) {
+    const holder = new THREE.Group()
+    let model
+    let scale
+    let y = 0
+    if (unit.static) {
+      model = cachedModel('base', () => mergeStatic(buildBase()))
+      scale = 1
+    } else if (unit.hull === 'cargo') {
+      model = cachedModel('cargo', () => mergeStatic(buildCargo()))
+      scale = 13.5 / 150
+    } else if (HULLS[unit.hull].kind === 'sub') {
+      const cls = SUB_CLASSES[HULLS[unit.hull].subClass]
+      const tail = unit.design?.tail ?? cls.tail
+      if (!this.showcase) {
+        // 전투 지도: 가벼운 모델(고해상도 모델은 한 척에 약 20만 삼각형)
+        model = cachedModel(`sublite|${cls.id}|${tail}|${unit.side}`, () => {
+          const m = buildSubLite(cls, { tail, team: unit.side })
+          return mergeStatic(m, [m.userData.spinner])
+        }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
+      } else model = cachedModel(`sub|${cls.id}|${tail}|${unit.side}`, () => {
+        const built = buildSubmarine(cls, { tail, uniforms: subUniforms })
+        built.bubbles.visible = false
+        if (unit.side === 'red') {
+          const tinted = new Map()
+          built.group.traverse((n) => {
+            if (n.isMesh && n.material?.color) {
+              if (!tinted.has(n.material)) {
+                const m = n.material.clone()
+                m.color.lerp(new THREE.Color('#5a3a36'), 0.35)
+                tinted.set(n.material, m)
+              }
+              n.material = tinted.get(n.material)
+            }
+          })
+        }
+        built.group.userData.spinner = built.spinner
+        return mergeStatic(built.group, [built.spinner, built.bubbles])
+      }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
+      scale = (cls.id === 'n' ? 12.2 : 10.6) / cls.length
+      y = -cls.beam * 0.62 * scale
+    } else {
+      const look = HULLS[unit.hull].look
+      const up = visualUp(unit)
+      model = cachedModel(`ship|${unit.hull}|${unit.side}|${JSON.stringify(up)}`, () => {
+        const m = AUX_TYPES.includes(unit.hull) ? buildAuxShip({ type: unit.hull, up, team: unit.side }) : buildWarship({ type: unit.hull, up, team: unit.side })
+        return mergeStatic(m, [m.userData.rotor, m.userData.spin])
+      }, (clone, t) => {
+        clone.userData.rotor = counterpart(clone, t, t.userData.rotor)
+        clone.userData.spin = counterpart(clone, t, t.userData.spin)
+      })
+      scale = look.length / model.userData.length
+    }
+    model.scale.setScalar(scale)
+    model.position.y = y
+    model.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = true
+      }
+    })
+    holder.add(model)
+    // 소속 표시 고리
+    const ringColor = unit.convoy ? '#7fe3c7' : unit.side === 'blue' ? '#5fc3ff' : '#ff6b5e'
+    const ring = new THREE.Mesh(new THREE.RingGeometry(HEX * 0.62, HEX * 0.7, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.85, depthWrite: false }))
+    ring.position.y = 0.25
+    ring.renderOrder = 6
+    holder.add(ring)
+    // 항적
+    const wake = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: wakeTexture(), transparent: true, opacity: 0.0, depthWrite: false }))
+    wake.position.set(-HEX * 1.1, 0.18, 0)
+    wake.scale.set(HEX * 1.6, 1, HEX * 0.9)
+    holder.add(wake)
+    if (HULLS[unit.hull]?.kind === 'sub') {
+      // 물속 선체 그림자
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dotTex(), color: '#021624', transparent: true, opacity: 0.55, depthWrite: false }))
+      shadow.scale.set(HEX * 1.25, 1, HEX * 0.32)
+      shadow.position.y = 0.12
+      holder.add(shadow)
+    }
+    holder.userData = { model, ring, wake, baseY: y, unit: unit.id }
+    return holder
+  }
+
+  syncUnits(state, { visibleIds, selectedId } = {}) {
+    const seen = new Set()
+    for (const unit of state.units) {
+      let entry = this.units.get(unit.id)
+      if (!entry) {
+        const holder = this.modelFor(unit)
+        const { x, z } = cellCenter(unit.pos, HEX)
+        holder.position.set(x, 0, z)
+        holder.rotation.y = unit.side === 'red' ? Math.PI : 0
+        this.unitGroup.add(holder)
+        const label = document.createElement('div')
+        label.className = `unit-tag ${unit.convoy ? 'convoy' : unit.side}`
+        this.overlay.appendChild(label)
+        entry = { holder, label, heading: holder.rotation.y, hp: unit.hp, sink: 0 }
+        this.units.set(unit.id, entry)
+      }
+      seen.add(unit.id)
+      const visible = (visibleIds ? visibleIds.has(unit.id) : true) && !unit.arrived
+      entry.unit = unit
+      entry.holder.visible = Boolean(visible || entry.anim)
+      entry.label.hidden = !visible || this.noLabels || unit.disabled
+      entry.label.dataset.selected = String(unit.id === selectedId)
+      entry.label.dataset.done = String(Boolean(unit.side === 'blue' && !unit.convoy && unit.acted))
+      entry.label.dataset.disabled = String(unit.disabled)
+      const pct = Math.max(0, unit.hp / unit.stats.hp)
+      const warn = this.threatAt ? this.threatAt(unit) : 0
+      entry.label.innerHTML = `<b>${unit.name}</b><i style="--hp:${pct}"></i>${unit.revealed > 0 && unit.kind === 'sub' ? '<em>노출</em>' : ''}${warn ? `<em class="warn">위협 ${warn}</em>` : ''}`
+      entry.holder.userData.ring.material.opacity = unit.id === selectedId ? 1 : unit.disabled ? 0 : 0.7
+      entry.holder.userData.ring.scale.setScalar(unit.id === selectedId ? 1.12 : 1)
+      if (unit.disabled && !entry.disabledShown) {
+        entry.disabledShown = true
+        entry.label.hidden = true
+      }
+      if (unit.disabled) entry.holder.visible = entry.sink < 1
+    }
+    for (const [id, entry] of this.units) {
+      if (!seen.has(id)) {
+        this.unitGroup.remove(entry.holder)
+        entry.label.remove()
+        this.units.delete(id)
+      }
+    }
+  }
+
+  clearUnits() {
+    for (const entry of this.units.values()) {
+      this.unitGroup.remove(entry.holder)
+      entry.label.remove()
+    }
+    this.units.clear()
+  }
+
+  // ── 연출 ──
+  animateMove(id, path, duration = 0.32) {
+    const entry = this.units.get(id)
+    if (!entry) return Promise.resolve()
+    const pts = path.map((cell) => {
+      const { x, z } = cellCenter(cell, HEX)
+      return new THREE.Vector3(x, 0, z)
+    })
+    entry.anim = true
+    entry.holder.visible = true
+    const curve = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.3) : new THREE.LineCurve3(pts[0], pts[pts.length - 1])
+    const total = duration * Math.max(1, pts.length - 1)
+    return new Promise((resolve) => {
+      let t = 0
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / total)
+          const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2
+          const p = curve.getPointAt(e)
+          const ahead = curve.getPointAt(Math.min(1, e + 0.02))
+          entry.holder.position.x = p.x
+          entry.holder.position.z = p.z
+          if (ahead.distanceTo(p) > 0.01) {
+            const target = Math.atan2(-(ahead.z - p.z), ahead.x - p.x)
+            let diff = target - entry.holder.rotation.y
+            diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+            entry.holder.rotation.y += diff * Math.min(1, dt * 9)
+          }
+          entry.holder.userData.wake.material.opacity = 0.75 * Math.sin(Math.PI * t) + 0.2
+          if (t >= 1) {
+            entry.anim = false
+            resolve()
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  worldPos(id, lift = 2) {
+    const entry = this.units.get(id)
+    if (!entry) return new THREE.Vector3()
+    return entry.holder.position.clone().add(new THREE.Vector3(0, lift, 0))
+  }
+
+  cellPos(cell, lift = 2) {
+    const { x, z } = cellCenter(cell, HEX)
+    return new THREE.Vector3(x, lift, z)
+  }
+
+  faceTo(id, otherId) {
+    const a = this.units.get(id)
+    const b = this.units.get(otherId)
+    if (!a || !b) return
+    const d = b.holder.position.clone().sub(a.holder.position)
+    // 측면으로 쏘는 느낌을 주려 완전히 돌리지 않고 30%만
+    const target = Math.atan2(-d.z, d.x)
+    let diff = target - a.holder.rotation.y
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+    a.holder.rotation.y += diff * 0.3
+  }
+
+  /** 점 하나가 직선(또는 약한 호)으로 날아간다. 요격탄·탄도탄 공용. */
+  fly(from, to, len, color, arc = 0, size = 2.4) {
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    head.scale.set(size, size, 1)
+    this.fxGroup.add(head)
+    const trail = this.particles(50, '#e9eef2', 1.8, 0.45)
+    const mid = from.clone().lerp(to, 0.5)
+    mid.y += arc
+    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+    return new Promise((resolve) => {
+      let t = 0
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / len)
+          const p = curve.getPoint(t)
+          head.position.copy(p)
+          trail.emit(p, 1)
+          if (t >= 1) {
+            this.fxGroup.remove(head)
+            resolve(p)
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  /** 대함미사일 일제 발사와 층층 요격 연출. salvo가 없으면 예전 연출. */
+  async animateSalvo(event, from, to) {
+    const targetEntry = this.units.get(event.target)
+    const runs = event.salvo.map(async (m, i) => {
+      await wait(i * 260)
+      const mid = from.clone().lerp(to, 0.5)
+      mid.y += 14 + from.distanceTo(to) * 0.18
+      const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+      const stops = { area: 0.5, point: 0.78, gun: 0.92 }
+      const len = 0.75 + from.distanceTo(to) / 260
+      this.flash(from, '#ffd38a', 4)
+      const incoming = this.fly(from, curve.getPoint(stops[m.shots.find((x) => x.hit)?.role] ?? 1), len * (stops[m.shots.find((x) => x.hit)?.role] ?? 1), '#fff1b8', 0, 3)
+      for (const shot of m.shots) {
+        const meet = curve.getPoint(stops[shot.role])
+        const src = this.worldPos(shot.by, 4)
+        const delay = Math.max(0, len * stops[shot.role] - (shot.role === 'gun' ? 0.25 : 0.55)) * 1000
+        wait(delay).then(() => {
+          if (shot.role === 'gun') {
+            const tracer = this.particles(40, '#ffd27a', 0.8, 0.25)
+            for (let k = 0; k < 8; k += 1) tracer.emit(src.clone().lerp(meet, k / 8), 1, 0.4)
+            if (shot.hit) this.flash(meet, '#ffe2a0', 6)
+          } else {
+            this.fly(src, meet, shot.role === 'area' ? 0.55 : 0.4, '#bfe9ff', 6, 1.8).then(() => {
+              this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 10 : 4)
+              this.floatText(meet, `${shot.name} ${shot.hit ? '요격' : '빗나감'}`, shot.hit ? 'spot' : 'info')
+            })
+          }
+        })
+      }
+      await incoming
+      if (m.leaked) {
+        this.impact(to, 'missile', false)
+      }
+    })
+    await Promise.all(runs)
+    if (targetEntry && event.dmg) this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
+    else this.floatText(to, '전부 요격!', 'spot')
+    if (event.killed && targetEntry) this.sinkUnit(targetEntry)
+    return wait(event.killed ? 650 : 420)
+  }
+
+  /** 탄도탄: 지도 밖 높은 곳에서 떨어진다. SM-3는 높은 곳, SM-6는 낮은 곳에서 만난다. */
+  async animateBallistic(ev) {
+    const to = this.worldPos(ev.target, 2)
+    const from = to.clone().add(new THREE.Vector3(160, 170, -40))
+    const stops = { mid: 0.45, area: 0.85 }
+    const hitShot = ev.shots.find((x) => x.hit)
+    const end = hitShot ? stops[hitShot.role] : 1
+    const len = 2.2
+    const meetAt = (f) => from.clone().lerp(to, f)
+    const incoming = this.fly(from, meetAt(end), len * end, '#ffb08a', 0, 4)
+    for (const shot of ev.shots) {
+      const meet = meetAt(stops[shot.role])
+      const src = this.worldPos(shot.by, 4)
+      wait(Math.max(0, len * stops[shot.role] - 0.9) * 1000).then(() => {
+        this.flash(src, '#ffd38a', 4)
+        this.fly(src, meet, 0.9, '#bfe9ff', 10, 2.2).then(() => {
+          this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 18 : 5)
+          this.floatText(meet, `${shot.name} ${shot.hit ? '요격!' : '빗나감'}`, shot.hit ? 'spot' : 'info')
+        })
+      })
+    }
+    await incoming
+    if (ev.leaked) {
+      this.impact(to, 'missile', true)
+      this.floatText(to, ev.shots.length ? `-${ev.dmg}` : `요격 수단 없음 -${ev.dmg}`, 'kill')
+      const entry = this.units.get(ev.target)
+      if (ev.killed && entry) this.sinkUnit(entry)
+    }
+    return wait(700)
+  }
+
+  animateAttack(event) {
+    if (event.salvo) {
+      const from = this.worldPos(event.id, 5)
+      const to = this.worldPos(event.target, 2.5)
+      this.faceTo(event.id, event.target)
+      const te = this.units.get(event.target)
+      if (te) te.holder.visible = true
+      return this.animateSalvo(event, from, to)
+    }
+    const from = this.worldPos(event.id, event.weapon === 'torpedo' ? 0.3 : 5)
+    const to = this.worldPos(event.target, event.weapon === 'torpedo' ? 0.3 : 2.5)
+    this.faceTo(event.id, event.target)
+    const targetEntry = this.units.get(event.target)
+    if (targetEntry) targetEntry.holder.visible = true
+    const done = event.weapon === 'torpedo' ? this.torpedo(from, to) : event.weapon === 'asw' ? this.aswStrike(from, to) : this.missile(from, to)
+    return done.then(() => {
+      this.impact(to, event.weapon, event.killed)
+      this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
+      if (event.killed && targetEntry) this.sinkUnit(targetEntry)
+      return wait(event.killed ? 650 : 380)
+    })
+  }
+
+  missile(from, to) {
+    const mid = from.clone().lerp(to, 0.5)
+    mid.y += 14 + from.distanceTo(to) * 0.18
+    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: '#fff1b8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    head.scale.set(3.4, 3.4, 1)
+    this.fxGroup.add(head)
+    const trail = this.particles(60, '#e9eef2', 2.6, 0.5)
+    this.flash(from, '#ffd38a', 5)
+    return new Promise((resolve) => {
+      let t = 0
+      const len = 0.75 + from.distanceTo(to) / 260
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / len)
+          const p = curve.getPoint(t * t * (1.6 - 0.6 * t))
+          head.position.copy(p)
+          trail.emit(p, 2)
+          if (t >= 1) {
+            this.fxGroup.remove(head)
+            resolve()
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  torpedo(from, to) {
+    const trail = this.particles(80, '#e6fbff', 2.2, 0.9)
+    const start = from.clone().setY(0.3)
+    const end = to.clone().setY(0.3)
+    return new Promise((resolve) => {
+      let t = 0
+      const len = 0.9 + start.distanceTo(end) / 120
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / len)
+          const p = start.clone().lerp(end, t)
+          p.y = 0.3
+          trail.emit(p, 2, 0.4)
+          if (t >= 1) {
+            resolve()
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  aswStrike(from, to) {
+    // 함재 헬기·대잠 무기를 추상화: 표적 위 물보라 고리
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2, 2.6, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.9, depthWrite: false }))
+    ring.position.copy(to).setY(0.3)
+    this.fxGroup.add(ring)
+    this.flash(from, '#ffd38a', 3)
+    return new Promise((resolve) => {
+      let t = 0
+      this.effects.push({
+        update: (dt) => {
+          t = Math.min(1, t + dt / 0.9)
+          ring.scale.setScalar(1 + t * 3)
+          ring.material.opacity = 0.9 * (1 - t)
+          if (t >= 1) {
+            this.fxGroup.remove(ring)
+            resolve()
+            return true
+          }
+          return false
+        },
+      })
+    })
+  }
+
+  impact(at, weapon, big) {
+    if (weapon === 'missile') {
+      this.flash(at, '#ffb35c', big ? 16 : 11)
+      const smoke = this.particles(70, '#5b5f64', 5, 2.4, true)
+      smoke.emit(at, big ? 26 : 14, 4)
+      const sparks = this.particles(40, '#ffcf7a', 1.4, 0.6)
+      sparks.emit(at, 24, 9)
+    } else {
+      // 물기둥
+      const col = this.particles(90, '#f2fbff', 3.4, 1.4, false, -18)
+      col.emitColumn(at.clone().setY(0.5), big ? 60 : 40, 22)
+      this.flash(at.clone().setY(1), '#e8fbff', 8)
+    }
+    this.shake(big ? 1.6 : 0.8)
+  }
+
+  sinkUnit(entry) {
+    entry.label.hidden = true
+    const smoke = this.particles(90, '#4a4d52', 6, 3, true)
+    let t = 0
+    let acc = 0
+    this.effects.push({
+      update: (dt) => {
+        t += dt
+        acc += dt
+        entry.sink = Math.min(1, t / 3.2)
+        entry.holder.userData.model.rotation.x = entry.sink * 0.22
+        entry.holder.userData.model.position.y = entry.holder.userData.baseY - entry.sink * 6
+        if (acc > 0.08 && t < 2.6) {
+          acc = 0
+          smoke.emit(entry.holder.position.clone().setY(3), 2, 1.5)
+        }
+        if (t > 3.4) {
+          entry.holder.visible = false
+          return true
+        }
+        return false
+      },
+    })
+  }
+
+  flash(at, color, size) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    s.position.copy(at)
+    this.fxGroup.add(s)
+    let t = 0
+    this.effects.push({
+      update: (dt) => {
+        t += dt / 0.45
+        s.scale.setScalar(size * (0.6 + t))
+        s.material.opacity = Math.max(0, 1 - t)
+        if (t >= 1) {
+          this.fxGroup.remove(s)
+          return true
+        }
+        return false
+      },
+    })
+  }
+
+  particles(max, color, size, life, rise = false, gravity = 0) {
+    const geo = new THREE.BufferGeometry()
+    const pos = new Float32Array(max * 3)
+    const alpha = new Float32Array(max)
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1))
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uMap: { value: dotTex() }, uColor: { value: new THREE.Color(color) }, uSize: { value: size * this.renderer.getPixelRatio() * 40 } },
+      vertexShader: 'attribute float alpha; varying float vA; uniform float uSize; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = uSize * (0.6 + (1.0 - alpha) * 1.4) / -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform sampler2D uMap; uniform vec3 uColor; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(uColor, t.a * vA); }',
+    })
+    const points = new THREE.Points(geo, material)
+    points.frustumCulled = false
+    this.fxGroup.add(points)
+    const parts = []
+    let next = 0
+    let idle = 0
+    const sys = {
+      emit: (at, n, spread = 1) => {
+        for (let i = 0; i < n; i += 1) {
+          parts[next] = { p: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.3) * spread, (Math.random() - 0.5) * spread)), v: new THREE.Vector3((Math.random() - 0.5) * spread * 2, rise ? 2 + Math.random() * 3 : (Math.random() - 0.2) * spread * 2, (Math.random() - 0.5) * spread * 2), age: 0 }
+          next = (next + 1) % max
+        }
+        idle = 0
+      },
+      emitColumn: (at, n, height) => {
+        for (let i = 0; i < n; i += 1) {
+          const a = Math.random() * Math.PI * 2
+          const r = Math.random() * 2.2
+          parts[next] = { p: at.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), v: new THREE.Vector3(Math.cos(a) * r * 1.2, height * (0.5 + Math.random() * 0.6), Math.sin(a) * r * 1.2), age: 0 }
+          next = (next + 1) % max
+        }
+        idle = 0
+      },
+    }
+    this.effects.push({
+      update: (dt) => {
+        idle += dt
+        for (let i = 0; i < max; i += 1) {
+          const q = parts[i]
+          if (!q) {
+            alpha[i] = 0
+            continue
+          }
+          q.age += dt / life
+          q.v.y += gravity * dt
+          q.v.multiplyScalar(1 - dt * (rise ? 0.6 : 1.2))
+          q.p.addScaledVector(q.v, dt)
+          if (q.p.y < 0 && gravity) q.age = 1
+          pos[i * 3] = q.p.x
+          pos[i * 3 + 1] = q.p.y
+          pos[i * 3 + 2] = q.p.z
+          alpha[i] = Math.max(0, 1 - q.age) * (rise ? 0.55 : 0.9)
+        }
+        geo.attributes.position.needsUpdate = true
+        geo.attributes.alpha.needsUpdate = true
+        if (idle > life + 4) {
+          this.fxGroup.remove(points)
+          geo.dispose()
+          material.dispose()
+          return true
+        }
+        return false
+      },
+    })
+    return sys
+  }
+
+  floatText(at, text, kind) {
+    const el = document.createElement('div')
+    el.className = `float-text ${kind}`
+    el.textContent = text
+    this.overlay.appendChild(el)
+    const p = at.clone()
+    let t = 0
+    this.effects.push({
+      update: (dt) => {
+        t += dt / 1.4
+        const s = p.clone().add(new THREE.Vector3(0, 6 + t * 8, 0)).project(this.camera)
+        el.style.transform = `translate(${((s.x + 1) / 2) * this.overlay.clientWidth}px, ${((1 - s.y) / 2) * this.overlay.clientHeight}px) translate(-50%, -50%)`
+        el.style.opacity = String(Math.min(1, 3 * (1 - t)))
+        if (t >= 1) {
+          el.remove()
+          return true
+        }
+        return false
+      },
+    })
+  }
+
+  shake(amount) {
+    this.shakeAmt = Math.max(this.shakeAmt ?? 0, amount)
+  }
+
+  // ── 카메라 ──
+  fit() {
+    if (!this.bounds) return
+    const w = this.bounds.maxX - this.bounds.minX
+    const h = this.bounds.maxZ - this.bounds.minZ
+    const aspect = this.camera.aspect
+    const fov = (this.camera.fov * Math.PI) / 180
+    const portrait = aspect < 1
+    this.view.tilt = portrait ? 1.12 : 1.02
+    const needW = (w * 0.5) / Math.tan(fov / 2) / aspect
+    const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(this.view.tilt)
+    this.view.fitDist = Math.max(needW, needH) * (portrait ? 0.5 : 1.02)
+    this.view.minDist = 70
+    this.view.maxDist = Math.max(needW, needH) * 1.15
+    if (!this.userZoomed) this.view.dist = this.view.fitDist
+  }
+
+  focusOn(cell, dist) {
+    const { x, z } = cellCenter(cell, HEX)
+    const from = this.target.clone()
+    const to = new THREE.Vector3(x, 0, z)
+    const d0 = this.view.dist
+    const d1 = dist ?? this.view.dist
+    let t = 0
+    this.camAnim = (dt) => {
+      t = Math.min(1, t + dt / 0.6)
+      const e = 1 - (1 - t) ** 3
+      this.target.lerpVectors(from, to, e)
+      this.view.dist = d0 + (d1 - d0) * e
+      if (t >= 1) this.camAnim = null
+    }
+  }
+
+  clampTarget() {
+    if (!this.bounds) return
+    this.target.x = Math.min(this.bounds.maxX, Math.max(this.bounds.minX, this.target.x))
+    this.target.z = Math.min(this.bounds.maxZ, Math.max(this.bounds.minZ, this.target.z))
+  }
+
+  bindInput() {
+    const el = this.canvas
+    const pointers = new Map()
+    let drag = null
+    let pinch = null
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId)
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone() }
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()]
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.view.dist }
+        drag = null
+      }
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) {
+        if (e.pointerType === 'mouse') this.onHover?.(this.cellAt(e.clientX, e.clientY))
+        return
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pinch && pointers.size === 2) {
+        const [a, b] = [...pointers.values()]
+        const d = Math.hypot(a.x - b.x, a.y - b.y)
+        this.view.dist = Math.min(this.view.maxDist, Math.max(this.view.minDist, (pinch.dist * pinch.d) / d))
+        this.userZoomed = true
+        return
+      }
+      if (drag && this.showcase === 'spin') {
+        const dx = e.clientX - drag.x
+        drag.moved = Math.max(drag.moved, Math.abs(dx))
+        this.dragging = true
+        this.view.yaw -= (e.clientX - (drag.lx ?? drag.x)) * 0.008
+        drag.lx = e.clientX
+        return
+      }
+      if (drag && !this.showcase) {
+        const dx = e.clientX - drag.x
+        const dy = e.clientY - drag.y
+        drag.moved = Math.max(drag.moved, Math.hypot(dx, dy))
+        if (drag.moved > 6) {
+          const k = (this.view.dist / el.clientHeight) * 0.9
+          this.target.x = drag.target.x - dx * k
+          this.target.z = drag.target.z - dy * k / Math.sin(this.view.tilt)
+          this.clampTarget()
+          this.camAnim = null
+        }
+      }
+    })
+    const up = (e) => {
+      if (!pointers.has(e.pointerId)) return
+      pointers.delete(e.pointerId)
+      if (drag && drag.moved <= 6 && pointers.size === 0 && !pinch) {
+        const cell = this.cellAt(e.clientX, e.clientY)
+        if (cell) this.onPick?.(cell)
+      }
+      if (pointers.size === 0) {
+        this.dragging = false
+        drag = null
+        pinch = null
+      }
+    }
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault()
+      this.view.dist = Math.min(this.view.maxDist, Math.max(this.view.minDist, this.view.dist * (1 + Math.sign(e.deltaY) * 0.1)))
+      this.userZoomed = true
+    }, { passive: false })
+  }
+
+  cellAt(clientX, clientY) {
+    if (!this.mission) return null
+    const rect = this.canvas.getBoundingClientRect()
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    this.raycaster.setFromCamera(ndc, this.camera)
+    const hit = new THREE.Vector3()
+    if (!this.raycaster.ray.intersectPlane(this.plane, hit)) return null
+    const q = ((SQRT3 / 3) * hit.x - hit.z / 3) / HEX
+    const r = ((2 / 3) * hit.z) / HEX
+    let rx = Math.round(q)
+    let rz = Math.round(r)
+    const ry = Math.round(-q - r)
+    const dx = Math.abs(rx - q)
+    const dz = Math.abs(rz - r)
+    const dy = Math.abs(ry - (-q - r))
+    if (dx > dz && dx > dy) rx = -ry - rz
+    else if (!(dz > dy)) {
+      /* y 보정은 쓰지 않음 */
+    } else rz = -rx - ry
+    const cell = fromAxial({ q: rx, r: rz })
+    if (cell.c < 0 || cell.r < 0 || cell.c >= this.mission.cols || cell.r >= this.mission.rows) return null
+    return cell
+  }
+
+  screenOf(cell) {
+    const { x, z } = cellCenter(cell, HEX)
+    const s = new THREE.Vector3(x, 0, z).project(this.camera)
+    return { x: ((s.x + 1) / 2) * this.overlay.clientWidth, y: ((1 - s.y) / 2) * this.overlay.clientHeight }
+  }
+
+  // ── 프레임 ──
+  frame() {
+    const dt = Math.min(0.05, this.clock.getDelta())
+    const time = this.clock.elapsedTime
+    this.ocean.uniforms.uTime.value = time
+    subUniforms.uTime.value = time
+    if (this.camAnim) this.camAnim(dt)
+    if (this.showcase === 'spin') {
+      if (!this.dragging) this.view.yaw += dt * 0.18
+    } else if (this.showcase && this.showcase !== 'hold') {
+      this.view.yaw = Math.sin(time * 0.07) * 0.5
+    }
+    const offset = new THREE.Vector3(Math.sin(this.view.yaw) * Math.cos(this.view.tilt), Math.sin(this.view.tilt), Math.cos(this.view.yaw) * Math.cos(this.view.tilt)).multiplyScalar(this.view.dist)
+    this.camera.position.copy(this.target).add(offset)
+    if (this.shakeAmt > 0.01) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shakeAmt
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmt
+      this.shakeAmt *= 0.88
+    }
+    this.camera.lookAt(this.target)
+    this.effects = this.effects.filter((fx) => !fx.update(dt))
+    this.updateRain(dt)
+    // 함정 흔들림·항적·라벨
+    const w = this.overlay.clientWidth
+    const h = this.overlay.clientHeight
+    for (const entry of this.units.values()) {
+      const { model, wake } = entry.holder.userData
+      const phase = entry.holder.position.x * 0.07 + entry.holder.position.z * 0.05
+      if (!entry.unit?.disabled) {
+        model.rotation.x = Math.sin(time * 1.1 + phase) * 0.025
+        model.rotation.z = Math.sin(time * 0.8 + phase) * 0.012
+      }
+      if (!entry.anim) wake.material.opacity += (0.22 - wake.material.opacity) * dt * 2
+      if (this.showcase) wake.material.opacity = 0.8
+      for (const m of this.rescueMarks?.values() ?? []) m.raft.position.y = 0.3 + Math.sin(time * 1.7 + m.raft.position.x) * 0.25
+      model.userData.rotor && (model.userData.rotor.rotation.y += dt * 30)
+      if (model.userData.spin) model.userData.spin.rotation.y += dt * 2
+      if (model.userData.spinner) model.userData.spinner.rotation.x += dt * 2
+      if (!entry.label.hidden) {
+        const p = entry.holder.position.clone().add(new THREE.Vector3(0, 9, 0)).project(this.camera)
+        entry.label.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`
+      }
+    }
+    this.renderer.render(this.scene, this.camera)
+  }
+}
+
+let wakeTex = null
+/** 설계(전무장) → 3D 표시용 업그레이드 값. */
+function visualUp(unit) {
+  const d = unit.design
+  if (!d) return {}
+  const up = { ...(d.up ?? {}) }
+  const wpn = d.sys?.wpn ?? []
+  if (d.sys) {
+    const cells = wpn.filter((w) => w !== 'ram' && w !== 'ssm').length
+    up.vls = cells >= 3 ? 2 : cells >= 2 ? 1 : 0
+    up.ciws = wpn.includes('ksaam') ? 1 : 0
+    up.ram = wpn.includes('ram')
+    up.ssm = wpn.includes('ssm')
+    up.gun = d.sys.gun
+  }
+  return up
+}
+
+/** 청해 기지: 방파제·건물·레이더 돔이 있는 작은 해상 기지(가상). */
+function buildBase() {
+  const g = new THREE.Group()
+  const m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 })
+  const add = (geo, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    g.add(mesh)
+    return mesh
+  }
+  add(new THREE.CylinderGeometry(HEX * 0.78, HEX * 0.86, 1.6, 6), m('#8d8f86'), 0, 0.2, 0).rotation.y = Math.PI / 6
+  add(new THREE.BoxGeometry(HEX * 1.1, 0.8, 1.6), m('#a3a59b'), HEX * 0.3, 1.2, HEX * 0.55)
+  for (const [x, z, w, h, d] of [[-3, -2, 5, 4, 4], [2.5, -3, 4, 6, 3.5], [-1, 3, 6, 3, 3], [4, 2, 3, 3.5, 3]]) add(new THREE.BoxGeometry(w, h, d), m('#d8dcd8'), x, 1 + h / 2, z)
+  add(new THREE.CylinderGeometry(0.4, 0.5, 6, 8), m('#c9ced1'), -4.5, 4, 3.5)
+  add(new THREE.SphereGeometry(2.2, 20, 14), m('#f2f4f4'), -4.5, 8, 3.5)
+  add(new THREE.CylinderGeometry(0.15, 0.15, 7, 6), m('#59626b'), 2.5, 9.5, -3)
+  const flagGeo = new THREE.PlaneGeometry(2.4, 1.4)
+  add(flagGeo, new THREE.MeshBasicMaterial({ color: '#5fc3ff', side: THREE.DoubleSide }), 3.7, 12.2, -3)
+  g.userData = { length: HEX * 1.6 }
+  return g
+}
+
+function wakeTexture() {
+  if (wakeTex) return wakeTex
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const g = canvas.getContext('2d')
+  // 선미 뒤로 퍼지는 V자 포말(+x가 함 쪽)
+  for (let i = 0; i < 900; i += 1) {
+    const u = Math.random()
+    const spread = (1 - u) * 0.42 + 0.04
+    const side = Math.random() < 0.5 ? -1 : 1
+    const along = Math.random()
+    const v = 0.5 + side * spread * (along < 0.65 ? Math.random() : 1)
+    const a = u * 0.55 * (0.5 + Math.random() * 0.5)
+    g.fillStyle = `rgba(255,255,255,${a})`
+    g.beginPath()
+    g.arc(u * 256, v * 128, 1 + Math.random() * 3 * u, 0, Math.PI * 2)
+    g.fill()
+  }
+  const grad = g.createLinearGradient(0, 0, 256, 0)
+  grad.addColorStop(0, 'rgba(255,255,255,0)')
+  grad.addColorStop(1, 'rgba(255,255,255,0.35)')
+  g.fillStyle = grad
+  g.fillRect(0, 54, 256, 20)
+  wakeTex = new THREE.CanvasTexture(canvas)
+  return wakeTex
+}
+
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms))

@@ -167,6 +167,10 @@ function showHub(focusAction = '') {
           <span class="ops-mini" aria-hidden="true"></span>
           <span><small>내가 단 모듈이 능력치가 돼요</small><strong>훈련 작전 나가기 <b aria-hidden="true">→</b></strong></span>
         </button>
+        <a class="ops-launch-card fleet-link" href="./fleet-ops.html">
+          <span class="ops-mini" aria-hidden="true"></span>
+          <span><small>수상함 + 잠수함 함대 · 3D 캠페인</small><strong>오션 커맨드 <b aria-hidden="true">→</b></strong></span>
+        </a>
       </section>
     </div>`
   paintCover(app.querySelector('.cover-art'))

@@ -89,3 +89,7 @@ a:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
   .compare-grid > div { grid-template-columns: 4.6rem 1fr 1fr; }
   .compare-grid span { padding: .45rem .5rem; font-size: .78rem; }
 }
+.hub-fleet { margin: 1rem 0; }
+.game-card.fleet { border-color: #ffd16666; background: linear-gradient(120deg, #123f5ccc, #0b2436cc); }
+.game-card.fleet:hover { border-color: #ffd166; }
+.game-card.fleet strong { font-size: 1.35rem; }

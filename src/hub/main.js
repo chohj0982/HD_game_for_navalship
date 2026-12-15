@@ -66,6 +66,14 @@ function render() {
         <div class="cards">${games.sub.map((game) => card(game, 'sub')).join('')}</div>
       </article>
     </section>
+    <section class="hub-fleet" aria-labelledby="fleet-title">
+      <a class="game-card fleet" href="./fleet-ops.html">
+        <span class="game-kind">수상함 + 잠수함 함대 · 3D 전략 시뮬레이션</span>
+        <strong id="fleet-title">오션 커맨드</strong>
+        <span class="game-text">구축함·호위함·잠수함을 예산 안에서 설계해 한 함대로 묶고, 가상 해역 '청해'의 5장 캠페인을 턴제로 지휘해요.</span>
+        <span class="game-foot"><em>3~8분</em><b aria-hidden="true">→</b></span>
+      </a>
+    </section>
     <section class="hub-compare" aria-labelledby="compare-title">
       <h2 id="compare-title">수상함과 잠수함, 무엇이 다를까요?</h2>
       <div class="compare-grid" role="table" aria-label="수상함과 잠수함 비교">

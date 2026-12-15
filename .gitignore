@@ -8,3 +8,4 @@ dist/*
 !dist/hub.html
 .env*
 .claude/settings.local.json
+!dist/fleet-ops.html

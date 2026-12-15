@@ -150,3 +150,5 @@ body.deep-dive { background: radial-gradient(ellipse at 20% 0%, #1d4f6c, #08202f
 @keyframes charge-glow { to { box-shadow: 0 0 .9rem #ffe27a; } }
 .charge-row strong { color: #ffe9a8; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .charge-pips[data-ready="true"] i { animation: none; } }
+.fleet-link { margin-top: .5rem; text-decoration: none; }
+.fleet-link .ops-mini { background: radial-gradient(circle at 35% 55%, #ffd166 0 6%, transparent 7%), radial-gradient(circle at 60% 40%, #5fc3ff 0 6%, transparent 7%), #0f4a68; }
