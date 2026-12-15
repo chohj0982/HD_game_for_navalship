@@ -264,7 +264,7 @@ export class SubScene {
     this.subs = []
     this.blocks.clear()
     const { mode, cls, tail, bands } = this.config
-    const ids = mode === 'compare' ? ['x', 'n', 'k3000'] : [cls]
+    const ids = mode === 'compare' ? ['x', 'n', 'k3000', 'k1800'] : [cls]
     const longest = Math.max(...ids.map((id) => SUB_CLASSES[id].length))
     ids.forEach((id, i) => {
       const data = SUB_CLASSES[id]
@@ -274,7 +274,7 @@ export class SubScene {
       if (mode === 'dive') {
         sub.group.position.set(0, 0, 0)
       } else {
-        const z = mode === 'compare' ? (i - (ids.length - 1) / 2) * 20 : 0
+        const z = mode === 'compare' ? (i - (ids.length - 1) / 2) * 18 : 0
         sub.group.position.set(mode === 'compare' ? (longest - data.length) / 2 : 0, data.beam / 2 + blockH, z)
         // 반목(킬 블록): 콘크리트 받침 위에 나무 덧판
         const blockMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85 })
