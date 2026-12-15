@@ -1,7 +1,6 @@
 // 수중함 3D 장면: 수중 잠항 / 도크 검토 / 나란히 비교.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
@@ -56,11 +55,12 @@ void main() {
 }
 
 const gradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uGrain: { value: 0.025 }, uTime: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.32 }, uContrast: { value: 0.0 }, uGrain: { value: 0.025 }, uTime: { value: 0 } },
   vertexShader: `varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `uniform sampler2D tDiffuse;
 uniform float uVignette;
+uniform float uContrast;
 uniform float uGrain;
 uniform float uTime;
 varying vec2 vUv;
@@ -69,6 +69,11 @@ void main() {
   vec4 c = texture2D(tDiffuse, vUv);
   vec2 d = vUv - 0.5;
   float v = 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.1, 1.0)) * 1.25);
+  // 부드러운 S자 대비 + 그림자 살짝 차갑게, 밝은 곳 살짝 따뜻하게
+  vec3 sc = c.rgb * c.rgb * (3.0 - 2.0 * c.rgb);
+  c.rgb = mix(c.rgb, sc, uContrast);
+  float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+  c.rgb += (vec3(-0.012, 0.0, 0.016) * (1.0 - lum) + vec3(0.014, 0.006, -0.01) * lum) * uContrast * 2.0;
   c.rgb *= v;
   c.rgb += (hash(vUv * 937.0) - 0.5) * uGrain;
   gl_FragColor = c;
@@ -106,7 +111,30 @@ export class SubScene {
     this.paused = false
 
     const pmrem = new THREE.PMREMGenerator(this.renderer)
-    this.envDock = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    // 도크 반사 환경: 밝은 하늘·또렷한 지평선·회색 바닥 + 위쪽 큰 소프트박스 두 장.
+    // 클리어코트 선체에 수평 반사선이 길게 생겨 곡면이 읽힌다.
+    const studio = new THREE.Scene()
+    studio.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `varying vec3 vDir;
+void main(){
+  float y = vDir.y;
+  vec3 sky = mix(vec3(0.92,0.95,0.98), vec3(0.55,0.66,0.78), smoothstep(0.02,0.9,y));
+  vec3 ground = mix(vec3(0.42,0.43,0.44), vec3(0.16,0.17,0.18), smoothstep(0.0,-0.6,y));
+  vec3 c = y > 0.0 ? sky : ground;
+  c += vec3(0.35) * exp(-abs(y) * 60.0);
+  gl_FragColor = vec4(c, 1.0);
+}`,
+    })))
+    for (const [x, z, w] of [[4, 3, 7], [-5, -2, 5]]) {
+      const box = new THREE.Mesh(new THREE.PlaneGeometry(w, 2.2), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }))
+      box.material.color.setScalar(4)
+      box.position.set(x, 8, z)
+      box.lookAt(0, 0, 0)
+      studio.add(box)
+    }
+    this.envDock = pmrem.fromScene(studio, 0.03).texture
     const envScene = new THREE.Scene()
     envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ ...skyShader, side: THREE.BackSide, uniforms: THREE.UniformsUtils.clone(skyShader.uniforms) })))
     this.envDive = pmrem.fromScene(envScene, 0.02).texture
@@ -327,24 +355,27 @@ export class SubScene {
       this.ao.enabled = false
       this.bloom.strength = 0.2
       this.grade.uniforms.uVignette.value = 0.42
+      this.grade.uniforms.uContrast.value = 0.2
     } else {
       this.scene.background = new THREE.Color(0xdfe6ec)
       this.scene.environment = this.envDock
-      this.scene.environmentIntensity = 0.75
+      this.scene.environmentIntensity = 1.0
       this.scene.fog = new THREE.Fog(0xdfe6ec, 160, 520)
       this.sun.color.set(0xfff4e6)
-      this.sun.intensity = 3.1
-      this.sun.position.set(40, 80, 55)
-      this.hemi.color.set(0xffffff)
-      this.hemi.groundColor.set(0x8b97a3)
-      this.hemi.intensity = 0.7
+      this.sun.intensity = 3.6
+      // 비스듬히 낮은 키 라이트: 트렁크 모서리·세일 곡면에 명암이 또렷하게 생긴다
+      this.sun.position.set(55, 52, 60)
+      this.hemi.color.set(0xeef4ff)
+      this.hemi.groundColor.set(0x5d6670)
+      this.hemi.intensity = 0.6
       this.rim.color.set(0xcfe4ff)
       this.rim.intensity = 0.9
       this.rim.position.set(-50, 30, -60)
-      this.renderer.toneMappingExposure = 1.0
+      this.renderer.toneMappingExposure = 1.12
       this.bloom.enabled = false
       this.ao.enabled = true
-      this.grade.uniforms.uVignette.value = 0.18
+      this.grade.uniforms.uVignette.value = 0.22
+      this.grade.uniforms.uContrast.value = 0.28
       this.person.position.set(L / 2 + 6, 0, mode === 'compare' ? 0 : 8)
     }
     const cam = this.sun.shadow.camera
