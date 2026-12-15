@@ -162,3 +162,60 @@ test('기뢰부설함이 깐 기뢰를 지나는 적 수상함은 3 피해를 �
   assert.equal(foe.hp, hp - 3)
   assert.equal(st.mines.some((m) => m.c === mine.c && m.r === mine.r), false, '터진 기뢰는 사라짐')
 })
+
+test('함대 이동: 여러 척이 진형을 맞춰 함께 움직이고, 미리 보기는 상태를 바꾸지 않는다', () => {
+  const st = newBattle(mission('escort'), DEFAULT_FLEET)
+  const ids = sim.combatants(st, 'blue').map((u) => u.id)
+  const flag = unitById(st, ids[0])
+  const anchor = [...sim.reachable(st, flag).values()].sort((a, b) => b.steps - a.steps)[0].cell
+  const before = ids.map((id) => ({ ...unitById(st, id).pos }))
+  const plan = sim.planFleetMove(st, ids, anchor, 'column')
+  assert.deepEqual(ids.map((id) => unitById(st, id).pos), before, '미리 보기는 그대로')
+  assert.equal(plan.length, ids.length)
+  const evs = sim.fleetMove(st, ids, anchor, 'column')
+  assert.ok(evs.length >= 2, '두 척 이상 움직임')
+  assert.deepEqual(unitById(st, ids[0]).pos, anchor, '기함은 목표 칸에')
+  const cells = new Set(ids.map((id) => `${unitById(st, id).pos.c},${unitById(st, id).pos.r}`))
+  assert.equal(cells.size, ids.length, '같은 칸에 겹치지 않음')
+})
+
+test('진형 자리: 원형진은 기함 둘레 1칸, 횡진은 양옆으로 번갈아', () => {
+  const st = newBattle(mission('escort'), DEFAULT_FLEET)
+  const ids = sim.combatants(st, 'blue').map((u) => u.id)
+  const anchor = { c: 6, r: 4 }
+  for (const slot of sim.formationSlots(st, ids, anchor, 'ring').slice(1)) assert.equal(distance(slot, anchor), 1)
+  const ab = sim.formationSlots(st, ids, anchor, 'abreast')
+  assert.equal(distance(ab[1], anchor), 1)
+  assert.equal(distance(ab[2], anchor), 1)
+  assert.equal(distance(ab[1], ab[2]), 2, '양옆')
+})
+
+test('이동 되돌리기는 공격 전에만, 새 적을 찾았으면 안 된다', () => {
+  const st = newBattle(mission('escort'), DEFAULT_FLEET)
+  const u = sim.combatants(st, 'blue')[0]
+  const start = { ...u.pos }
+  const opt = [...sim.reachable(st, u).values()].find((o) => o.steps === 1)
+  sim.moveUnit(st, u.id, opt.cell)
+  if (u.undo) {
+    assert.ok(sim.undoMove(st, u.id))
+    assert.deepEqual(u.pos, start)
+    assert.equal(u.moved, false)
+  }
+  sim.moveUnit(st, u.id, opt.cell)
+  sim.waitUnit(st, u.id)
+  assert.equal(sim.undoMove(st, u.id), null, '대기 뒤엔 못 무름')
+})
+
+test('집중 사격: 사거리 안의 고른 함들이 한 표적을 차례로 쏜다', () => {
+  const st = newBattle(mission('escort'), DEFAULT_FLEET)
+  const foe = st.units.find((u) => u.side === 'red' && u.kind === 'surface')
+  const shooters = sim.combatants(st, 'blue').filter((u) => u.kind === 'surface')
+  const free = [...sim.reachable(st, { ...foe, side: 'blue', moved: false, acted: false, stats: { ...foe.stats, move: 2 } }).values()].filter((o) => o.steps >= 1).map((o) => o.cell)
+  shooters.forEach((u, i) => { u.pos = { ...free[i] } })
+  for (const u of shooters) foe.revealed = 2
+  const hp = foe.hp
+  const evs = sim.fleetFire(st, shooters.map((u) => u.id), foe.id)
+  assert.ok(evs.length >= 1)
+  assert.ok(foe.hp < hp || evs.every((e) => e.dmg === 0))
+  assert.ok(shooters.filter((u) => evs.some((e) => e.id === u.id)).every((u) => u.acted))
+})

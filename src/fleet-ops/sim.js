@@ -1,7 +1,7 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
 import { BASE_STATS, CONVOY_STATS, HULLS, RED_TYPES, shipStats, sysOf } from './data.js'
-import { distance, key, neighbors, same } from './hex.js'
+import { distance, fromAxial, key, neighbors, same, toAxial } from './hex.js'
 import { RED_DEFENSE, defenseProfile } from './systems.js'
 
 // 요격 확률 굴림용 난수(판마다 같은 씨앗 → 같은 결과. 테스트·밸런스 봇 재현용)
@@ -216,6 +216,8 @@ export function moveUnit(state, unitId, cell) {
   if (!option || state.over) return null
   let path = option.path
   let mine = null
+  const from = { ...unit.pos }
+  const seenBefore = unit.side === 'blue' ? new Set(combatants(state, 'red').filter((u) => visibleTo(state, 'blue', u)).map((u) => u.id)) : null
   if (unit.kind === 'surface' && state.mines?.length) {
     for (let i = 1; i < path.length; i += 1) {
       const idx = state.mines.findIndex((m) => m.side !== unit.side && m.c === path[i].c && m.r === path[i].r)
@@ -238,6 +240,12 @@ export function moveUnit(state, unitId, cell) {
     }
     state.log.push({ round: state.round, side: unit.side, text: `${unit.name} 기뢰 접촉 · ${mine.dmg} 피해${unit.disabled ? ' · 무력화 판정' : ''}` })
     checkEnd(state)
+  }
+  // 되돌리기: 기뢰를 밟지 않았고 이동으로 새 적을 찾지 않았을 때만(정보만 보고 무르기 방지)
+  unit.undo = null
+  if (seenBefore && !mine) {
+    const spotted = combatants(state, 'red').some((u) => visibleTo(state, 'blue', u) && !seenBefore.has(u.id))
+    if (!spotted) unit.undo = { pos: from }
   }
   return { type: 'move', id: unit.id, path, mine }
 }
@@ -631,6 +639,7 @@ export function endTurn(state) {
     u.moved = false
     u.acted = false
     u.dashed = false
+    u.undo = null
   }
   if (!state.over && state.round > state.mission.rounds) finish(state, 'time')
   state.phase = 'blue'
@@ -783,4 +792,139 @@ export function threatCells(state, side = 'blue', onlyId = null) {
 export function previewAttack(state, unit, target) {
   const dmg = damage(unit.stats, unit, target)
   return { dmg, kill: dmg >= target.hp, reveal: unit.kind === 'sub' }
+}
+
+// ── 함대 지휘: 여러 척을 한 번에 움직이고 쏘기 ─────────────────
+export const FORMATIONS = {
+  keep: { name: '대형 유지', key: '1', note: '지금 배치 그대로 함께 움직여요' },
+  column: { name: '종진', key: '2', note: '기함 뒤로 한 줄. 좁은 수로·호송에 좋아요' },
+  abreast: { name: '횡진', key: '3', note: '옆으로 나란히. 넓게 찾고 일제히 쏘기 좋아요' },
+  ring: { name: '원형진', key: '4', note: '기함을 가운데 두고 둘러싸요. 방공·호위용' },
+}
+
+const AX = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]
+const axAdd = (a, [dq, dr], k = 1) => ({ q: a.q + dq * k, r: a.r + dr * k })
+
+/** 기함 위치에서 목표 칸 쪽으로 가장 가까운 육각 방향(0~5). 제자리면 가장 가까운 보이는 적 쪽, 없으면 동쪽. */
+function headingTo(state, from, to) {
+  let target = to
+  if (same(from, to)) {
+    const foes = combatants(state, 'red').filter((u) => visibleTo(state, 'blue', u))
+    foes.sort((a, b) => distance(a.pos, from) - distance(b.pos, from))
+    if (!foes.length) return 0
+    target = foes[0].pos
+  }
+  const A = toAxial(from)
+  const B = toAxial(target)
+  const dq = B.q - A.q
+  const dr = B.r - A.r
+  // 축 좌표 → 평면 벡터로 바꿔 각도가 가장 가까운 방향
+  const vx = dq + dr / 2
+  const vy = dr * 0.866
+  let best = 0
+  let bestDot = -Infinity
+  AX.forEach(([q, r], i) => {
+    const dot = (q + r / 2) * vx + r * 0.866 * vy
+    if (dot > bestDot) {
+      bestDot = dot
+      best = i
+    }
+  })
+  return best
+}
+
+/** 진형 자리: ids[0]이 기함. 칸(오프셋 좌표) 목록을 ids 순서대로 돌려준다(지도 밖일 수도 있음). */
+export function formationSlots(state, ids, anchor, shape = 'keep') {
+  const units = ids.map((id) => unitById(state, id))
+  const flag = units[0]
+  const A = toAxial(anchor)
+  const d = headingTo(state, flag.pos, anchor)
+  const back = AX[(d + 3) % 6]
+  const left = AX[(d + 2) % 6]
+  const right = AX[(d + 5) % 6]
+  return units.map((u, k) => {
+    if (k === 0) return { ...anchor }
+    if (shape === 'column') return fromAxial(axAdd(A, back, k))
+    if (shape === 'abreast') return fromAxial(axAdd(A, k % 2 ? left : right, Math.ceil(k / 2)))
+    if (shape === 'ring') return fromAxial(axAdd(A, AX[(d + [0, 3, 1, 4, 2, 5][(k - 1) % 6]) % 6], 1 + Math.floor((k - 1) / 6)))
+    const F = toAxial(flag.pos)
+    const U = toAxial(u.pos)
+    return fromAxial({ q: A.q + U.q - F.q, r: A.r + U.r - F.r })
+  })
+}
+
+/** 한 척을 목표 칸에 가장 가깝게(닿으면 그 칸) 움직일 칸. 지금 자리보다 나아지지 않으면 null. */
+function bestCellToward(state, unit, slot) {
+  let best = null
+  let bestD = distance(unit.pos, slot)
+  for (const opt of reachable(state, unit).values()) {
+    if (opt.steps === 0) continue
+    const dd = distance(opt.cell, slot)
+    if (dd < bestD || (dd === bestD && best && opt.steps < best.steps)) {
+      bestD = dd
+      best = opt
+    }
+  }
+  return best
+}
+
+/** 함대 이동: 선택한 함들을 진형에 맞춰 차례로 움직인다(목표에 가까운 함부터, 막히면 가장 가까운 칸까지). */
+export function fleetMove(state, ids, anchor, shape = 'keep') {
+  const live = ids.map((id) => unitById(state, id)).filter((u) => u && !u.disabled && !u.moved && !u.acted && u.side === state.phase && !u.convoy)
+  if (!live.length || state.over) return []
+  const order = [live[0].id, ...live.slice(1).map((u) => u.id)]
+  const slots = formationSlots(state, order, anchor, shape)
+  const slotOf = new Map(order.map((id, i) => [id, slots[i]]))
+  const queue = [...live].sort((a, b) => distance(a.pos, slotOf.get(a.id)) - distance(b.pos, slotOf.get(b.id)))
+  const events = []
+  // 두 번 돌려 앞 함이 비켜 준 자리로 뒤 함이 들어갈 수 있게
+  for (let pass = 0; pass < 2 && queue.length; pass += 1) {
+    for (const u of [...queue]) {
+      if (state.over) break
+      const opt = bestCellToward(state, u, slotOf.get(u.id))
+      if (!opt) continue
+      const ev = moveUnit(state, u.id, opt.cell)
+      if (ev) {
+        events.push(ev)
+        queue.splice(queue.indexOf(u), 1)
+      }
+    }
+  }
+  return events
+}
+
+/** 함대 이동을 미리 계산(상태는 바꾸지 않음): 함마다 도착할 칸. */
+export function planFleetMove(state, ids, anchor, shape = 'keep') {
+  const copy = structuredClone(state)
+  fleetMove(copy, ids, anchor, shape)
+  return ids.map((id) => ({ id, from: unitById(state, id)?.pos, to: unitById(copy, id)?.pos })).filter((p) => p.from && p.to)
+}
+
+/** 집중 사격: 고른 함 가운데 표적을 쏠 수 있는 함이 모두 차례로 쏜다(표적이 무력화되면 멈춤). */
+export function fleetFire(state, ids, targetId) {
+  const events = []
+  for (const id of ids) {
+    const u = unitById(state, id)
+    const t = unitById(state, targetId)
+    if (!u || !t || t.disabled || state.over) break
+    if (u.acted || u.disabled || !targetsFrom(state, u).includes(t)) continue
+    const ev = attack(state, id, targetId)
+    if (ev) events.push(ev)
+  }
+  return events
+}
+
+export function canUndo(state, unit) {
+  return Boolean(unit?.undo) && unit.moved && !unit.acted && !unit.disabled && !state.over && state.phase === unit.side
+}
+
+/** 이동 되돌리기(공격·대기 전, 새로 찾은 적이 없을 때만) */
+export function undoMove(state, unitId) {
+  const unit = unitById(state, unitId)
+  if (!canUndo(state, unit)) return null
+  const from = { ...unit.pos }
+  unit.pos = { ...unit.undo.pos }
+  unit.moved = false
+  unit.undo = null
+  return { type: 'move', id: unit.id, path: [from, unit.pos], undo: true }
 }
