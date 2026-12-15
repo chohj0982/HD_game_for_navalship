@@ -1352,6 +1352,8 @@ function visualUp(unit) {
     up.ram = wpn.includes('ram')
     up.ssm = wpn.includes('ssm')
     up.gun = d.sys.gun
+    // 이지스 구축함: 전투체계 기준선 9(2차형 프리셋)를 고르면 2차형(배치-II) 함형으로 보인다
+    if (unit.hull === 'ddg') up.batch = d.sys.cs === 'bl9' ? 2 : 1
   }
   return up
 }
