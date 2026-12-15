@@ -352,6 +352,41 @@ function bowFittings(group, f, grey, { bulwark = 16, breakwaterAt = 0.15 } = {})
   }
   // 함수 깃대
   whip(group, f.xBow - 1.2, f.deckY(f.xBow - 1.2) + 0.2, 0, 3.2, 0.25)
+  hullEdgeOutfit(group, f, grey)
+}
+
+/** 갑판 끝 둥근 덮개띠(갑판-외판 이음을 부드럽게) + 계류용 파나마 초크·페어리더 + 갑판 배수구.
+ *  상선·군함 공통의 일반 의장(공개 사진에서 흔한 형태)을 단순화했다. */
+function hullEdgeOutfit(group, f, grey) {
+  const m = paint(grey)
+  for (const s of [-1, 1]) {
+    const pts = deckEdge(f, f.xAft + 0.25, f.xBow - 1.0, 2.0, 0.04).map((p) => new THREE.Vector3(p.x, p.y + 0.02, s * p.z))
+    const curve = new THREE.CatmullRomCurve3(pts)
+    put(group, whiteColors(new THREE.TubeGeometry(curve, Math.max(24, pts.length * 2), 0.1, 6, false)), m, 0, 0, 0, false)
+    // 파나마 초크(타원 고리 + 검은 구멍): 선수·중앙·선미 계류 위치
+    for (const t of [0.9, 0.78, 0.5, 0.12, 0.03]) {
+      const x = f.xAft + f.L * t
+      const y = f.deckY(x) - 0.55
+      const z = f.halfBreadth(x, y)
+      const c = new THREE.Group()
+      const ring = put(c, whiteColors(new THREE.TorusGeometry(0.3, 0.08, 6, 16)), m, 0, 0, 0, false)
+      ring.scale.set(1.5, 1, 1)
+      const hole = put(c, new THREE.CircleGeometry(0.3, 14), M.black(), 0, 0, -0.04, false)
+      hole.scale.set(1.5, 1, 1)
+      c.position.set(x, y, s * (z + 0.03))
+      c.rotation.y = s > 0 ? 0 : Math.PI
+      group.add(c)
+      // 안쪽 갑판 위 롤러 페어리더
+      const yd = f.deckY(x)
+      for (const dx of [-0.45, 0.45]) put(group, cyl(0.16, 0.16, 0.5, 10), M.dark(), x + dx, yd + 0.25, s * (f.halfBreadth(x, yd) - 0.7), false)
+    }
+    // 갑판 배수구(외판 위쪽 작은 검은 구멍 + 흘러내린 자국은 외판 텍스처)
+    for (let x = f.xAft + 5; x < f.xBow - f.L * 0.2; x += 7.5) {
+      const y = f.deckY(x) - 0.25
+      const d = put(group, box(0.32, 0.14, 0.06), M.black(), x, y, s * (f.halfBreadth(x, y) + 0.01), false)
+      d.rotation.y = 0
+    }
+  }
 }
 
 /** 선수에서 x0까지 / x1부터 선미까지 갑판 난간 */

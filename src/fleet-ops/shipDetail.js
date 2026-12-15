@@ -287,13 +287,16 @@ export function rasStation(group, x, y, hb, color, { h = 15, seed = 0 } = {}) {
     const ax = put(group, box(0.7, 0.7, 4.2), P, x, y + h - 0.9, s * (hz + 2.4))
     ax.rotation.x = s * 0.12
     put(group, box(1.0, 0.9, 0.9), M.dark(), x, y + h - 1.7, s * (hz + 4.1))
-    // 수송 줄(하이라인) — 바다 쪽으로 늘어짐
-    hose(group, new THREE.Vector3(x, y + h - 1.6, s * (hz + 4.2)), new THREE.Vector3(x, y + h * 0.45, s * (hb + 14)), 2.5, 0.05, M.dark())
-    // 연료 호스: 기둥 중간 안장(새들)에서 갑판 가장자리 쪽으로 늘어짐
+    // 수송 줄(하이라인): 보급하지 않을 때는 트롤리에서 갑판 윈치로 팽팽히 묶어 둔다
+    rod(group, new THREE.Vector3(x, y + h - 2.1, s * (hz + 4.1)), new THREE.Vector3(x - 2.6, y + 0.9, s * (hb - 1.6)), 0.045, M.dark(), 4)
+    put(group, cyl(0.55, 0.55, 1.4, 12), M.dark(), x - 2.6, y + 0.6, s * (hb - 1.6)).rotation.x = Math.PI / 2
+    put(group, box(1.6, 0.9, 1.6), P, x - 2.6, y + 0.45, s * (hb - 1.6))
+    // 연료 호스(보관 상태): 기둥 안장(새들)에서 현측 받침까지 완만한 처짐 하나로 가지런히
     for (const k of [0, 1]) {
-      const sy = y + h * (0.82 - k * 0.14)
-      put(group, cyl(0.5, 0.5, 0.5, 10), M.dark(), x + 0.9, sy, s * (hz + 0.9 + k * 0.6)).rotation.x = Math.PI / 2
-      hose(group, new THREE.Vector3(x + 0.9, sy, s * (hz + 1.0 + k * 0.6)), new THREE.Vector3(x + 1.2 + k, y + 1.4, s * (hb - 1.4)), 1.2 + k, 0.2)
+      const sy = y + h * (0.8 - k * 0.12)
+      const sz = s * (hz + 0.9 + k * 0.55)
+      put(group, cyl(0.55, 0.55, 0.45, 12), M.dark(), x + 0.7 + k * 0.5, sy, sz).rotation.x = Math.PI / 2
+      hose(group, new THREE.Vector3(x + 0.7 + k * 0.5, sy - 0.3, sz), new THREE.Vector3(x + 1.0 + k * 0.6, y + 1.6, s * (hb - 1.1 - k * 0.5)), 0.35, 0.17)
     }
     // 현측 받침(호스 거치대·수신 프로브)
     put(group, box(2.6, 1.4, 1.0), P, x + 1.4, y + 0.7, s * (hb - 1.1))
