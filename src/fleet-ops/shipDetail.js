@@ -1,7 +1,7 @@
 // 함정 세부 부품 2차(공개 사진으로 널리 알려진 일반 형태만 단순화): 현창·함교 날개·격납고 문틀·보급 기둥·크레인·상륙정·차량·쌍열포·배관.
 // 상용 모델·도면을 본뜨지 않은 절차적 형상이다. 단위 m, 선수 +X, 위 +Y.
 import * as THREE from 'three'
-import { M, box, cyl, lathe, paint, put, railing, rod, solid, whiteColors } from './shipKit.js'
+import { M, box, cyl, ladder, lathe, paint, put, railing, rod, solid, whiteColors } from './shipKit.js'
 import { conformPlane, edgeNormal, mountOnWall } from './warship.js'
 
 const cache = new Map()
@@ -366,6 +366,68 @@ export function stairs(group, x, y, z, h, yaw = 0) {
   g.position.set(x, y + h / 2, z)
   g.rotation.y = yaw
   group.add(g)
+}
+
+/** 상부 구조 옆벽 다듬기: 지붕 처마 띠·갑판 높이 이음선·세로 전선관·수밀문(문틀·손잡이·등)·환기 루버·외부 사다리.
+ *  공개 사진에서 흔히 보이는 일반 의장만 단순화했다. 옆벽(|nz| 큰 변) 길이 3m 이상에만 붙는다. */
+export function wallTrim(group, poly, base, h, slope, color, { seed = 1, doors = true } = {}) {
+  const trim = paint(color)
+  const frameM = solid(color, { roughness: 0.75 })
+  let run = 0
+  for (let i = 0; i < poly.length; i += 1) {
+    const e = edgeNormal(poly, i)
+    if (Math.abs(e.nz) < 0.7 || e.len < 1.2) continue
+    const L = e.len
+    const short = L < 6
+    run += 1
+    const at = (obj, t, out, along) => group.add(mountOnWall(obj, poly, i, base, h, slope, t, out, along))
+    const strip = (w, hh, len) => {
+      const g = new THREE.Group()
+      put(g, box(w, hh, len), trim, 0, 0, 0, false)
+      return g
+    }
+    // 처마 띠(빗물 받이) + 갑판 높이 이음선
+    at(strip(0.12, 0.12, L * 0.97), Math.max(0.5, (h - 0.12) / h), 0.06, 0)
+    for (let y = 2.55; y < h - 0.8; y += 2.55) at(strip(0.05, 0.07, L * 0.95), y / h, 0.03, 0)
+    // 세로 전선관(일정 간격)
+    const nC = short ? run % 2 : Math.floor(L / 7)
+    for (let k = 0; k < nC; k += 1) {
+      const along = short ? 0 : -L / 2 + (L / nC) * (k + 0.5) + 1.6
+      if (!short && Math.abs(along) > L / 2 - 0.6) continue
+      const g = new THREE.Group()
+      put(g, box(0.1, h * 0.78, 0.32), trim, 0, 0, 0, false)
+      at(g, 0.47, 0.06, along)
+    }
+    if (!doors || h < 2.3) continue
+    // 수밀문: 문틀 + 문짝 + 손잡이 + 위 작업등
+    const nD = short ? ((run + seed) % 4 === 1 ? 1 : 0) : Math.max(1, Math.floor(L / 11))
+    for (let k = 0; k < nD; k += 1) {
+      const along = short ? 0 : -L / 2 + (L / nD) * (k + 0.5) - 1.1 + ((seed + i + k) % 3) * 0.7
+      if (!short && Math.abs(along) > L / 2 - 1) continue
+      const d = new THREE.Group()
+      put(d, box(0.06, 2.15, 1.12), frameM, 0, 0, 0, false)
+      put(d, box(0.1, 1.9, 0.86), trim, 0.03, -0.04, 0, false)
+      for (const dy of [-0.5, 0.45]) put(d, box(0.08, 0.07, 0.22), M.dark(), 0.1, dy, 0.28, false)
+      put(d, box(0.22, 0.1, 0.3), M.dark(), 0.12, 1.25, 0, false)
+      at(d, Math.min(0.5, 1.12 / h), 0.03, along)
+      // 문 옆 환기 루버(높이)
+      if (h > 3) {
+        const v = new THREE.Group()
+        const pg = new THREE.PlaneGeometry(0.9, 0.5)
+        pg.rotateY(Math.PI / 2)
+        put(v, pg, M.louver(), 0, 0, 0, false)
+        at(v, Math.min(0.85, 2.4 / h), 0.03, short ? 0 : along + 1.6)
+      }
+    }
+    // 외부 사다리(벽 끝쪽 한 곳)
+    if (!short && (seed + i) % 2 === 0 && h > 2.4) {
+      const ld = ladder(h - 0.2)
+      ld.position.y = -(h - 0.2) / 2
+      const g = new THREE.Group()
+      g.add(ld)
+      at(g, 0.5, 0.18, (L / 2 - 0.9) * (i % 4 < 2 ? 1 : -1))
+    }
+  }
 }
 
 export { railing }
