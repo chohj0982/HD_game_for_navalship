@@ -365,6 +365,27 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     hatch.position.set(sToX(cls, s), prof.deckHeight(s) + 0.04, 0)
     group.add(hatch)
   }
+  // 구조정 결합 표시: 앞·뒤 탈출 해치 둘레의 흰 고리(서방 잠수함에서 흔히 보이는 갑판 표식)
+  const markMat = new THREE.MeshStandardMaterial({ color: 0xa7acae, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3 })
+  for (const s of [sailS - L * 0.05, vlsEnd + L * 0.07]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.08, 1.16, 48), markMat)
+    ring.rotation.x = -Math.PI / 2
+    ring.position.set(sToX(cls, s), prof.deckHeight(s) + 0.02, 0)
+    group.add(ring)
+  }
+  // 접이식 계선주(볼라드) 두 쌍: 갑판 가장자리 가까이, 낮게
+  if (!stealth) {
+    for (const s of [L * 0.11, L * 0.8]) {
+      for (const side of [1, -1]) {
+        for (const ds of [0, 0.9]) {
+          const post = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.32, 16), hatchMat))
+          const ss = s + ds
+          post.position.set(sToX(cls, ss), prof.deckHeight(ss) + 0.1, side * Math.max(0.6, prof.halfWidth(ss) * 0.7))
+          group.add(post)
+        }
+      }
+    }
+  }
 
   // 어뢰관 문(선수 좌우)
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x0d0f11, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 })

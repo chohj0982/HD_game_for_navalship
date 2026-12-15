@@ -42,10 +42,11 @@ export function tileTextures(tilesX = 16, tilesY = 16, size = 1024) {
     for (let x = -1; x < tilesX; x += 1) {
       const px = x * tw + offset
       const py = y * th
-      const v = 64 + rand() * 1.2
+      // 실제 흡음 타일처럼 장마다 미세하게 다른 색·광택(교체한 타일이 얼룩덜룩 보이는 느낌)
+      const v = 62 + rand() * 5 + (rand() < 0.06 ? 5 : 0)
       cc.fillStyle = `rgb(${v},${v + 3},${v + 6})`
       cc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
-      const r = 214 + rand() * 8
+      const r = 200 + rand() * 30
       rc.fillStyle = `rgb(${r},${r},${r})`
       rc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
       const grad = bc.createLinearGradient(px, py, px + tw, py + th)
