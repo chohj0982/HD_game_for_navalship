@@ -147,7 +147,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const sailS = cls.sail.at * L
   const deckAtSail = prof.deckHeight(sailS + sailChord * 0.4)
   // 앞면이 눕은 세일은 윗면이 그만큼 뒤로 물러나므로 위쪽 장비도 같이 옮긴다
-  const topRake = (cls.sail.shape?.frontRake || 0) * sailChord
+  const topRake = (cls.sail.shape?.topStart ?? cls.sail.shape?.frontRake ?? 0) * sailChord
   const sailMat = tileMaterial(1.2, 1.2, uniforms)
   sailMat.color.set(0x989da3)
   const blended = Boolean(cls.sail.blended)
@@ -155,7 +155,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const sail = shadowed(new THREE.Mesh(sailGeo, sailMat))
   sail.position.set(sToX(cls, sailS), deckAtSail - 0.05, 0)
   group.add(sail)
-  if (!blended) {
+  if (!blended && !cls.sail.bridgeCowl) {
   // 세일 윗면 앞쪽 함교(브리지) 개구부와 바람막이
   const bridgeHole = new THREE.Mesh(new THREE.BoxGeometry(sailChord * 0.13, 0.5, sailThick * 0.42), new THREE.MeshStandardMaterial({ color: 0x07090b, roughness: 0.9 }))
   bridgeHole.position.set(sToX(cls, sailS) - topRake - sailChord * 0.2, deckAtSail + sailHeight + 0.05, 0)
@@ -164,6 +164,30 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   screen.position.set(sToX(cls, sailS) - topRake - sailChord * 0.125, deckAtSail + sailHeight + 0.3, 0)
   screen.rotation.z = -0.35
   group.add(screen)
+  // 1,800톤급 사진: 세일 윗면 앞쪽에 앞으로 조금 튀어나온 사다리꼴 브리지 바람막이(카울)
+  if (cls.sail.bridgeCowl) {
+    const cw = sailThick * 0.5
+    const shape = new THREE.Shape()
+    const cl = sailChord * 0.12
+    const ch = 0.5
+    shape.moveTo(0, 0)
+    shape.lineTo(-cl, 0)
+    shape.lineTo(-cl * 0.92, ch)
+    shape.lineTo(cl * 0.12, ch)
+    shape.lineTo(0, 0)
+    const cowlGeo = new THREE.ExtrudeGeometry(shape, { depth: cw, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 })
+    cowlGeo.translate(0, 0, -cw / 2)
+    const cowl = shadowed(new THREE.Mesh(cowlGeo, sailMat))
+    cowl.position.set(sToX(cls, sailS) - topRake - sailChord * 0.02, deckAtSail + sailHeight - 0.12, 0)
+    group.add(cowl)
+    // 옆면 작은 점검 해치(사진의 네모 테두리)
+    for (const side of [1, -1]) {
+      const hatch = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.6), new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }))
+      hatch.position.set(sToX(cls, sailS) - sailChord * 0.36, deckAtSail + sailHeight * 0.42, side * (sailThick / 2 + 0.03))
+      if (side < 0) hatch.rotation.y = Math.PI
+      group.add(hatch)
+    }
+  }
   // 측면도에 보이는 세일 윗앞 브리지 창(좌우)
   const windowMat = new THREE.MeshStandardMaterial({ color: 0x0a0c0e, roughness: 0.35, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2 })
   for (const side of [1, -1]) {

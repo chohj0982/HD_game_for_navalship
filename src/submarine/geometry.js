@@ -341,25 +341,28 @@ export function ductGeometry(radius, length, thick = 0.14) {
  * - 평면: 둥근 앞전, 평행부, 뒤로 조금 좁아지다 뭉툭하게 끝남
  * 국부 좌표: 앞전 밑동 x=0, 뒤쪽 -X, 위 +Y(갑판 y=0), 두께 Z. bury만큼 아래로 묻힌다.
  */
-export function sailShape(chord, thick, height, { frontRake = 0, fillet = 0.05, rearRake = 0.08 } = {}) {
+export function sailShape(chord, thick, height, { frontRake = 0, frontCurve = 'line', topRound = 0.12, topRoundFrom = 0.72, fillet = 0.05, rearRake = 0.08, rearFillet = 0.05 } = {}) {
   const C = chord
   const H = height
   // 1차 사업 측면도 기준: 앞면은 거의 수직이고 윗앞 모서리만 중간 크기로 둥글다(브리지 창 자리).
   const front = (v) => {
     const flare = fillet * C * (1 - smooth(0, 0.18, v)) ** 2
     // 214급처럼 앞면이 뒤로 눕는 세일: 위로 갈수록 앞전이 뒤로 물러난다
-    const lean = -frontRake * C * Math.pow(v, 0.85)
+    // 'concave': 1,800톤급 사진처럼 밑에서는 빨리 눕다가 위로 갈수록 서는 오목한 앞전(밑동 필릿이 길게 깔림)
+    // 갑판 아래 묻히는 부분(v<0)은 경사를 0으로 두어 앞으로 삐져나오지 않게 한다
+    const vc = Math.max(0, v)
+    const lean = frontCurve === 'concave' ? -frontRake * C * (1 - Math.pow(1 - vc, 1.45)) : -frontRake * C * Math.pow(vc, 0.85)
     let round = 0
-    if (v > 0.72) {
-      const w = Math.min(1, (v - 0.72) / 0.28)
-      round = 0.12 * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
+    if (v > topRoundFrom) {
+      const w = Math.min(1, (v - topRoundFrom) / (1 - topRoundFrom))
+      round = topRound * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
     }
     return flare + lean - round
   }
   // 뒷면은 아래로 갈수록 뒤로 벌어지는 경사(시위의 8%)와 밑동 필릿, 윗뒤 모서리는 작게 둥글림.
   const rear = (v) => {
     const rake = rearRake * C * (1 - v)
-    const flare = 0.05 * C * (1 - smooth(0, 0.14, v)) ** 2
+    const flare = rearFillet * C * (1 - smooth(0, 0.14, v)) ** 2
     let round = 0
     if (v > 0.93) {
       const w = Math.min(1, (v - 0.93) / 0.07)
