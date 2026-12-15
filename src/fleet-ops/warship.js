@@ -12,6 +12,7 @@ import {
   helo, hullMaps, lathe, liferafts, navalGun, octArray, offsetPoly, paint, propeller, put, railPoly, railing, ramLauncher, rhib, rod, rudder,
   satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, windlass, yardArm, edgeClutter, ladder,
 } from './shipKit.js'
+import { wallTrim } from './shipDetail.js'
 
 const V_MIN = -8
 const V_MAX = 16
@@ -392,6 +393,7 @@ function destroyer(up, team) {
   const d1 = deckBlock(f, p1, null, 0.1, y01)
   put(group, d1.geo, P)
   for (let i = 0; i < p1.length; i += 1) if (i % 3 === 1) wallProps(group, p1, i, d1.y0, y01 - d1.y0, 0.1, 2.2, dark, i)
+  wallTrim(group, p1, d1.y0, y01 - d1.y0, 0.1, grey, { seed: 2 })
 
   // 01갑판 지붕 가장자리 소품
   const roof1 = offsetPoly(p1, 0.1 * (y01 - d1.y0))
@@ -710,6 +712,7 @@ function stealthDestroyer(up, team) {
   const d1 = deckBlock(f, poly1, null, 0.08, y01)
   put(group, d1.geo, P)
   for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1.y0, y01 - d1.y0, 0.08, 2.4, dark, i)
+  wallTrim(group, poly1, d1.y0, y01 - d1.y0, 0.08, grey, { seed: 3 })
 
   // 함교 앞 단(01층) 지붕에 수직발사관
   const vx = s0 - 1.6 - (vc * 0.95) / 2
@@ -986,6 +989,7 @@ function frigate(up, team) {
   const d1b = deckBlock(f, poly1, null, 0.14, y01)
   put(group, d1b.geo, P)
   for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1b.y0, y01 - d1b.y0, 0.14, 2.4, dark, i)
+  wallTrim(group, poly1, d1b.y0, y01 - d1b.y0, 0.14, grey, { seed: 4 })
   const top1 = offsetPoly(poly1, 0.14 * (y01 - d1b.y0))
   // 함교 창(상부 구조 앞 경사면)
   const bx1 = s0

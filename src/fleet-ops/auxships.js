@@ -14,7 +14,7 @@
 import * as THREE from 'three'
 import { deckMesh, hullForm, hullMeshes, sonarDome, transomMesh, waterline } from './hullForm.js'
 import {
-  M, block, box, chamferRect, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
+  M, block, box, chamferRect, ladder, railing, ciwsGun, cyl, decoy, deckMat, edgeClutter, eoTracker, flatArray, frustum, helo, hullMaps, lathe, liferafts, navalGun,
   offsetPoly, paint, put, rhib, rod, satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, yardArm,
 } from './shipKit.js'
 import {
@@ -22,7 +22,7 @@ import {
   mountOnWall, roofRail, towedArray, wallProps, windowStrip,
 } from './warship.js'
 import {
-  bridgeWings, davits, funnelTrim, hangarFrame, hatch, hose, hullPorts, knuckleCrane, landingCraft, mastTop, pipeRack, radarBar, rasStation, rws, stairs, twinGun, vehicle, wallPorts,
+  bridgeWings, davits, funnelTrim, hangarFrame, hatch, hose, hullPorts, knuckleCrane, landingCraft, mastTop, pipeRack, radarBar, rasStation, rws, stairs, twinGun, vehicle, wallPorts, wallTrim,
 } from './shipDetail.js'
 
 export const AUX_TYPES = ['fs', 'ffe', 'ff1', 'opv', 'cg', 'ml', 'lst', 'ath', 'aor', 'aoe']
@@ -53,7 +53,7 @@ function auxHull(spec, team, number, { hullPaint = null, deck = '#d4d8dc' } = {}
 }
 
 /** 갑판 위 상부 구조 한 층: 선체 가장자리를 따르는 다각형(hz 없을 때) 또는 모서리 깎은 직사각형 */
-function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = null, cf = 1.2, ca = 0.6, y0 = null, windows = 0, props = true, rail = true, seed = 1, clutter = true, ports = null } = {}) {
+function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = null, cf = 1.2, ca = 0.6, y0 = null, windows = 0, props = true, rail = true, seed = 1, clutter = true, ports = null, trim = true } = {}) {
   let poly
   let geo
   let base
@@ -86,6 +86,7 @@ function house(group, f, x0, x1, yTop, color, { inset = 0.9, slope = 0.1, hz = n
     }
   }
   if (ports) wallPorts(group, poly, base, h, slope, ports)
+  if (trim) wallTrim(group, poly, base, h, slope, color, { seed, doors: !ports })
   const top = offsetPoly(poly, slope * h)
   if (rail) roofRail(group, top, yTop, [])
   if (clutter) edgeClutter(group, top, yTop, color, { inset: 1.0, every: 3.2, seed: seed + 5 })
@@ -117,9 +118,25 @@ function pyramidMast(group, x, y, h, base, color, radarLv = 0, { panels = false 
   yardArm(yd, 0, base * 2.6, M.dark(), M.white())
   group.add(yd)
   mastTop(group, x - base * 0.5, y + h + 2.3, { span: base * 1.4 })
-  // 마스트 중간 작업 발판 + 난간
+  // 마스트 중간 작업 발판(격자) + 난간
   const py = y + h * 0.45
   put(group, box(base * 2.6, 0.12, base * 2.4), M.grille(), x, py, 0)
+  railing(group, [[x - base * 1.3, base * 1.2], [x + base * 1.3, base * 1.2], [x + base * 1.3, -base * 1.2], [x - base * 1.3, -base * 1.2], [x - base * 1.3, base * 1.2]].map(([a, b]) => new THREE.Vector3(a, py + 0.06, b)), 0.9)
+  // 마스트 이음 띠(3단 블록처럼 보이게)
+  for (const t of [0.3, 0.62, 0.86]) {
+    const p0 = offsetPoly(poly, s * h * t)
+    put(group, frustum(offsetPoly(p0, 0.06), offsetPoly(p0, 0.06 - s * 0.14), y + h * t, y + h * t + 0.14, { ao: false }), paint(color))
+  }
+  // 앞쪽 항해 레이더(받침대) + 꼭대기 아래 위성 돔 2개 + 뒤쪽 사다리
+  const nb = radarBar(base * 1.5)
+  nb.position.set(x + base - s * h * 0.8 + 0.9, y + h * 0.8, 0)
+  group.add(nb)
+  put(group, box(1.4, 0.15, 0.9), M.grille(), x + base - s * h * 0.8 + 0.6, y + h * 0.8, 0)
+  for (const z of [-1, 1]) put(group, lathe([[0, 0], [0.42, 0.05], [0.45, 0.5], [0.3, 0.85], [0, 0.95]], 14), M.radome(), x - base * 0.4, y + h + 0.35, z * base * 0.55)
+  const ld = ladder(h * 0.95)
+  ld.position.set(x - base - 0.2, y, 0)
+  ld.rotation.z = -Math.atan(s)
+  group.add(ld)
 }
 
 /** 1980년대식 격자(삼각) 마스트 */
