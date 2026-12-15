@@ -360,3 +360,19 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .spec-card dd { margin: 0; font-size: .8rem; }
 .spec-src { font-size: .7rem; color: #8aa3b8; margin: .3rem 0 0; }
 .spec-src a { color: #9fd1ff; }
+
+/* 함대 지휘 바: 여러 척 선택·진형·되돌리기 */
+.fleet-bar { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .35rem 0; }
+.fleet-bar .form-pick { display: inline-flex; gap: .25rem; flex-wrap: wrap; }
+.fleet-bar .form-pick[data-on="false"] { opacity: .45; }
+.fleet-bar button[aria-pressed="true"] { background: rgba(255, 209, 102, .2); border-color: #ffd166; color: #ffe8b0; }
+.fleet-bar [data-act="undo"]:not(:disabled) { border-color: #9fe2ff; }
+.unit-tag[data-group="true"] { outline: 2px solid #ffd166; outline-offset: 1px; }
+@media (max-width: 720px) {
+  .fleet-bar button { padding: .35rem .5rem; font-size: .75rem; }
+}
+.fleet-list-mini { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .2rem; }
+.fleet-list-mini li { display: grid; grid-template-columns: 1fr auto; column-gap: .5rem; font-size: .8rem; }
+.fleet-list-mini li small { grid-column: 1; color: #8aa3b8; }
+.fleet-list-mini li em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; color: #cfe3f5; font-size: .72rem; }
+.fleet-list-mini li[data-flag="true"] b { color: #ffd166; }
