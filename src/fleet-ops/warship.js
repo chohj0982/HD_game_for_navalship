@@ -10,7 +10,7 @@ import { deckEdge, deckMesh, hullForm, hullMeshes, sonarDome, transomMesh, water
 import {
   M, anchor, block, bollard, box, chamferRect, ciwsGun, ciwsHeavy, cyl, decoy, deckMat, eoTracker, flatArray, flightDeckTexture, frustum,
   helo, hullMaps, lathe, liferafts, navalGun, octArray, offsetPoly, paint, propeller, put, railPoly, railing, ramLauncher, rhib, rod, rudder,
-  satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, windlass, yardArm, edgeClutter, ladder,
+  satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, windlass, yardArm, edgeClutter, ladder, fillet,
 } from './shipKit.js'
 import { wallTrim } from './shipDetail.js'
 
@@ -202,6 +202,21 @@ function deckBlock(f, poly, top, slope, yTop) {
   return { geo: block(poly, yb - 0.4, h, slope.map ? slope.map((s) => (s * (yTop - yb)) / h) : (slope * (yTop - yb)) / h), y0: yb }
 }
 
+/** 갑판 윗면 높이(현호 + 가로 캠버, deckMesh와 같은 식) */
+function deckSurf(f) {
+  return (x, z) => {
+    const dy = f.deckY(x)
+    const hb = f.halfBreadth(x, dy)
+    const s = Math.min(1, Math.abs(z) / Math.max(0.5, hb))
+    return dy + 0.22 * (1 - s * s) * Math.min(1, hb / 4) - 0.02
+  }
+}
+
+/** 구조물 밑동 필릿: y가 숫자면 그 높이(지붕 위), 없으면 갑판 곡면을 따라 */
+function baseFillet(group, f, poly, slope, color, { y = null, r = 0.35 } = {}) {
+  put(group, fillet(poly, y ?? deckSurf(f), slope, r), paint(color), 0, 0, 0, false)
+}
+
 /** 다각형 변 i의 바깥 법선(위에서 봄) */
 function edgeNormal(poly, i) {
   const n = poly.length
@@ -242,6 +257,9 @@ function windowStrip(w, h) {
   const uv = geo.attributes.uv
   for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * (w / 1.6))
   put(g, geo, M.window(), 0, 0, 0, false)
+  // 창 위 차양(빗물·햇빛 가림) + 아래 창턱: 벽에서 살짝 나온 얇은 띠로 창이 벽에 묻혀 보이게
+  put(g, box(0.32, 0.06, w + 0.2), M.trim(), 0.12, h / 2 + 0.08, 0, false)
+  put(g, box(0.12, 0.05, w + 0.1), M.trim(), 0.04, -h / 2 - 0.04, 0, false)
   return g
 }
 
@@ -394,6 +412,7 @@ function destroyer(up, team) {
   put(group, d1.geo, P)
   for (let i = 0; i < p1.length; i += 1) if (i % 3 === 1) wallProps(group, p1, i, d1.y0, y01 - d1.y0, 0.1, 2.2, dark, i)
   wallTrim(group, p1, d1.y0, y01 - d1.y0, 0.1, grey, { seed: 2 })
+  baseFillet(group, f, p1, 0.1, grey, { r: 0.22 })
 
   // 01갑판 지붕 가장자리 소품
   const roof1 = offsetPoly(p1, 0.1 * (y01 - d1.y0))
@@ -425,6 +444,7 @@ function destroyer(up, team) {
   const bH = 7.8
   const bSlope = [0.12, 0.3, 0.42, 0.3, 0.12, 0.22, 0.1, 0.22]
   put(group, block(bPoly, y01, bH, bSlope), P)
+  put(group, fillet(bPoly, y01, bSlope, 0.3), P, 0, 0, 0, false)
   const y02 = y01 + bH
   const top2 = offsetPoly(bPoly, bSlope.map((s) => s * bH))
   // 팔각 레이더 4면(앞 경사 2, 뒤 경사 2)
@@ -439,6 +459,7 @@ function destroyer(up, team) {
   const pSlope = [0.1, 0.45, 0.55, 0.45, 0.1, 0.15, 0.1, 0.15]
   // 아래층 윗면에 맞춘다
   put(group, block(pPoly, y02, pH, pSlope), P)
+  put(group, fillet(pPoly, y02, pSlope, 0.3), P, 0, 0, 0, false)
   for (const i of [1, 2, 3]) {
     const { len } = edgeNormal(pPoly, i)
     group.add(mountOnWall(windowStrip(len * 0.86, 1.05), pPoly, i, y02, pH, pSlope[i], 0.6, 0.03))
@@ -570,8 +591,8 @@ function paneRow(w, n, ph = 0.95, pw = 0.95) {
   const gap = w / n
   for (let k = 0; k < n; k += 1) {
     const z = -w / 2 + gap * (k + 0.5)
-    put(g, box(0.06, ph + 0.16, pw + 0.16), M.dark(), 0, 0, z, false)
-    put(g, box(0.08, ph, pw), M.glass(), 0.02, 0, z, false)
+    put(g, box(0.06, ph + 0.14, pw + 0.12), M.trim(), 0, 0, z, false)
+    put(g, box(0.08, ph, pw), M.pane(), 0.02, 0, z, false)
   }
   return g
 }
@@ -713,6 +734,7 @@ function stealthDestroyer(up, team) {
   put(group, d1.geo, P)
   for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1.y0, y01 - d1.y0, 0.08, 2.4, dark, i)
   wallTrim(group, poly1, d1.y0, y01 - d1.y0, 0.08, grey, { seed: 3 })
+  baseFillet(group, f, poly1, 0.08, grey, { r: 0.2 })
 
   // 함교 앞 단(01층) 지붕에 수직발사관
   const vx = s0 - 1.6 - (vc * 0.95) / 2
@@ -730,6 +752,7 @@ function stealthDestroyer(up, team) {
   const bS = [0.07, 0.05, 0.05, 0.05, 0.07, 0.05, 0.05, 0.05]
   const bH = 5.8
   put(group, block(bPoly, y01, bH, bS), P)
+  put(group, fillet(bPoly, y01, bS, 0.3), P, 0, 0, 0, false)
   const y02 = y01 + bH
   // 02층 앞벽: 문·작은 창·환기구, 옆벽 소품
   for (const i of [2, 0, 4]) wallProps(group, bPoly, i, y01, bH, bS[i], 2.6, grey, 3 + i)
@@ -743,6 +766,7 @@ function stealthDestroyer(up, team) {
   const hS = [0.06, 0.06, 0.1, 0.06, 0.06, 0.05, 0.05, 0.05]
   const hHt = 3.1
   put(group, block(hPolyB, y02, hHt, hS), P)
+  put(group, fillet(hPolyB, y02, hS, 0.3), P, 0, 0, 0, false)
   const y02b = y02 + hHt
   {
     const { len } = edgeNormal(hPolyB, 2)
@@ -793,6 +817,7 @@ function stealthDestroyer(up, team) {
   const tPoly = chamferRect(mx - 1.7, mx + 1.7, 1.5, 0.3, 0.3)
   const tS = 0.055
   put(group, block(tPoly, y03, tH, tS), P)
+  put(group, fillet(tPoly, y03, tS, 0.3), P, 0, 0, 0, false)
   const yt = y03 + tH
   // 탑 옆 사다리·장비 상자·중간 작은 발판
   for (const sd of [-1, 1]) {
@@ -858,6 +883,7 @@ function stealthDestroyer(up, team) {
   const aS = [0.1, 0.12, 0.08, 0.12, 0.1, 0.12, 0.08, 0.12]
   const aH = 7.4
   put(group, block(aPoly, y01, aH, aS), P)
+  put(group, fillet(aPoly, y01, aS, 0.3), P, 0, 0, 0, false)
   const aRoof = offsetPoly(aPoly, aS.map((x) => x * aH))
   railPoly(group, aRoof, y01 + aH, 0.9)
   for (const i of [0, 4]) {
@@ -906,6 +932,7 @@ function stealthDestroyer(up, team) {
   const hPoly = edgePoly(f, hx0, hx1, 0.3, 3, y01).map(([x, z]) => [x, z * 0.94])
   const hH = 4.4
   put(group, block(hPoly, y01, hH, 0.08), P)
+  put(group, fillet(hPoly, y01, 0.08, 0.3), P, 0, 0, 0, false)
   const hRoof = offsetPoly(hPoly, 0.08 * hH)
   roofRail(group, hRoof, y01 + hH, [])
   edgeClutter(group, hRoof, y01 + hH, grey, { inset: 1.0, every: 3.0, seed: 9 })
@@ -990,6 +1017,7 @@ function frigate(up, team) {
   put(group, d1b.geo, P)
   for (let i = 0; i < poly1.length; i += 1) if (i % 3 === 1) wallProps(group, poly1, i, d1b.y0, y01 - d1b.y0, 0.14, 2.4, dark, i)
   wallTrim(group, poly1, d1b.y0, y01 - d1b.y0, 0.14, grey, { seed: 4 })
+  baseFillet(group, f, poly1, 0.14, grey, { r: 0.35 })
   const top1 = offsetPoly(poly1, 0.14 * (y01 - d1b.y0))
   // 함교 창(상부 구조 앞 경사면)
   const bx1 = s0
@@ -1005,6 +1033,7 @@ function frigate(up, team) {
   const mS = [0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.13]
   const mH = 13
   put(group, block(mPoly, y01, mH, mS), P)
+  put(group, fillet(mPoly, y01, mS, 0.3), P, 0, 0, 0, false)
   // 공개 사진의 일반형: 마스트 네 면(대각)에 큰 평판 레이더, 정면·후면에 보조 평판, 아래 단에 전자전 패널
   const pw = 3.6 * (1 + radarLv * 0.1)
   for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(pw, pw * 1.1), mPoly, i, y01, mH, mS[i], 0.66, 0.15))
@@ -1108,4 +1137,4 @@ function frigate(up, team) {
 }
 
 // 경비·지원·특수 함종(auxships.js)이 같은 선체·부품 품질을 쓰도록 공통 도우미를 내보낸다.
-export { appendages, hullNumber, conformPlane, draftMarks, edgePoly, deckBlock, edgeNormal, mountOnWall, windowStrip, wallProps, bowFittings, deckRails, roofRail, flightDeck, towedArray, ensign, V_MIN, V_MAX }
+export { baseFillet, appendages, hullNumber, conformPlane, draftMarks, edgePoly, deckBlock, edgeNormal, mountOnWall, windowStrip, wallProps, bowFittings, deckRails, roofRail, flightDeck, towedArray, ensign, V_MIN, V_MAX }
