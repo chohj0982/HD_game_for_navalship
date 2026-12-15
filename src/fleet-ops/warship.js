@@ -12,7 +12,7 @@ import {
   helo, hullMaps, lathe, liferafts, navalGun, octArray, offsetPoly, paint, propeller, put, railPoly, railing, ramLauncher, rhib, rod, rudder,
   satDome, solid, ssmQuad, vls, weathered, whip, whiteColors, windlass, yardArm, edgeClutter, ladder, fillet,
 } from './shipKit.js'
-import { wallTrim } from './shipDetail.js'
+import { mastTop, wallTrim } from './shipDetail.js'
 
 const V_MIN = -8
 const V_MAX = 16
@@ -633,44 +633,69 @@ function paneRow(w, n, ph = 0.95, pw = 0.95) {
 }
 
 function ddgMast(grey, dark, h, radarLv) {
+  // 공개 사진(옆모습) 기준 일반형: 함교 지붕 위 낮은 받침 → 뒤로 기운 닫힌 사각 기둥(위로 가늘어짐) →
+  // 기둥에 붙은 넓은 격자 발판 3단(아래 사선 받침대·난간·안테나) → 꼭대기 항해 레이더·장대
   const g = new THREE.Group()
   const m = paint(grey)
   const dk = M.dark()
   const wt = M.white()
-  // 아래 닫힌 받침(사각 뿔대)
-  put(g, block(chamferRect(-3.8, 3.0, 2.9, 1.0, 1.0), 0, h * 0.34, [0.22, 0.26, 0.26, 0.26, 0.22, 0.18, 0.18, 0.18]), m)
-  // 받침 위 장비 상자·돔
+  const yb = h * 0.16
+  put(g, block(chamferRect(-3.4, 2.6, 2.6, 0.9, 0.9), 0, yb, 0.2), m)
+  // 받침 위 돔·위성 안테나 접시
   for (const s of [-1, 1]) {
-    put(g, box(1.2, 1.4, 0.9), M.white(), 1.2, h * 0.24, s * 2.5)
-    put(g, whiteColors(new THREE.SphereGeometry(0.75, 14, 10)), M.radome(), -2.4, h * 0.36 + 0.4, s * 1.4)
+    put(g, whiteColors(new THREE.SphereGeometry(0.8, 16, 10)), M.radome(), -2.8, yb + 0.55, s * 1.6)
+    put(g, box(1.0, 1.0, 0.8), wt, 1.6, yb + 0.5, s * 1.8)
   }
-  // 다리 3개
-  const top = new THREE.Vector3(0, h * 0.84, 0)
-  const legs = [new THREE.Vector3(1.0, h * 0.34, 0), new THREE.Vector3(-1.8, h * 0.34, 1.3), new THREE.Vector3(-1.8, h * 0.34, -1.3)]
-  for (const p of legs) rod(g, p, top, 0.42, m, 8)
-  // 가로·사선 보강
-  for (let k = 1; k <= 2; k += 1) {
-    const t = k / 3
-    const pts = legs.map((p) => p.clone().lerp(top, t))
-    for (let i = 0; i < 3; i += 1) rod(g, pts[i], pts[(i + 1) % 3], 0.1, m, 5)
-  }
-  // 플랫폼 3단(격자 바닥판 + 난간)
-  for (const [t, w, d] of [[0.5, 3.4, 4.8], [0.66, 2.6, 3.8], [0.8, 1.8, 2.6]]) {
-    const y = h * t
-    const x = (1 - t) * -0.4
-    put(g, box(w, 0.2, d), m, x, y, 0)
-    railPoly(g, chamferRect(x - w / 2, x + w / 2, d / 2, 0, 0), y + 0.1, 0.7)
-  }
-  yardArm(g, h * 0.56, 13, dk, wt)
-  yardArm(g, h * 0.72, 9, dk, wt)
-  // 전자전 돔·항해 레이더
-  for (const s of [-1, 1]) put(g, whiteColors(new THREE.SphereGeometry(0.7, 14, 10)), M.radome(), 0.8, h * 0.44, s * 1.9)
-  const nav = put(g, box(0.4, 0.5, 4.2 + radarLv * 0.5), wt, 0.9, h * 0.63, 0)
+  const dish = new THREE.Group()
+  put(dish, cyl(0.15, 0.2, 1.4, 8), dk, 0, 0.7, 0)
+  const pd = put(dish, lathe([[0, 0], [0.5, 0.06], [0.95, 0.3], [1.05, 0.42]], 18), wt, 0.1, 1.6, 0)
+  pd.rotation.z = -1.0
+  dish.position.set(2.4, yb, -1.2)
+  g.add(dish)
+  // 닫힌 기둥(사각 뿔대): 바닥 2.0×1.8 → 꼭대기 0.9×0.8
+  const colH = h * 0.7
+  const bot = chamferRect(-1.1, 0.9, 0.9, 0.3, 0.3)
+  const topP = chamferRect(-0.5, 0.4, 0.42, 0.12, 0.12)
+  put(g, frustum(bot, topP, yb, yb + colH), m)
+  put(g, fillet(bot, yb, 0.12, 0.25), m, 0, 0, 0, false)
+  const colX = (t) => -0.1 + (-0.05 + 0.1) * t
+  void colX
+  // 앞 사선 받침(받침 앞에서 기둥 중간으로)
+  rod(g, new THREE.Vector3(2.0, yb, 0), new THREE.Vector3(0.6, yb + colH * 0.42, 0), 0.22, m, 6)
+  // 격자 발판 3단: [높이 비, 앞뒤 폭, 좌우 폭]
+  const plats = [[0.34, 6.2, 5.6], [0.56, 7.0, 6.6], [0.76, 5.0, 5.2]]
+  plats.forEach(([t, w, d], k) => {
+    const y = yb + colH * t
+    const x = 0.2 - t * 0.3
+    put(g, box(w, 0.14, d), M.grille(), x, y, 0)
+    put(g, box(w, 0.22, 0.18), m, x, y - 0.1, d / 2)
+    put(g, box(w, 0.22, 0.18), m, x, y - 0.1, -d / 2)
+    railPoly(g, chamferRect(x - w / 2, x + w / 2, d / 2, 0, 0), y + 0.07, 0.75)
+    // 아래 사선 받침대(기둥 → 발판 끝)
+    for (const s of [-1, 1]) {
+      rod(g, new THREE.Vector3(x, y - 1.6, 0), new THREE.Vector3(x, y - 0.1, s * d * 0.46), 0.08, m, 4)
+      rod(g, new THREE.Vector3(x - 0.3, y - 1.3, 0), new THREE.Vector3(x + s * w * 0.45, y - 0.1, 0), 0.07, m, 4)
+    }
+    // 발판 위 장비(작은 안테나·상자·돔)
+    for (const s of [-1, 1]) {
+      put(g, cyl(0.04, 0.06, 1.6 + k * 0.3, 5), dk, x + w * 0.3, y + 0.8, s * d * 0.42)
+      put(g, box(0.5, 0.5, 0.4), wt, x - w * 0.3, y + 0.32, s * d * 0.3)
+      if (k === 1) put(g, whiteColors(new THREE.SphereGeometry(0.42, 12, 8)), M.radome(), x + w * 0.35, y + 0.5, s * d * 0.2)
+    }
+  })
+  yardArm(g, yb + colH * 0.66, 12, dk, wt)
+  // 꼭대기: 항해 레이더(회전) + 발판 + 원통 안테나 + 장대
+  const yt = yb + colH
+  put(g, box(2.0, 0.16, 1.8), M.grille(), 0, yt, 0)
+  const nav = put(g, box(0.4, 0.5, 4.0 + radarLv * 0.5), wt, 0.5, yt + 0.6, 0)
   nav.name = 'spin'
-  // 꼭대기: 원통형 안테나 + 피뢰침
-  put(g, cyl(0.55, 0.6, 1.0, 16), wt, 0, h * 0.84, 0)
-  put(g, cyl(0.12, 0.18, h * 0.12, 6), dk, 0, h * 0.84 + h * 0.06 + 0.5, 0)
-  put(g, cyl(0.03, 0.06, h * 0.12, 5), dk, 0, h * 0.96 + 0.5, 0)
+  put(g, cyl(0.45, 0.5, 0.9, 16), wt, -0.3, yt + 1.3, 0)
+  put(g, cyl(0.1, 0.16, h * 0.14, 6), dk, -0.3, yt + 1.8 + h * 0.07, 0)
+  put(g, cyl(0.03, 0.06, h * 0.1, 5), dk, -0.3, yt + 1.8 + h * 0.19, 0)
+  for (const dy of [0.35, 0.6]) {
+    const r = put(g, box(0.06, 0.06, 2.4), dk, -0.3, yt + 1.8 + h * 0.14 * dy, 0)
+    void r
+  }
   g.rotation.z = 0.1
   return g
 }
@@ -1045,7 +1070,7 @@ function frigate(up, team) {
   // 상부 구조(함교~격납고 한 덩어리, 옆벽 기움)
   const s0 = vx - vc * 0.5 - 2.5
   const s1 = -42
-  const lvl = 6.0
+  const lvl = 8.4 // 공개 사진(옆모습) 비례: 상부 구조 높이 ≈ 길이의 6.5%
   const y01 = D(-6) + lvl
   const poly1 = edgePoly(f, s1, s0, 0.9, 3, D(-6)).map(([x, z]) => (x > s0 - 0.1 ? [x, z * 0.55] : [x, z]))
   const d1b = deckBlock(f, poly1, null, 0.14, y01)
@@ -1062,57 +1087,81 @@ function frigate(up, team) {
   }
   roofRail(group, top1, y01, [])
 
-  // 통합 마스트: 위로 좁아지는 8각 탑 + 4면 평판 레이더 + 꼭대기 돔
-  const mx = bx1 - 12
-  const mPoly = chamferRect(mx - 4.2, mx + 4.2, 4.2, 1.6, 1.6)
-  const mS = [0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.13, 0.13]
-  const mH = 13
-  put(group, block(mPoly, y01, mH, mS), P)
-  put(group, fillet(mPoly, y01, mS, 0.3), P, 0, 0, 0, false)
-  // 공개 사진의 일반형: 마스트 네 면(대각)에 큰 평판 레이더, 정면·후면에 보조 평판, 아래 단에 전자전 패널
-  const pw = 3.6 * (1 + radarLv * 0.1)
-  for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(pw, pw * 1.1), mPoly, i, y01, mH, mS[i], 0.66, 0.15))
-  for (const i of [2, 6]) group.add(mountOnWall(flatArray(2.4, 1.6), mPoly, i, y01, mH, mS[i], 0.62, 0.15))
-  for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(1.4, 0.9), mPoly, i, y01, mH, mS[i], 0.3, 0.12))
-  for (const i of [0, 4]) {
-    const lad = new THREE.Group()
-    lad.add(ladder(mH * 0.8))
-    group.add(mountOnWall(lad, mPoly, i, y01, mH, mS[i], 0.02, 0.1, -1.2))
-  }
-  const mTop = offsetPoly(mPoly, mS.map((s) => s * mH))
-  const ym = y01 + mH
-  put(group, frustum(mTop, offsetPoly(mTop, -0.4), ym, ym + 0.4, { ao: false }), paint(dark))
-  // 꼭대기: 적외선 탐지 원통(돔) + 난간 발판 + 전자전 작은 돔
-  put(group, frustum(mTop.map(([x, z]) => [x, z * 1.15]), mTop.map(([x, z]) => [x, z * 1.15]), ym + 0.4, ym + 0.55, { ao: false }), M.grille())
-  railPoly(group, mTop.map(([x, z]) => [x, z * 1.15]), ym + 0.55, 0.8)
-  const dome = lathe([[0, 0], [1.4, 0], [1.4, 1.6], [1.1, 2.6], [0, 3.0]], 20)
-  put(group, dome, M.radome(), mx, ym + 0.55, 0)
-  for (const s of [-1, 1]) put(group, whiteColors(new THREE.SphereGeometry(0.5, 12, 8)), M.radome(), mx + 1.6, ym + 1.0, s * 1.8)
-  put(group, cyl(0.06, 0.1, 5, 5), M.dark(), mx - 1.5, ym + 0.4 + 2.5, 0)
-  const sp = put(group, box(0.5, 0.9, 4.6 + radarLv * 0.5), M.white(), mx + 1.6, ym + 1.4, 0)
+  // 통합 마스트(공개 사진 옆모습 기준): 넓은 받침 → 평판 레이더 단(발판) → 좁은 윗탑(돔) → 장대. 계단식으로 좁아진다
+  const mx = bx1 - 11
+  const mS = [0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12]
+  const tiers = [
+    { hx: 5.0, hz: 4.3, cf: 1.8, h: 4.2 },
+    { hx: 3.6, hz: 3.4, cf: 1.3, h: 5.4 },
+    { hx: 2.0, hz: 1.9, cf: 0.7, h: 3.6 },
+  ]
+  let ty = y01
+  let mPoly = null
+  let mH = 0
+  tiers.forEach((t, k) => {
+    const poly = chamferRect(mx - t.hx, mx + t.hx, t.hz, t.cf, t.cf)
+    put(group, block(poly, ty, t.h, mS), P)
+    put(group, fillet(poly, ty, mS, k ? 0.2 : 0.3), P, 0, 0, 0, false)
+    const top = offsetPoly(poly, mS.map((q) => q * t.h))
+    // 단 사이 발판(격자) + 난간 + 장비
+    const ring = top.map(([x, z]) => [mx + (x - mx) * 1.18, z * 1.2])
+    put(group, frustum(ring, ring, ty + t.h - 0.05, ty + t.h + 0.1, { ao: false }), M.grille())
+    railPoly(group, ring, ty + t.h + 0.1, 0.85)
+    if (k === 1) {
+      mPoly = poly
+      mH = t.h
+      const pw = 2.9 * (1 + radarLv * 0.1)
+      for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(pw, pw * 1.05), poly, i, ty, t.h, mS[i], 0.52, 0.12))
+      for (const i of [2, 6]) group.add(mountOnWall(flatArray(2.0, 1.4), poly, i, ty, t.h, mS[i], 0.5, 0.12))
+      for (const z of [-1, 1]) put(group, whiteColors(new THREE.SphereGeometry(0.55, 12, 8)), M.radome(), mx + t.hx * 0.7, ty + t.h + 0.7, z * t.hz)
+    }
+    if (k === 0) {
+      for (const i of [1, 3, 5, 7]) group.add(mountOnWall(flatArray(1.4, 0.9), poly, i, ty, t.h, mS[i], 0.5, 0.12))
+      const lad = new THREE.Group()
+      lad.add(ladder(t.h * 0.9))
+      group.add(mountOnWall(lad, poly, 4, ty, t.h, mS[4], 0.02, 0.1, -1.2))
+      for (const z of [-1, 1]) {
+        const e = eoTracker()
+        e.position.set(mx + t.hx * 0.9, ty + t.h + 0.1, z * t.hz * 0.95)
+        group.add(e)
+      }
+    }
+    ty += t.h + 0.1
+  })
+  void mPoly
+  void mH
+  const ym = ty
+  // 꼭대기: 적외선 탐지 원통(돔) + 항해 레이더 + 장대
+  const dome = lathe([[0, 0], [1.3, 0], [1.3, 1.4], [1.0, 2.3], [0, 2.7]], 20)
+  put(group, dome, M.radome(), mx, ym, 0)
+  put(group, cyl(0.08, 0.14, 6.5, 6), M.dark(), mx - 0.6, ym + 2.7 + 3.2, 0)
+  mastTop(group, mx - 0.6, ym + 5.6, { span: 1.8 })
+  const sp = put(group, box(0.5, 0.9, 4.6 + radarLv * 0.5), M.white(), mx + 2.6, ym - 3.0, 0)
   sp.name = 'spin'
   const yard = new THREE.Group()
-  yard.position.set(mx - 0.5, ym - 2, 0)
-  yardArm(yard, 0, 11, M.dark(), M.white())
+  yard.position.set(mx - 0.5, ym + 3.0, 0)
+  yardArm(yard, 0, 8, M.dark(), M.white())
   group.add(yard)
   for (const s of [-1, 1]) {
-    const eo = eoTracker()
-    eo.position.set(bx1 - 4, y01, s * 3.2)
-    group.add(eo)
     const sd = satDome(0.8)
     sd.position.set(mx - 7.5, y01, s * 3.4)
     group.add(sd)
   }
 
-  // 낮은 연돌
-  const fx = -12
-  const fPoly = chamferRect(fx - 4.5, fx + 4.5, 3.0, 1.0, 1.0)
-  const fS = [0.18, 0.25, 0.25, 0.25, 0.18, 0.25, 0.25, 0.25]
-  put(group, block(fPoly, y01, 3.6, fS), paint(dark))
-  const fg = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.8), M.grille())
+  // 가운데 한 단 높은 구조(창 줄 + 뒤쪽 배기 격자 — 사진에서 연돌이 따로 솟지 않음)
+  const fx = -7.5
+  const fPoly = chamferRect(fx - 6.2, fx + 6.2, 4.6, 0.8, 0.8)
+  const fS = 0.1
+  const fH = 1.9
+  put(group, block(fPoly, y01, fH, fS), P)
+  put(group, fillet(fPoly, y01, fS, 0.2), P, 0, 0, 0, false)
+  for (const i of [0, 4]) group.add(mountOnWall(paneRow(9, 6, 0.8, 1.0), fPoly, i, y01, fH, fS, 0.55, 0.02))
+  const fg = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 5.6), M.grille())
   fg.rotation.x = -Math.PI / 2
-  fg.position.set(fx, y01 + 3.62, 0)
+  fg.position.set(fx - 3.2, y01 + fH + 0.02, 0)
   group.add(fg)
+  for (const z of [-1.6, 1.6]) put(group, cyl(0.35, 0.4, 0.8, 10), M.black(), fx - 3.2, y01 + fH + 0.4, z)
+  roofRail(group, offsetPoly(fPoly, fS * fH), y01 + fH, [])
   if (up.ssm !== false) {
     for (const s of [-1, 1]) {
       const q = ssmQuad(4.6)
@@ -1122,14 +1171,22 @@ function frigate(up, team) {
     }
   }
   for (const s of [-1, 1]) {
-    const b = rhib(6.5)
-    b.position.set(-3, D(-3) + 1.6, s * (f.halfBreadth(-3, D(-3)) - 0.2))
+    // 상부 구조 옆 단정 칸(검은 개구부) + 안쪽 단정
+    const bxB = -15
+    const hbB = f.halfBreadth(bxB, D(bxB)) - 0.9
+    const bay = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 3.0), M.black())
+    bay.position.set(bxB, D(bxB) + 2.2 + 0.4, s * (hbB - 0.14 * 2.6 + 0.04))
+    bay.rotation.y = s > 0 ? 0 : Math.PI
+    bay.rotation.x = s * -Math.atan(0.14)
+    group.add(bay)
+    const b = rhib(6.2)
+    b.position.set(bxB, D(bxB) + 1.4, s * (hbB - 1.6))
     group.add(b)
     const lr = liferafts(4)
     lr.position.set(-30, y01, s * 4.4)
     group.add(lr)
     const d = decoy()
-    d.position.set(-6, y01 - 0.0, s * 4.4)
+    d.position.set(-16.5, y01, s * 4.0)
     group.add(d)
   }
   // 격납고 위 근접 방어
