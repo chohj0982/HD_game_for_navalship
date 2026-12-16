@@ -502,17 +502,19 @@ function destroyer(up, team) {
   // 팔각 레이더 4면(앞 경사 2, 뒤 경사 2)
   const rs = 4.2 * (1 + radarLv * 0.08)
   for (const i of [1, 3, 5, 7]) {
-    const a = octArray(rs, dark)
-    group.add(mountOnWall(a, bPoly, i, y01, bH, bSlope[i], 0.55, 0.12))
+    // 레이더 면은 경사벽과 한 면(튀어나오지 않게), 면 폭에 맞춘 크기
+    const { len } = edgeNormal(bPoly, i)
+    const a = octArray(Math.min(rs, len * 0.98, bH * 0.62), dark, { flush: true })
+    group.add(mountOnWall(a, bPoly, i, y01, bH, bSlope[i], 0.5, 0.0))
   }
   // 함교(조타실): 윗층, 창 띠
-  const pPoly = chamferRect(bx0 + 3.0, bx1 - 1.6, 6.2, 2.4, 1.8)
+  // 조타실은 아래 블록 윗면과 같은 둘레에서 바로 이어 올린다(턱 없음): 옆·뒤는 같은 기울기, 앞 창 면만 위가 앞으로 나온 역경사
+  const pPoly = top2
   const pH = 3.2
   // 조타실 앞면은 위가 앞으로 나온 역경사 창(눈부심·빗물 방지, 공개 사진의 일반형) — 아래가 들어가고 위가 튀어나온다
-  const pSlope = [0.1, -0.2, -0.24, -0.2, 0.1, 0.15, 0.1, 0.15]
+  const pSlope = [bSlope[0], -0.2, -0.24, -0.2, bSlope[4], bSlope[5], bSlope[6], bSlope[7]]
   // 아래층 윗면에 맞춘다
   put(group, block(pPoly, y02, pH, pSlope), P)
-  put(group, fillet(pPoly, y02, pSlope, 0.3), P, 0, 0, 0, false)
   for (const i of [1, 2, 3]) {
     const { len } = edgeNormal(pPoly, i)
     group.add(mountOnWall(windowStrip(len * 0.9, 1.3, { trim: false }), pPoly, i, y02, pH, pSlope[i], 0.62, 0.02))
@@ -521,19 +523,17 @@ function destroyer(up, team) {
     group.add(mountOnWall(windowStrip(4.2, 0.9, { trim: false }), pPoly, i, y02, pH, pSlope[i], 0.6, 0.02, 4.5))
   }
   const y03 = y02 + pH
-  roofRail(group, top2, y02, [])
   // 함교 지붕: 전자광학 추적기·위성 돔·마스트
   const roofPoly = offsetPoly(pPoly, pSlope.map((s) => s * pH))
   for (const s of [-1, 1]) {
     const eo = eoTracker()
-    eo.position.set(bx1 - 4.5, y02, s * 4.6)
+    eo.position.set(bx1 - 5.5, y02 + pH, s * 3.4)
     group.add(eo)
     const sd = satDome(0.95)
-    sd.position.set(bx0 + 1.4, y02, s * 5.0)
+    sd.position.set(bx0 + 2.4, y02 + pH, s * 4.4)
     group.add(sd)
   }
   roofRail(group, roofPoly, y03, [])
-  edgeClutter(group, top2, y02, grey, { inset: 0.8, every: 2.4, seed: 5, skip: [1, 2, 3] })
   const mx = (bx0 + bx1) / 2 - 1.5
   const mast = ddgMast(grey, dark, 21.5, radarLv)
   mast.position.set(mx, y03, 0)
