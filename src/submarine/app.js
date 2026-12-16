@@ -16,7 +16,7 @@ app.innerHTML = `
   <section class="sub-panel" aria-label="함형 설정">
     <div class="row" role="group" aria-label="함급">
       <button data-cls="x">첨단 HDS-X급</button>
-      <button data-cls="n">차세대 HDS-N급</button>
+      <button data-cls="n">원자력 HDS-N급</button>
       <button data-cls="k3000">3,000톤급 HDS-3000급</button>
       <button data-cls="k1800">1,800톤급 HDS-1800급</button>
     </div>

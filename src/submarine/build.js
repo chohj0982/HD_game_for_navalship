@@ -334,7 +334,8 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
     const top = prof.deckHeight(s)
     const half = prof.halfWidth(s)
     for (const side of [1, -1]) {
-      const g = finG({ root: D * 0.36, tip: D * 0.25, span: D * 0.3, sweep: D * 0.05, rootDepth: 0.3 })
+      // 뿌리는 트렁크 옆면에 곧게 붙고(뿌리 필릿 없음), 끝단만 윙팁처럼 둥글게 불룩하다
+      const g = finG({ root: D * 0.36, tip: D * 0.25, span: D * 0.3, sweep: D * 0.05, rootDepth: 0.3, rootFillet: 0, tipBulb: 0.6 })
       const fin = shadowed(new THREE.Mesh(g, finMat))
       fin.rotation.x = side * (Math.PI / 2)
       fin.position.set(sToX(cls, s), top - D * 0.06, side * (half - 0.25))
