@@ -17,6 +17,8 @@ import { patrolPlaneRun } from './mpa.js'
 import { buildAircraft } from './aircraft.js'
 import { breakApart, damageFx, debris, fireball, jolt, plume, puffs, shockRing, sinkBurning, sinkSub } from './wreck.js'
 import { asmPath, bmPath, flyMissile, samPath } from './missile.js'
+import { buildNavalBase, waveFlag } from './navalbase.js'
+import { SEABED_Y, buildSeabed, makeWreck } from './underwater.js'
 
 export const HEX = 10
 
@@ -72,6 +74,12 @@ void main() {
   // 해안 포말
   float foam = smoothstep(0.62, 0.9, shore) * (0.55 + 0.45 * sin(uTime * 1.6 + p.x * 0.4 + p.y * 0.3));
   col = mix(col, vec3(0.92, 0.97, 1.0), foam * 0.55);
+  if (cameraPosition.y < 0.0) {
+    // 물속에서 올려다본 수면: 출렁이는 밝은 천장
+    float rip = 0.5 + 0.5 * sin(g.x * 9.0 + uTime * 1.3) * cos(g.y * 9.0 - uTime);
+    float up = pow(max(dot(normalize(cameraPosition - vWorld), vec3(0.0, -1.0, 0.0)), 0.0), 2.0);
+    col = mix(vec3(0.10, 0.42, 0.55), vec3(0.78, 0.95, 1.0), clamp(up * 0.9 + rip * 0.25, 0.0, 1.0));
+  }
   float d = length(cameraPosition - vWorld);
   float fog = smoothstep(uFogNear, uFogFar, d);
   gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
@@ -120,7 +128,7 @@ export function makeOcean(size = 1600) {
     uFogFar: { value: 900 },
   }
   uniforms.uShore.value.needsUpdate = true
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms, vertexShader: oceanVert, fragmentShader: oceanFrag }))
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms, vertexShader: oceanVert, fragmentShader: oceanFrag, side: THREE.DoubleSide }))
   mesh.rotation.x = -Math.PI / 2
   mesh.receiveShadow = false
   return { mesh, uniforms }
@@ -150,6 +158,31 @@ function hash(x, y) {
 }
 
 // ── 부표·항구 ──────────────────────────────────────────
+function textTag(text, color) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 96
+  const g = canvas.getContext('2d')
+  g.fillStyle = 'rgba(8,24,38,.78)'
+  g.beginPath()
+  g.roundRect(4, 8, 504, 80, 40)
+  g.fill()
+  g.lineWidth = 5
+  g.strokeStyle = color
+  g.stroke()
+  g.fillStyle = color
+  g.font = 'bold 44px sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text, 256, 50)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
+  sprite.renderOrder = 20
+  sprite.scale.set(28, 5.25, 1)
+  return sprite
+}
+
 function labelSprite(text, color = '#ffffff', bg = 'rgba(8,24,38,.75)') {
   const canvas = document.createElement('canvas')
   canvas.width = 128
@@ -216,7 +249,8 @@ export class World {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     this.scene.environmentIntensity = 0.4
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 4000)
-    this.scene.add(skyDome())
+    this.sky = skyDome()
+    this.scene.add(this.sky)
     const hemi = new THREE.HemisphereLight('#dff1ff', '#1b4a63', 0.65)
     this.scene.add(hemi)
     this.sun = new THREE.DirectionalLight('#fff2dc', 3.0)
@@ -304,8 +338,23 @@ export class World {
     const shore = shoreTexture(mission)
     this.ocean.uniforms.uShore.value = shore.tex
     this.ocean.uniforms.uShoreRect.value = shore.rect
-    this.terrain = buildTerrain(mission, HEX, this.mobile ? 'low' : 'high')
+    // 해군기지 안벽·방파제 칸은 섬이 아니라 항만 시설로 그린다
+    const built = mission.harbor ? new Set([...mission.harbor.quay, ...mission.harbor.breakwater]) : new Set()
+    this.terrain = buildTerrain({ ...mission, land: mission.land.filter((k) => !built.has(k)) }, HEX, this.mobile ? 'low' : 'high')
     this.mapGroup.add(this.terrain)
+    this.seabed = buildSeabed(mission, HEX, this.mobile ? 'low' : 'high')
+    this.mapGroup.add(this.seabed)
+    this.wrecks = new THREE.Group()
+    this.mapGroup.add(this.wrecks)
+    this.navalBase = null
+    if (mission.harbor) {
+      this.navalBase = buildNavalBase(mission.harbor, HEX)
+      this.mapGroup.add(this.navalBase)
+      const q = cellCenter({ c: 0, r: 5 }, HEX)
+      const tag = textTag(`⚓ ${mission.harbor.name}`, '#9fe2ff')
+      tag.position.set(q.x, 18, q.z)
+      this.mapGroup.add(tag)
+    }
     // 격자선
     const pts = []
     const landSet = new Set(mission.land)
@@ -586,7 +635,7 @@ export class World {
       }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
       scale = ({ n: 12.2, x: 11.8, k3000: 10.6, k1800: 8.6 }[cls.id] ?? 10.6) / cls.length
       y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale
-      subY = { dive: -cls.beam * 0.78 * scale, surf: -cls.beam * 0.16 * scale } // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
+      subY = { surface: -cls.beam * 0.16 * scale, periscope: -cls.beam * 0.55 * scale, shallow: -cls.beam * 0.95 * scale, deep: -cls.beam * 2.6 * scale, dive: -cls.beam * 0.95 * scale, surf: -cls.beam * 0.16 * scale } // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
     } else {
       const look = HULLS[unit.hull].look
       const up = visualUp(unit)
@@ -1118,6 +1167,7 @@ export class World {
   /** 격침 연출: 어뢰·대잠 무기는 선체 절단, 미사일은 화재·기울며 침몰, 잠수함은 기포와 함께 가라앉음. */
   sinkUnit(entry, cause = 'missile') {
     entry.label.hidden = true
+    entry.sinkCause = cause
     const unit = entry.unit
     const hull = unit && HULLS[unit.hull]
     const length = hull?.look?.length ?? 12
@@ -1288,9 +1338,10 @@ export class World {
     const fitTilt = this.view.fitTilt ?? 1.02
     const to = mode === 'tactical' ? { tilt: 1.42, dist: (this.view.fullDist ?? this.view.fitDist ?? this.view.dist) * 1.08, yaw: 0 }
       : mode === 'close' ? { tilt: 0.36, dist: 62, yaw: this.view.yaw }
+      : mode === 'under' ? { tilt: -0.08, dist: 40, yaw: this.view.yaw + 0.9 }
         : { tilt: fitTilt, dist: this.view.fitDist ?? this.view.dist, yaw: 0 }
-    this.follow = mode === 'close' ? followId : null
-    if (mode !== 'close' && this.bounds) {
+    this.follow = mode === 'close' || mode === 'under' ? followId : null
+    if (mode !== 'close' && mode !== 'under' && this.bounds) {
       const c = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
       const t0 = this.target.clone()
       let t = 0
@@ -1313,6 +1364,36 @@ export class World {
       this.view.dist = from.dist + (to.dist - from.dist) * e
       if (t >= 1) this.camAnim = null
     }
+  }
+
+  /** 카메라가 수면 아래면 물속 안개·해저를 켜고 하늘을 끈다. */
+  updateUnderwater(time) {
+    const under = this.camera.position.y < -0.5
+    if (this.seabed) {
+      this.seabed.visible = under
+      const snow = this.seabed.userData.snow
+      if (under && snow) snow.position.y = Math.sin(time * 0.2) * 1.5
+    }
+    if (this.wrecks) this.wrecks.visible = under
+    if (under === this.isUnder) return
+    this.isUnder = under
+    this.sky.visible = !under
+    const u = this.ocean.uniforms
+    if (under) {
+      this.airFog = { color: u.uFogColor.value.clone(), near: u.uFogNear.value, far: u.uFogFar.value }
+      u.uFogColor.value.set('#0b5f80')
+      u.uFogNear.value = 8
+      u.uFogFar.value = 260
+      this.scene.background = new THREE.Color('#0b5f80')
+    } else if (this.airFog) {
+      u.uFogColor.value.copy(this.airFog.color)
+      u.uFogNear.value = this.airFog.near
+      u.uFogFar.value = this.airFog.far
+      this.scene.background = null
+    }
+    this.scene.fog.color.copy(u.uFogColor.value)
+    this.scene.fog.near = u.uFogNear.value
+    this.scene.fog.far = u.uFogFar.value
   }
 
   rotateView(delta) {
@@ -1502,9 +1583,13 @@ export class World {
     this.ocean.uniforms.uTime.value = time
     subUniforms.uTime.value = time
     if (this.camAnim) this.camAnim(dt)
+    if (this.navalBase) waveFlag(this.navalBase.userData.flag, time)
     if (this.follow && !this.showcase) {
       const fe = this.units.get(this.follow)
-      if (fe && fe.holder.visible) this.target.lerp(fe.holder.position.clone().setY(0), Math.min(1, dt * 4))
+      if (fe && fe.holder.visible) {
+        const y = this.camMode === 'under' ? Math.min(-5, (fe.holder.userData.model?.position.y ?? 0) - 1) : 0
+        this.target.lerp(fe.holder.position.clone().setY(y), Math.min(1, dt * 4))
+      }
     }
     if (this.showcase === 'spin') {
       if (!this.dragging) this.view.yaw += dt * 0.18
@@ -1519,6 +1604,7 @@ export class World {
       this.shakeAmt *= 0.88
     }
     this.camera.lookAt(this.target)
+    this.updateUnderwater(time)
     // 효과 안에서 새 효과를 만들 수 있으므로(격침 중 연쇄 폭발 등) 도는 동안 추가된 것도 잃지 않게 한다
     const running = this.effects
     this.effects = []
@@ -1534,7 +1620,7 @@ export class World {
       const sy = entry.holder.userData.subY
       if (sy && !entry.unit?.disabled) {
         // 잠항·부상: 목표 심도로 천천히
-        const want = entry.unit?.surfaced ? sy.surf : sy.dive
+        const want = sy[entry.unit?.surfaced ? 'surface' : entry.unit?.depth ?? 'shallow'] ?? sy.dive
         model.position.y += (want - model.position.y) * Math.min(1, dt * 1.2)
         entry.holder.userData.baseY = model.position.y
       }
@@ -1549,6 +1635,18 @@ export class World {
       if (model.userData.spin) model.userData.spin.rotation.y += dt * 2
       if (model.userData.spinner) model.userData.spinner.rotation.x += dt * 2
       damageFx(this, entry, dt, entry.unit ? HULLS[entry.unit.hull]?.look?.length : 12)
+      if (entry.unit?.disabled && !entry.unit.static && !entry.holder.visible && !entry.wreck && this.wrecks) {
+        // 가라앉은 함정은 해저에 잔해로 남는다(수중 시점에서 보임)
+        entry.wreck = makeWreck(entry.holder, model, entry.sinkCause ?? 'missile', entry.holder.userData.len ?? 12)
+        this.wrecks.add(entry.wreck)
+        entry.sink = Math.max(entry.sink ?? 0, 1)
+        // 위에서도 침몰 위치를 알 수 있게 수면에 작은 표지(수중 시점에서 잔해를 볼 수 있어요)
+        const mark = labelSprite('✕', '#c9d6e0', 'rgba(20,30,40,.6)')
+        mark.scale.set(4.5, 4.5, 1)
+        mark.position.set(entry.holder.position.x, 2.5, entry.holder.position.z)
+        mark.material.opacity = 0.75
+        this.mapGroup.add(mark)
+      }
       if (!entry.label.hidden) {
         const p = entry.holder.position.clone().add(new THREE.Vector3(0, this.camMode === 'close' ? 5 : 9, 0)).project(this.camera)
         entry.label.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`

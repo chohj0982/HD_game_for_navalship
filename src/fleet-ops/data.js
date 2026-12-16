@@ -331,6 +331,55 @@ MISSIONS.push(
   },
 )
 
+// ── 지도 확장 + 가상 해군기지 ─────────────────────────────
+// 원래 13×9 작전 구역 서쪽에 4열(모항 해역), 위아래에 1행씩 넓혀 17×11로 만든다.
+// 서쪽 끝에는 가상의 '청해 해군기지'(부두·방파제·등대)가 있고, 우리 함대는 기지 안 정박지에서 출항한다.
+// 실제 기지의 배치와 무관한 게임용 가상 시설이다.
+export const MAP_SHIFT = { c: 4, r: 2 } // 행은 짝수만큼 밀어야 육각 격자 모양이 그대로 유지된다
+export const HARBOR = {
+  name: '청해 해군기지',
+  quay: ['0,4', '0,5', '0,6', '0,7', '0,8'],
+  coast: ['0,0', '0,1', '0,2', '0,3', '0,9', '0,10', '0,11', '0,12', '1,0', '1,12', '1,11', '2,12'],
+  north: ['1,4', '2,4', '3,4', '3,5'],
+  south: ['1,8', '2,8', '3,8', '3,7'],
+  // 정박지(출항 위치). 이 칸에서 턴을 마치면 기지 정비로 내구 +1
+  berths: [{ c: 2, r: 6 }, { c: 2, r: 5 }, { c: 2, r: 7 }, { c: 1, r: 6 }, { c: 1, r: 5 }, { c: 1, r: 7 }],
+  mouth: [{ c: 3, r: 6 }],
+}
+HARBOR.breakwater = [...HARBOR.north, ...HARBOR.south]
+export const HARBOR_REPAIR = 1
+const EXTRA_ISLANDS = ['8,0', '13,1', '16,0', '7,12', '12,11', '16,12']
+const ROUND_BONUS = 2
+
+function expandMission(m) {
+  const sh = (v) => ({ ...v, c: v.c + MAP_SHIFT.c, r: v.r + MAP_SHIFT.r })
+  const shKey = (k) => {
+    const [c, r] = k.split(',').map(Number)
+    return `${c + MAP_SHIFT.c},${r + MAP_SHIFT.r}`
+  }
+  const oldRounds = m.rounds
+  m.cols += MAP_SHIFT.c
+  m.rows += MAP_SHIFT.r * 2
+  m.rounds += ROUND_BONUS
+  m.brief = m.brief.replaceAll(`${oldRounds}턴`, `${m.rounds}턴`) + ' 함대는 서쪽 해군기지에서 출항해요(정박지에서 턴을 마치면 내구 +1).'
+  m.land = [...m.land.map(shKey), ...HARBOR.quay, ...HARBOR.coast, ...HARBOR.breakwater, ...EXTRA_ISLANDS]
+  m.harbor = HARBOR
+  m.buoys = (m.buoys ?? []).map(sh)
+  if (m.port) m.port = sh(m.port)
+  // 화물선은 기지 어귀를 막지 않게 한 칸 더 바깥에서 출발
+  if (m.convoy) m.convoy = m.convoy.map((x) => ({ ...x, at: { ...sh(x.at), c: x.at.c + MAP_SHIFT.c + 1 } }))
+  if (m.rescue) m.rescue = m.rescue.map(sh)
+  if (m.base) m.base = { ...m.base, at: sh(m.base.at) }
+  m.spawns = HARBOR.berths.slice(0, 4)
+  m.red = m.red.map((x) => ({ ...x, at: sh(x.at) }))
+  m.events = (m.events ?? []).map((e) => {
+    if (e.type !== 'reinforce') return e
+    return { ...e, at: e.side === 'blue' ? { ...HARBOR.berths[4] } : sh(e.at) }
+  })
+  return m
+}
+MISSIONS.forEach(expandMission)
+
 export const CAMPAIGN = [
   {
     mission: 'buoys', chapter: '1장', name: '첫 출항', budget: 90,

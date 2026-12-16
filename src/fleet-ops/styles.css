@@ -481,3 +481,17 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
 @media (max-width: 760px) {
   #ui .fleet-bar .form-pick[data-on="false"] { display: none; }
 }
+
+/* 잠수함 심도·배터리 */
+.depth-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .35rem .45rem; border-radius: 12px; background: rgba(4, 30, 52, .55); border: 1px solid rgba(110, 190, 255, .25); }
+.depth-pick[hidden] { display: none; }
+.depth-title { font-size: .78rem; font-weight: 800; color: #9fe2ff; margin-right: .2rem; }
+.depth-title small { font-weight: 400; color: #8aa3b8; margin-left: .25rem; }
+.depth-pick button[aria-pressed="true"] { background: rgba(95, 195, 255, .25); border-color: #5fc3ff; color: #e6f6ff; }
+.depth-pick button[data-depth="deep"] { background-image: linear-gradient(180deg, transparent, rgba(10, 40, 90, .5)); }
+.battery { position: relative; margin-left: auto; min-width: 8.5rem; height: 1.7rem; border-radius: 8px; overflow: hidden; background: #0b1e2e; border: 1px solid #5fc3ff66; display: grid; place-items: center; }
+.battery i { position: absolute; inset: 0 auto 0 0; width: calc(var(--bat, 1) * 100%); background: linear-gradient(90deg, #2bb673, #7fe3a0); opacity: .55; transition: width .4s; }
+.battery[data-low="true"] i { background: linear-gradient(90deg, #d23a2c, #ff8a5a); }
+.battery[data-nuke="true"] i { background: linear-gradient(90deg, #f2c84b, #ffe08a); opacity: .4; }
+.battery b { position: relative; font-size: .74rem; }
+@media (max-width: 760px) { .depth-title small { display: none; } .battery { min-width: 6.5rem; } }

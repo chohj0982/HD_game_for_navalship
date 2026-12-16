@@ -5,7 +5,7 @@ import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
 import { SHOW_REAL_CLASS_NAMES, COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
-import { canDash, dashUnit, canDive, toggleDive, autoEngage, BALLISTIC_DMG } from './sim.js'
+import { canDash, dashUnit, canDive, setDepth, DEPTHS, DEPTH_ORDER, autoEngage, BALLISTIC_DMG } from './sim.js'
 import { ULT_MAX, mpaOf, canUseUlt, ultBuoyCells, usePatrolPlane, FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -598,7 +598,18 @@ class Battle {
     w.threatAt = (u) => (u.side === 'blue' && !u.disabled && !u.arrived && this.state.phase === 'blue' && visibleTo(this.state, 'red', u) ? this.threats?.get(key(u.pos)) ?? 0 : 0)
     this.render()
     this.refresh()
-    this.banner(`${mission.title}`, '1턴 · 우리 턴').then(() => this.playStory(this.state.opening ?? []))
+    if (mission.harbor) {
+      // 출항 연출: 해군기지 정박지를 가까이 비추다가 작전 해역 전체로 물러난다
+      const berth = mission.harbor.berths[0]
+      w.target.set(...cellXZ(berth)).setY(0)
+      Object.assign(w.view, { dist: 70, tilt: 0.55, yaw: -0.5 })
+      w.camMode = 'intro' // 화면 크기 맞춤(fit)이 연출 시점을 덮지 않게
+      sfx('horn')
+      this.banner(`⚓ ${mission.harbor.name} 출항`, `${mission.title} · 방파제 어귀(동쪽)로 빠져나가세요`).then(() => {
+        if (w.camMode === 'intro') w.setCamMode('normal')
+        return this.banner(`${mission.title}`, '1턴 · 우리 턴')
+      }).then(() => this.playStory(this.state.opening ?? []))
+    } else this.banner(`${mission.title}`, '1턴 · 우리 턴').then(() => this.playStory(this.state.opening ?? []))
     const first = combatants(this.state, 'blue')[0]
     if (first) this.select(first.id, false)
     if (innerWidth <= 760 && first) {
@@ -644,9 +655,13 @@ class Battle {
             <button class="ghost" data-act="next">다음 함</button>
             <button class="ghost" data-act="skill" disabled>지휘</button>
             <button class="ghost" data-act="dash" disabled title="연료를 써서 이번 턴 기동 증가(추진 방식마다 횟수가 달라요)">전속</button>
-            <button class="ghost" data-act="dive" hidden title="잠수함 잠항·부상 (D). 부상하면 기동 +1, 대신 정숙 0·레이더에 잡혀요">부상</button>
             <button class="ghost" data-act="wait" disabled>대기</button>
             <button class="primary" data-act="end">턴 종료 ▶</button>
+          </div>
+          <div class="depth-pick" hidden role="group" aria-label="잠수함 심도">
+            <span class="depth-title">심도 <small>S 위로 · D 아래로</small></span>
+            ${DEPTH_ORDER.map((d) => `<button class="ghost small" data-depth="${d}" title="${DEPTHS[d].name}: ${DEPTHS[d].note}">${DEPTHS[d].short}</button>`).join('')}
+            <span class="battery" title="배터리: 잠항하면 줄고 부상·잠망경 심도(스노클)에서 충전돼요"><i></i><b></b></span>
           </div>
           <p class="hint"></p>
           <ol class="log"></ol>
@@ -674,7 +689,7 @@ class Battle {
     $('[data-act="skill"]').onclick = () => this.skill()
     $('[data-act="ult"]').onclick = () => this.ult()
     $('[data-act="view"]').onclick = () => this.cycleView()
-    $('[data-act="dive"]').onclick = () => this.dive()
+    ui.querySelectorAll('[data-depth]').forEach((b) => (b.onclick = () => this.dive(b.dataset.depth)))
     if (this.realtime) {
       $('[data-act="pause"]').onclick = () => this.togglePause()
       this.rtTimer = setInterval(() => this.rtTick(0.1), 100)
@@ -710,7 +725,8 @@ class Battle {
       } else if (e.key === 'q' || e.key === 'Q') this.skill()
       else if (e.key === 'u' || e.key === 'U') this.ult()
       else if (e.key === 'v' || e.key === 'V') this.cycleView()
-      else if (e.key === 'd' || e.key === 'D') this.dive()
+      else if (e.key === 'd' || e.key === 'D') this.dive(1)
+      else if (e.key === 's' || e.key === 'S') this.dive(-1)
       else if ((e.key === 'p' || e.key === 'P') && this.realtime) this.togglePause()
       else if (e.key === '[') this.w.rotateView(-Math.PI / 4)
       else if (e.key === ']') this.w.rotateView(Math.PI / 4)
@@ -816,7 +832,7 @@ class Battle {
     const s = u.stats
     const hull = HULLS[u.hull]
     const enemy = u.side === 'red'
-    const state = u.disabled ? '무력화' : u.kind === 'sub' ? (u.surfaced ? '부상 항해' : '잠항 중') : u.convoy ? '호송 대상' : ''
+    const state = u.disabled ? '무력화' : u.kind === 'sub' ? `${DEPTHS[u.depth ?? 'shallow'].name}${u.battery !== undefined && !enemy ? ` · 배터리 ${u.battery}%` : ''}` : u.convoy ? '호송 대상' : ''
     const rows = u.convoy ? [] : weaponList(u).filter((w) => ['S', 'U', 'D', 'H'].includes(w.id))
     const skill = !enemy && skillOf(u)
     tip.innerHTML = `<header data-side="${u.convoy ? 'convoy' : u.side}"><b>${esc(u.name)}</b><small>${esc(u.cls)}${hull?.role ? ` · ${hull.role}` : ''}</small></header>
@@ -864,23 +880,37 @@ class Battle {
     this.rtTimer = null
   }
 
-  dive() {
+  /** 심도 바꾸기: depth 이름, 또는 +1(아래로)·-1(위로) */
+  dive(to = 1) {
     if (!this.sel || this.busy) return
-    const ev = toggleDive(this.state, this.sel)
-    if (!ev) return
-    sfx(ev.surfaced ? 'move' : 'torpedo')
-    this.w.diveFx(ev.id, ev.surfaced)
-    this.w.floatText(this.w.worldPos(ev.id, 2), ev.surfaced ? '부상! 기동 +1' : '잠항', 'info')
+    const u = this.unit(this.sel)
+    if (!u || u.kind !== 'sub') return
+    const cur = DEPTH_ORDER.indexOf(u.depth ?? 'shallow')
+    const depth = typeof to === 'string' ? to : DEPTH_ORDER[Math.max(0, Math.min(DEPTH_ORDER.length - 1, cur + to))]
+    const ev = setDepth(this.state, this.sel, depth)
+    if (!ev) {
+      if (u.battery !== undefined && u.battery <= 0 && DEPTH_ORDER.indexOf(depth) > 1) this.toast('배터리 방전: 잠망경 심도나 부상으로 충전하세요')
+      return
+    }
+    this.showDive(ev)
     this.refresh()
+  }
+
+  showDive(ev) {
+    const up = DEPTH_ORDER.indexOf(ev.depth) <= 1
+    sfx(up ? 'move' : 'torpedo')
+    this.w.diveFx(ev.id, ev.surfaced)
+    this.w.floatText(this.w.worldPos(ev.id, 2), ev.forced ? '배터리 방전 · 스노클!' : DEPTHS[ev.depth].name, ev.forced ? 'hit' : 'info')
   }
 
   // ── 시점 ─────────────────────────────────────────
   cycleView() {
-    const order = ['normal', 'tactical', 'close']
+    const order = ['normal', 'tactical', 'close', 'under']
     const next = order[(order.indexOf(this.w.camMode ?? 'normal') + 1) % order.length]
-    const followId = this.sel ?? this.state.units.find((u) => u.side === 'blue' && !u.disabled && !u.convoy)?.id
+    const blues = this.state.units.filter((u) => u.side === 'blue' && !u.disabled && !u.convoy)
+    const followId = this.sel ?? (next === 'under' ? blues.find((u) => u.kind === 'sub') : null)?.id ?? blues[0]?.id
     this.w.setCamMode(next, followId)
-    this.toast(next === 'tactical' ? '시점: 전술 지도(위에서)' : next === 'close' ? '시점: 근접 추적(고른 함을 따라가요)' : '시점: 기본')
+    this.toast({ tactical: '시점: 전술 지도(위에서)', close: '시점: 근접 추적(고른 함을 따라가요)', under: '시점: 수중(바다 아래에서 잠수함·가라앉은 함정을 봐요)' }[next] ?? '시점: 기본')
     this.refresh()
   }
 
@@ -1398,6 +1428,10 @@ class Battle {
         this.w.floatText(this.w.cellPos(p), `구조 ${ev.label} 완료!`, 'spot')
         sfx('skill')
         await wait(700)
+      } else if (ev.type === 'dive') {
+        if (this.unit(ev.id)?.side === 'blue') this.showDive(ev)
+      } else if (ev.type === 'repair' && ev.harbor) {
+        this.w.floatText(this.w.worldPos(ev.id, 3), `기지 정비 +${ev.heal}`, 'spot')
       } else if (ev.type === 'arrive') {
         this.toast(`${this.unit(ev.id).name} 입항!`)
         sfx('skill')
@@ -1608,11 +1642,21 @@ class Battle {
     this.el.skill.disabled = !(sel && canUseSkill(st, sel))
     this.el.skill.textContent = sel && skillOf(sel) ? `지휘: ${skillOf(sel).name}${st.skillsUsed[sel.id] ? ' (사용함)' : ''}` : '지휘'
     this.el.wait.disabled = !(sel && !sel.acted)
-    const diveBtn = ui.querySelector('[data-act="dive"]')
-    if (diveBtn) {
-      diveBtn.hidden = !(sel && sel.kind === 'sub' && sel.side === 'blue')
-      diveBtn.disabled = !canDive(st, sel)
-      diveBtn.textContent = sel?.surfaced ? '잠항 ⤓' : '부상 ⤒'
+    const dp = ui.querySelector('.depth-pick')
+    if (dp) {
+      dp.hidden = !(sel && sel.kind === 'sub' && sel.side === 'blue')
+      if (!dp.hidden) {
+        for (const b of dp.querySelectorAll('[data-depth]')) {
+          const d = b.dataset.depth
+          b.setAttribute('aria-pressed', String(d === (sel.depth ?? 'shallow')))
+          b.disabled = d !== (sel.depth ?? 'shallow') && (!canDive(st, sel, d) || (sel.battery !== undefined && sel.battery <= 0 && DEPTH_ORDER.indexOf(d) > 1))
+        }
+        const bat = dp.querySelector('.battery')
+        bat.dataset.nuke = String(sel.battery === undefined)
+        bat.style.setProperty('--bat', String((sel.battery ?? 100) / 100))
+        bat.dataset.low = String((sel.battery ?? 100) <= 25)
+        bat.querySelector('b').textContent = sel.battery === undefined ? '원자력 · 무제한' : `배터리 ${sel.battery}%`
+      }
     }
     this.el.dash.hidden = !(sel && sel.fuel != null && sel.dashMove)
     this.el.dash.disabled = !(sel && canDash(st, sel))
@@ -1621,7 +1665,7 @@ class Battle {
     this.el.end.dataset.ready = String(remaining === 0)
     this.el.end.textContent = this.realtime ? '시간 넘기기 ▶' : remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
     this.el.hint.textContent = this.hintText(sel)
-    if (this.el.view) this.el.view.textContent = { normal: '시점: 기본', tactical: '시점: 전술', close: '시점: 근접' }[this.w.camMode ?? 'normal']
+    if (this.el.view) this.el.view.textContent = ({ normal: '시점: 기본', tactical: '시점: 전술', close: '시점: 근접', under: '시점: 수중' }[this.w.camMode] ?? '시점: 기본')
     const ultBtn = ui.querySelector('[data-act="ult"]')
     if (ultBtn) {
       const pct = Math.floor(((st.ult ?? 0) / ULT_MAX) * 100)

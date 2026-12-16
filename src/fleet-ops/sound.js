@@ -56,6 +56,7 @@ export function sfx(name) {
   if (!on) return
   try {
     switch (name) {
+      case 'horn': tone({ f0: 110, f1: 104, dur: 1.4, type: 'sawtooth', gain: 0.07 }); tone({ f0: 165, f1: 158, dur: 1.4, type: 'triangle', gain: 0.05 }); break
       case 'ui': tone({ f0: 660, f1: 880, dur: 0.06, type: 'triangle', gain: 0.06 }); break
       case 'build': tone({ f0: 300, f1: 520, dur: 0.1, type: 'square', gain: 0.04 }); tone({ f0: 780, dur: 0.08, type: 'triangle', gain: 0.05, delay: 0.07 }); break
       case 'lock': tone({ f0: 1200, dur: 0.05, type: 'square', gain: 0.04 }); tone({ f0: 1200, dur: 0.05, type: 'square', gain: 0.04, delay: 0.09 }); break

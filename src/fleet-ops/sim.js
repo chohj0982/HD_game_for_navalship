@@ -1,6 +1,6 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
-import { BASE_STATS, CONVOY_STATS, HULLS, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
+import { BASE_STATS, CONVOY_STATS, HARBOR_REPAIR, HULLS, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
 import { distance, fromAxial, key, neighbors, same, toAxial } from './hex.js'
 import { RED_DEFENSE, defenseProfile } from './systems.js'
 
@@ -57,6 +57,10 @@ function redUnit(typeId, id, n, pos) {
 export function newBattle(mission, fleet) {
   const units = []
   fleet.forEach((ship, i) => units.push(blueUnit(ship, `b${i}`, mission.spawns[i])))
+  for (const u of units) if (u.kind === 'sub') {
+    u.depth = 'shallow'
+    if (usesBattery(u) && u.side === 'blue') u.battery = 100
+  }
   mission.red.forEach((entry, i) => units.push(redUnit(entry.type, `r${i}`, i + 1, entry.at)))
   for (const [i, ship] of (mission.convoy ?? []).entries()) {
     units.push({
@@ -153,6 +157,8 @@ export function unitAt(state, cell) {
 export function senseRange(viewerStats, target, targetStats = target.stats) {
   // 수상 표적을 소나로 들을 때는 추진 방식의 소음(quiet)이 거리를 바꾼다
   // 부상한 잠수함은 수상함처럼 레이더에도 잡힌다
+  // 잠망경 심도의 잠수함은 마스트가 물 위로 나와 가까운 레이더(절반 거리)에도 잡힌다
+  if (target.kind === 'sub' && target.depth === 'periscope') return Math.max(1, Math.max(viewerStats.sonar, Math.floor(viewerStats.radar / 2)) - targetStats.stealth)
   const range = target.kind === 'sub' && !target.surfaced ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
   if (range <= 0) return 0
   return Math.max(1, range - targetStats.stealth)
@@ -167,6 +173,7 @@ export function visibleTo(state, side, target, { baseSensors = false, baseStealt
 }
 
 export function canHit(attacker, target, stats = attacker.stats) {
+  if (attacker.kind === 'sub' && attacker.depth === 'deep' && target.kind !== 'sub') return 0
   if (target.kind === 'sub') return stats.atkU > 0 ? stats.rangeU : 0
   return stats.atkS > 0 ? stats.range : 0
 }
@@ -649,6 +656,8 @@ export function endTurn(state) {
   state.reverts = []
   if (!state.over) events.push(...scoreBuoys(state))
   if (!state.over) events.push(...scoreRescue(state))
+  if (!state.over) events.push(...harborRepair(state))
+  if (!state.over) events.push(...batteryTick(state))
   state.round += 1
   chargeUlt(state, ULT_PER_ROUND)
   for (const u of alive(state)) {
@@ -1120,29 +1129,77 @@ export function usePatrolPlane(state, cell, side = 'blue') {
 // ── 잠수함 잠항·부상 ───────────────────────────────────
 // 부상: 디젤로 빨리 달림(기동 +1), 대신 정숙이 0이 되고 레이더에도 잡힌다. 잠항: 원래 은밀성으로.
 // 한 턴에 한 번, 행동을 쓰지 않는다. 게임용 단순화.
-export function canDive(state, unit) {
+// ── 잠수함 심도와 배터리 ───────────────────────────────
+// 게임용 단순화: 부상(수상 항해·충전 빠름) / 잠망경 심도(스노클 충전) / 얕은 심도(기본) / 깊은 심도(변온층 아래).
+// 디젤-전기 잠수함은 잠항 중 배터리를 쓰고, 부상·스노클로 충전한다. 원자력 잠수함은 배터리 걱정이 없다.
+export const DEPTHS = {
+  surface: { name: '부상', short: '수면', mod: { move: 1 }, stealth0: true, charge: 50, note: '기동 +1 · 레이더에 노출 · 빠른 충전' },
+  periscope: { name: '잠망경 심도', short: '잠망경', mod: { stealth: -1, radar: 3 }, charge: 30, note: '스노클 충전 · 잠망경 레이더 3 · 은밀 -1' },
+  shallow: { name: '얕은 심도', short: '얕은', mod: {}, charge: -15, note: '기본 잠항 · 배터리 -15/턴' },
+  deep: { name: '깊은 심도', short: '깊은', mod: { stealth: 1, sonar: 1 }, charge: -25, noSurfaceFire: true, note: '변온층 아래 은밀 +1 · 소나 +1 · 수상함 공격 불가 · 배터리 -25/턴' },
+}
+export const DEPTH_ORDER = ['surface', 'periscope', 'shallow', 'deep']
+export const usesBattery = (unit) => unit.kind === 'sub' && HULLS[unit.hull]?.subClass !== 'n' && unit.hull !== 'ssn'
+
+function applyDepthMod(unit, sign) {
+  const mod = unit.depthMod ?? {}
+  for (const [k, v] of Object.entries(mod)) unit.stats[k] += sign * v
+  if (sign < 0) unit.depthMod = null
+}
+
+/** 심도를 바꿀 수 있는지(한 턴 한 번) */
+export function canDive(state, unit, depth = null) {
   if (!unit || unit.kind !== 'sub' || unit.disabled || unit.dived || state.over || state.phase !== unit.side) return false
-  // 무음 항주 중에는 부상하지 않는다(정숙 보너스와 겹치지 않게)
-  if (!unit.surfaced && state.reverts.some((r) => r.id === unit.id && r.stat === 'stealth')) return false
+  if (depth && (!DEPTHS[depth] || depth === (unit.depth ?? 'shallow'))) return false
+  // 무음 항주 중에는 부상·잠망경 심도로 올라가지 않는다
+  const silent = state.reverts.some((r) => r.id === unit.id && r.stat === 'stealth')
+  if (silent && depth && DEPTH_ORDER.indexOf(depth) < 2) return false
+  if (silent && !depth && !unit.surfaced) return false
   return true
 }
 
+export function setDepth(state, unitId, depth) {
+  const unit = unitById(state, unitId)
+  if (!canDive(state, unit, depth)) return null
+  if (unit.battery !== undefined && unit.battery <= 0 && DEPTH_ORDER.indexOf(depth) > 1) return null
+  applyDepthMod(unit, -1)
+  const d = DEPTHS[depth]
+  const mod = { ...d.mod }
+  if (d.stealth0) mod.stealth = -unit.stats.stealth
+  unit.depthMod = mod
+  applyDepthMod(unit, 1)
+  unit.depth = depth
+  unit.surfaced = depth === 'surface'
+  unit.dived = true
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} ${d.name}(${d.note})` })
+  return { type: 'dive', id: unit.id, surfaced: unit.surfaced, depth }
+}
+
+/** 예전 조작(D키): 부상 ↔ 얕은 심도 */
 export function toggleDive(state, unitId) {
   const unit = unitById(state, unitId)
-  if (!canDive(state, unit)) return null
-  unit.dived = true
-  if (!unit.surfaced) {
-    unit.surfaced = true
-    unit.diveStealth = unit.stats.stealth
-    unit.stats.stealth = 0
-    unit.stats.move += 1
-  } else {
-    unit.surfaced = false
-    unit.stats.stealth = unit.diveStealth ?? unit.base.stealth
-    unit.stats.move -= 1
+  if (!unit) return null
+  return setDepth(state, unitId, unit.surfaced ? 'shallow' : 'surface')
+}
+
+/** 턴 끝: 배터리 충전·소모. 방전되면 잠망경 심도로 강제 상승 */
+function batteryTick(state) {
+  const events = []
+  for (const u of alive(state)) {
+    if (u.battery === undefined || u.disabled) continue
+    const d = DEPTHS[u.depth ?? 'shallow']
+    const before = u.battery
+    u.battery = Math.max(0, Math.min(100, u.battery + d.charge - (u.dashed && d.charge < 0 ? 10 : 0)))
+    if (u.battery <= 0 && DEPTH_ORDER.indexOf(u.depth ?? 'shallow') > 1) {
+      u.dived = false
+      const ev = setDepth({ ...state, phase: u.side, over: false }, u.id, 'periscope')
+      u.dived = false
+      if (ev) events.push({ ...ev, forced: true })
+      if (u.side === 'blue') state.log.push({ round: state.round, side: 'blue', text: `${u.name} 배터리 방전! 잠망경 심도로 올라와 스노클 충전` })
+    }
+    if (u.side === 'blue' && before > 25 && u.battery <= 25 && u.battery > 0) state.log.push({ round: state.round, side: 'blue', text: `${u.name} 배터리 ${u.battery}% · 충전이 필요해요` })
   }
-  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} ${unit.surfaced ? '부상(기동 +1, 정숙 0·레이더 노출)' : '잠항(은밀 복귀)'}` })
-  return { type: 'dive', id: unit.id, surfaced: unit.surfaced }
+  return events
 }
 
 // ── 실시간 모드: 시간이 다 되면 손 안 댄 함은 사거리 안 적을 스스로 공격 ─────
@@ -1157,6 +1214,23 @@ export function autoEngage(state, side = 'blue') {
       .sort((a, b) => (b.dmg >= b.t.hp) - (a.dmg >= a.t.hp) || a.t.hp - b.t.hp)[0].t
     const ev = attack(state, unit.id, pick.id)
     if (ev) events.push({ ...ev, auto: true })
+  }
+  return events
+}
+
+// ── 해군기지: 정박지에서 턴을 마친 우리 함은 기지 정비로 내구 회복 ─────
+export function inHarbor(state, cell) {
+  return Boolean(state.mission.harbor?.berths.some((b) => same(b, cell)))
+}
+
+function harborRepair(state) {
+  const events = []
+  for (const u of alive(state, 'blue')) {
+    if (u.convoy || u.static || !inHarbor(state, u.pos) || u.hp >= u.stats.hp) continue
+    const heal = Math.min(HARBOR_REPAIR, u.stats.hp - u.hp)
+    u.hp += heal
+    state.log.push({ round: state.round, side: 'blue', text: `${u.name} 기지 정비 +${heal}` })
+    events.push({ type: 'repair', id: u.id, heal, harbor: true })
   }
   return events
 }

@@ -362,3 +362,26 @@ test('실시간 모드 자동 교전: 손 안 댄 함은 사거리 안 적 중 �
   assert.equal(ship.acted, true)
   assert.equal(sim.autoEngage(st, 'blue').length, 0)
 })
+
+test('잠수함 심도 4단계와 배터리: 깊은 심도는 은밀 +1·수상함 공격 불가, 잠항하면 배터리가 줄고 잠망경 심도에서 충전', () => {
+  const st = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const sub = unitById(st, 'b0')
+  assert.equal(sub.depth, 'shallow')
+  assert.equal(sub.battery, 100)
+  const stealth = sub.stats.stealth
+  assert.ok(sim.setDepth(st, sub.id, 'deep'))
+  assert.equal(sub.stats.stealth, stealth + 1)
+  assert.equal(sim.canHit(sub, { kind: 'surface' }), 0)
+  endTurn(st)
+  assert.equal(sub.battery, 75)
+  for (let i = 0; i < 6 && !st.over; i += 1) { if (st.phase !== 'blue') break; endTurn(st) }
+  assert.ok(sub.battery >= 0)
+  const st2 = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const s2 = unitById(st2, 'b0')
+  s2.battery = 10
+  sim.setDepth(st2, s2.id, 'periscope')
+  endTurn(st2)
+  assert.equal(s2.battery, 40)
+  const n = newBattle(mission('hunt'), [{ hull: 'ssn', up: {}, tail: 'x', name: '원자력' }])
+  assert.equal(unitById(n, 'b0').battery, undefined)
+})
