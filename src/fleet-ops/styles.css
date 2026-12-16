@@ -422,3 +422,10 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
 .ult-cine small { position: absolute; left: 0; right: 0; top: calc(8vh + 4.4rem); font-size: clamp(.8rem, 1.4vw, 1rem); font-weight: 800; color: #d8ecfa; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .4s ease .3s; }
 .ult-cine.on b { opacity: 1; transform: none; }
 .ult-cine.on small { opacity: 1; }
+
+/* 설계실: 궁극기 지원기 고르기 */
+.mpa-pick { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: .6rem; }
+.mpa-card { display: grid; text-align: left; gap: .1rem; padding: .5rem .6rem; border-radius: 12px; border: 1px solid var(--line); background: #0b2335; color: inherit; font: inherit; cursor: pointer; }
+.mpa-card b { font-size: .86rem; }
+.mpa-card small { font-size: .7rem; color: var(--muted); }
+.mpa-card[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px #ffd16655 inset; background: #12304a; }

@@ -313,3 +313,17 @@ test('궁극기 대잠초계기: 게이지가 차야 쓰고, 소노부이로 3�
     if (!sub.disabled && distance(sub.pos, ev.cell) <= sim.ULT_RADIUS) assert.ok(sub.revealed >= 1)
   }
 })
+
+test('초계기 기종마다 탐색 반경·경어뢰 수가 다르다(터보프롭 4칸·2발, 제트 3칸·3발)', () => {
+  for (const [kind, radius, torps] of [['p3', 4, 2], ['p8', 3, 3]]) {
+    const st = newBattle(mission('hunt'), DEFAULT_FLEET)
+    st.mpa = kind
+    assert.equal(sim.mpaOf(st).radius, radius)
+    st.ult = sim.ULT_MAX
+    const sub = st.units.find((u) => u.side === 'red' && u.kind === 'sub')
+    const ev = sim.usePatrolPlane(st, sub.pos)
+    assert.equal(ev.mpa, kind)
+    assert.ok(ev.strikes.length <= torps)
+    assert.equal(st.sonobuoys.at(-1).radius, radius)
+  }
+})

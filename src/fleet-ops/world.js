@@ -14,6 +14,7 @@ import { buildSubLite } from './subLite.js'
 import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
 import { depthCharges, heloSortie } from './asw.js'
 import { patrolPlaneRun } from './mpa.js'
+import { buildAircraft } from './aircraft.js'
 import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
 
 export const HEX = 10
@@ -868,7 +869,7 @@ export class World {
   async animateUlt(ev) {
     const strip = document.createElement('div')
     strip.className = 'ult-cine'
-    strip.innerHTML = '<i></i><b>대잠초계기 출동</b><small>소노부이 장벽 · 경어뢰 투하</small><i></i>'
+    strip.innerHTML = `<i></i><b>대잠초계기 출동</b><small>${ev.mpa === 'p8' ? '쌍발 제트 초계기' : '4발 터보프롭 초계기'} · 소노부이 장벽 · 경어뢰 투하</small><i></i>`
     this.overlay.appendChild(strip)
     requestAnimationFrame(() => strip.classList.add('on'))
     const keepDist = this.view.dist
@@ -904,6 +905,30 @@ export class World {
     strip.classList.remove('on')
     setTimeout(() => strip.remove(), 600)
     await wait(ev.strikes.some((s) => s.killed) ? 1200 : 500)
+  }
+
+  /** 설계실 전시용 초계기(kind 없으면 치움). 수면 위에 띄워 천천히 프로펠러를 돌린다. */
+  showAircraft(kind) {
+    if (this.showPlane) {
+      this.scene.remove(this.showPlane)
+      this.showPlane = null
+    }
+    if (!kind) return
+    const plane = buildAircraft(kind)
+    plane.scale.setScalar(0.68)
+    plane.position.set(0, 7, 0)
+    plane.rotation.z = 0.04
+    const props = []
+    plane.traverse((n) => n.name === 'prop' && props.push(n))
+    this.scene.add(plane)
+    this.showPlane = plane
+    this.effects.push({
+      update: (dt) => {
+        for (const p of props) p.rotation.x += dt * 30
+        plane.position.y = 7 + Math.sin(performance.now() / 900) * 0.4
+        return this.showPlane !== plane
+      },
+    })
   }
 
   /** 소노부이 입수 지점에 음파 고리 한 번. */

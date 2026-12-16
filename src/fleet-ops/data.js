@@ -402,3 +402,19 @@ export const RED_TYPES = RED
 export const BASE_STATS = { quiet: 0, hp: 12, move: 0, radar: 4, sonar: 2, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }
 
 export const CONVOY_STATS = { quiet: 0, hp: 9, move: 1, radar: 3, sonar: 0, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }
+
+// 궁극기 지원기(대잠초계기) 2종. 외형·치수는 공개 자료 기준, 게임 능력치는 가정.
+// 출처: 미 해군 Fact File P-3C Orion https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2166367/p-3c-orion-and-ep-3-aries/
+//       미 해군 Fact File P-8A Poseidon https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2166300/p-8a-poseidon-multi-mission-maritime-aircraft-mma/
+export const MPA_TYPES = {
+  p3: {
+    id: 'p3', name: '4발 터보프롭 초계기', real: 'P-3C 계열', radius: 4, torpedoes: 2, dmg: 4,
+    blurb: '프로펠러 4개로 낮고 느리게 오래 떠 있어요. 넓은 구역(반경 4칸)을 소노부이로 훑어요. 꼬리 끝 막대는 잠수함 쇳덩이를 느끼는 자기탐지기(MAD)예요.',
+    spec: { length: 35.6, span: 30.4, engine: '터보프롭 4발', speed: '최대 약 760km/h' },
+  },
+  p8: {
+    id: 'p8', name: '쌍발 제트 초계기', real: 'P-8A 계열', radius: 3, torpedoes: 3, dmg: 4,
+    blurb: '여객기를 바탕으로 한 제트기라 빨리 도착하고 무장을 많이 실어요(경어뢰 3발). 높은 고도에서 일하도록 MAD 막대 없이 레이더·소노부이에 기대요.',
+    spec: { length: 39.5, span: 37.6, engine: '터보팬 2발', speed: '최대 약 900km/h' },
+  },
+}
