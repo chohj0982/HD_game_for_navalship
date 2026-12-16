@@ -19,11 +19,11 @@ test('이중저는 이웃에 붙여 앞뒤로 넓혀 간다', () => {
 })
 
 test('갑판실은 아래 갑판이 모두 앉아야 하고 마스트는 함교 뒤', () => {
-  const e = new Set(['B3', 'B4', 'B5', 'B6', 'S4', 'S5'])
+  const e = new Set(['B3', 'B4', 'B5', 'B6', 'S4'])
   const r = canErect('H1', e)
   assert.equal(r.ok, false)
-  assert.deepEqual(r.missing, ['S6'])
-  e.add('S6')
+  assert.deepEqual(r.missing, ['S5'])
+  e.add('S5')
   assert.equal(canErect('H1', e).ok, true)
   assert.equal(canErect('M', e).ok, false)
 })

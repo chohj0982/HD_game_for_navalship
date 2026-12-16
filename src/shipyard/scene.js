@@ -129,7 +129,9 @@ export class Stage {
 
   step() {
     this.clock.update()
-    const raw = Math.min(0.05, this.clock.getDelta())
+    // fixedDt: 검증·포스터 촬영 때 화면 없이 애니메이션을 빨리 돌리는 용도
+    const d = this.clock.getDelta()
+    const raw = this.fixedDt ?? Math.min(0.05, d)
     this.time += raw
     const dt = raw * this.speed
     for (const task of [...this.tasks]) {

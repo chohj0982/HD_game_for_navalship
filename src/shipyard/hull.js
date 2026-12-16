@@ -5,50 +5,36 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const SHIP = { L: 122, B: 14.6, D: 9.2, Dl: 4.6, T: 4.3, ib: 1.15 }
+import { hullForm } from '../fleet-ops/hullForm.js'
+
+// 오션 커맨드 호위함(src/fleet-ops/warship.js의 ffg)과 같은 선형 사양. 외판은 그 모델을 블록 경계로 잘라 쓰고,
+// 여기서는 같은 선형으로 블록 안쪽(늑골·내저판) 구조만 만든다. hullForm은 수선 y=0 기준 → 기선(용골) 기준으로 T만큼 올린다.
+export const FRIGATE_SPEC = {
+  L: 129, B: 15.0, Bwl: 14.0, T: 4.6, Dmid: 6.0, Dbow: 8.8, Dstern: 5.4,
+  stemRake: 0.07, forefoot: 0.13, knuckle: 0.6, knuckleFlare: 0.78, knuckleFwd: 0.22,
+  entryWL: 0.5, entryDeck: 0.33, transomWL: 0.8, transomDeck: 0.9,
+}
+export const FORM = hullForm(FRIGATE_SPEC)
+export const SHIP = { L: 129, B: 15.0, D: 10.6, Dl: 5.2, T: 4.6, ib: 1.15 }
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
-const sm = (a, b, v) => {
-  const t = clamp((v - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
 const lerp = (a, b, t) => a + (b - a) * t
 
 export const tOf = (x) => x / SHIP.L + 0.5
 
-/** 갑판선(현호): 선수 쪽으로 올라간다. */
+/** 갑판선(기선 기준). */
 export function yDeck(x) {
-  const t = tOf(x)
-  return SHIP.D + 1.7 * sm(0.55, 1, t) ** 2
+  return FORM.deckY(clamp(x, FORM.xAft, FORM.xBow)) + SHIP.T
 }
 
-/** 용골선: 선미는 트랜섬 아래로 들리고, 선수는 굽은 선수재로 갑판까지 올라간다. */
+/** 용골선(기선 기준): 선미 버턱·선수재 앞발을 따른다. */
 export function yKeel(x) {
-  const t = tOf(x)
-  if (t < 0.1) return 2.3 * (1 - t / 0.1) ** 2
-  if (t > 0.88) return yDeck(x) * ((t - 0.88) / 0.12) ** 2.3
-  return 0
+  return FORM.keelY(clamp(x, FORM.xAft, FORM.xBow)) + SHIP.T
 }
 
-function halfBeam(x) {
-  const t = clamp(tOf(x))
-  if (t < 0.46) return (SHIP.B / 2) * (0.8 + 0.2 * sm(0, 0.46, t))
-  const s = (t - 0.46) / 0.54
-  return (SHIP.B / 2) * Math.max(0, 1 - s ** 2.2) ** 0.62
-}
-
-/** 높이 y에서의 반폭. 중앙부는 상자형(빌지 둥글게), 선수는 V형, 수선 위는 바깥으로 벌어진다. */
+/** 기선 기준 높이 y에서의 반폭. */
 export function widthAt(x, y) {
-  const t = clamp(tOf(x))
-  const y0 = yKeel(x)
-  const y1 = yDeck(x)
-  if (y1 - y0 < 1e-3) return 0
-  const u = clamp((y - y0) / (y1 - y0))
-  const n = t < 0.5 ? 3.2 + 3.6 * sm(0.0, 0.42, t) : 6.8 - 5.2 * sm(0.5, 0.96, t)
-  const ub = t > 0.88 ? 0.75 : 0.55
-  const base = (1 - (1 - Math.min(1, u / ub)) ** n) ** (1 / n)
-  const flare = 0.03 + 0.26 * sm(0.62, 1, t)
-  return halfBeam(x) * base * (1 + flare * Math.max(0, (u - ub) / (1 - ub)))
+  return Math.max(0, FORM.halfBreadth(clamp(x, FORM.xAft, FORM.xBow), y - SHIP.T))
 }
 
 // ---------- 지오메트리 도우미 ----------
@@ -257,12 +243,12 @@ function lugs(xa, xb, yTop, zOf) {
  * 선체 블록 하나의 지오메트리. 반환: { geo, lugsLocal, center, size }
  * kind: 'lower' 하부(이중저) / 'upper' 상부(현측+갑판) / 'full' 선수·선미 일체.
  */
-export function hullBlockGeometry({ xa, xb, kind, primer }) {
+export function hullBlockGeometry({ xa, xb, kind, primer, outer = true }) {
   const parts = []
   const ya = kind === 'upper' ? SHIP.Dl : -1
   const yb = kind === 'lower' ? SHIP.Dl : 99
   const nx = Math.max(6, Math.round((xb - xa) / 1.2))
-  parts.push(finish(shell(xa, xb, ya, yb, nx, kind === 'upper' ? 8 : 14), primer, hullPaint))
+  if (outer) parts.push(finish(shell(xa, xb, ya, yb, nx, kind === 'upper' ? 8 : 14), primer, hullPaint))
   const interior = () => new THREE.Color(primer).multiplyScalar(0.92)
   if (kind !== 'upper') {
     // 이중저 내저판
@@ -271,9 +257,9 @@ export function hullBlockGeometry({ xa, xb, kind, primer }) {
     parts.push(finish(pl, '#9a8d7c', interior))
   }
   if (kind !== 'lower') {
-    parts.push(finish(plate(xa, xb, (x) => yDeck(x) - 0.001, 0, nx), primer, () => DECK))
+    if (outer) parts.push(finish(plate(xa, xb, (x) => yDeck(x) - 0.001, 0, nx), primer, () => DECK))
     // 갑판 아래 면(위에서 뒤집혀 지어질 때 보이는 천장)
-    const under = plate(xa, xb, (x) => yDeck(x) - 0.04, 0.01, nx)
+    const under = plate(xa, xb, (x) => yDeck(x) - 0.12, 0.05, nx)
     under.scale(1, 1, -1)
     parts.push(finish(under, primer, interior))
   }
@@ -287,7 +273,7 @@ export function hullBlockGeometry({ xa, xb, kind, primer }) {
     if (f) parts.push(finish(f, primer, interior))
   }
   // 선미 트랜섬 판
-  if (xa <= -SHIP.L / 2 + 0.01) {
+  if (outer && xa <= -SHIP.L / 2 + 0.01) {
     const x = -SHIP.L / 2
     const s = new THREE.Shape()
     const outer = sideOutline(x, yKeel(x), yDeck(x))
