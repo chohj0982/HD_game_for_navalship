@@ -12,6 +12,7 @@ import { AUX_TYPES, buildAuxShip } from './auxships.js'
 import { buildTerrain } from './terrain.js'
 import { buildSubLite } from './subLite.js'
 import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
+import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
 
 export const HEX = 10
 
@@ -795,14 +796,14 @@ export class World {
       }
       await incoming
       if (m.leaked) {
-        this.impact(to, 'missile', false)
+        this.impact(to, 'missile', false, targetEntry)
       }
     })
     await Promise.all(runs)
     if (targetEntry && event.dmg) this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
     else this.floatText(to, '전부 요격!', 'spot')
-    if (event.killed && targetEntry) this.sinkUnit(targetEntry)
-    return wait(event.killed ? 650 : 420)
+    if (event.killed && targetEntry) this.sinkUnit(targetEntry, 'missile')
+    return wait(event.killed ? 1400 : 420)
   }
 
   /** 탄도탄: 지도 밖 높은 곳에서 떨어진다. SM-3는 높은 곳, SM-6는 낮은 곳에서 만난다. */
@@ -852,10 +853,10 @@ export class World {
     if (targetEntry) targetEntry.holder.visible = true
     const done = event.weapon === 'torpedo' ? this.torpedo(from, to) : event.weapon === 'asw' ? this.aswStrike(from, to) : this.missile(from, to)
     return done.then(() => {
-      this.impact(to, event.weapon, event.killed)
+      this.impact(to, event.weapon, event.killed, targetEntry)
       this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
-      if (event.killed && targetEntry) this.sinkUnit(targetEntry)
-      return wait(event.killed ? 650 : 380)
+      if (event.killed && targetEntry) this.sinkUnit(targetEntry, event.weapon)
+      return wait(event.killed ? 1400 : 420)
     })
   }
 
@@ -935,45 +936,34 @@ export class World {
     })
   }
 
-  impact(at, weapon, big) {
+  impact(at, weapon, big, entry = null) {
     if (weapon === 'missile') {
-      this.flash(at, '#ffb35c', big ? 16 : 11)
-      const smoke = this.particles(70, '#5b5f64', 5, 2.4, true)
-      smoke.emit(at, big ? 26 : 14, 4)
-      const sparks = this.particles(40, '#ffcf7a', 1.4, 0.6)
+      // 화구·파편·충격파
+      fireball(this, at, big ? 1.3 : 0.9)
+      debris(this, at, big ? 12 : 7, big ? 14 : 11)
+      shockRing(this, at, big ? 18 : 12, '#ffe7c2', 0.7)
+      const sparks = this.particles(40, '#ffcf7a', 1.4, 0.6, false, 0, true)
       sparks.emit(at, 24, 9)
     } else {
-      // 물기둥
-      const col = this.particles(90, '#f2fbff', 3.4, 1.4, false, -18)
-      col.emitColumn(at.clone().setY(0.5), big ? 60 : 40, 22)
-      this.flash(at.clone().setY(1), '#e8fbff', 8)
+      // 물기둥과 수중 충격파(격침이면 선체 절단 연출이 큰 물기둥을 따로 만든다)
+      if (!big) plume(this, at, 20, 6)
+      this.flash(at.clone().setY(1), '#e8fbff', big ? 12 : 8)
+      shockRing(this, at, big ? 20 : 13, '#eaf8ff', 0.9)
+      if (entry && !big) jolt(this, entry, 1)
     }
+    if (entry && !big && weapon === 'missile') jolt(this, entry, 0.5)
     this.shake(big ? 1.6 : 0.8)
   }
 
-  sinkUnit(entry) {
+  /** 격침 연출: 어뢰·대잠 무기는 선체 절단, 미사일은 화재·기울며 침몰, 잠수함은 기포와 함께 가라앉음. */
+  sinkUnit(entry, cause = 'missile') {
     entry.label.hidden = true
-    const smoke = this.particles(90, '#4a4d52', 6, 3, true)
-    let t = 0
-    let acc = 0
-    this.effects.push({
-      update: (dt) => {
-        t += dt
-        acc += dt
-        entry.sink = Math.min(1, t / 3.2)
-        entry.holder.userData.model.rotation.x = entry.sink * 0.22
-        entry.holder.userData.model.position.y = entry.holder.userData.baseY - entry.sink * 6
-        if (acc > 0.08 && t < 2.6) {
-          acc = 0
-          smoke.emit(entry.holder.position.clone().setY(3), 2, 1.5)
-        }
-        if (t > 3.4) {
-          entry.holder.visible = false
-          return true
-        }
-        return false
-      },
-    })
+    const unit = entry.unit
+    const hull = unit && HULLS[unit.hull]
+    const length = hull?.look?.length ?? 12
+    if (unit?.kind === 'sub' || hull?.kind === 'sub') return sinkSub(this, entry)
+    if (!unit?.static && (cause === 'torpedo' || cause === 'asw')) return breakApart(this, entry, length)
+    return sinkBurning(this, entry, length)
   }
 
   flash(at, color, size) {
@@ -995,7 +985,7 @@ export class World {
     })
   }
 
-  particles(max, color, size, life, rise = false, gravity = 0) {
+  particles(max, color, size, life, rise = false, gravity = 0, additive = false) {
     const geo = new THREE.BufferGeometry()
     const pos = new Float32Array(max * 3)
     const alpha = new Float32Array(max)
@@ -1004,6 +994,7 @@ export class World {
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uMap: { value: dotTex() }, uColor: { value: new THREE.Color(color) }, uSize: { value: size * this.renderer.getPixelRatio() * 40 } },
       vertexShader: 'attribute float alpha; varying float vA; uniform float uSize; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = uSize * (0.6 + (1.0 - alpha) * 1.4) / -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: 'uniform sampler2D uMap; uniform vec3 uColor; varying float vA; void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(uColor, t.a * vA); }',
@@ -1015,6 +1006,7 @@ export class World {
     let next = 0
     let idle = 0
     const sys = {
+      alive: true,
       emit: (at, n, spread = 1) => {
         for (let i = 0; i < n; i += 1) {
           parts[next] = { p: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.3) * spread, (Math.random() - 0.5) * spread)), v: new THREE.Vector3((Math.random() - 0.5) * spread * 2, rise ? 2 + Math.random() * 3 : (Math.random() - 0.2) * spread * 2, (Math.random() - 0.5) * spread * 2), age: 0 }
@@ -1054,6 +1046,7 @@ export class World {
         geo.attributes.position.needsUpdate = true
         geo.attributes.alpha.needsUpdate = true
         if (idle > life + 4) {
+          sys.alive = false
           this.fxGroup.remove(points)
           geo.dispose()
           material.dispose()
@@ -1287,7 +1280,11 @@ export class World {
       this.shakeAmt *= 0.88
     }
     this.camera.lookAt(this.target)
-    this.effects = this.effects.filter((fx) => !fx.update(dt))
+    // 효과 안에서 새 효과를 만들 수 있으므로(격침 중 연쇄 폭발 등) 도는 동안 추가된 것도 잃지 않게 한다
+    const running = this.effects
+    this.effects = []
+    const kept = running.filter((fx) => !fx.update(dt))
+    this.effects = kept.concat(this.effects)
     this.updateRain(dt)
     // 함정 흔들림·항적·라벨
     const w = this.overlay.clientWidth
@@ -1305,6 +1302,7 @@ export class World {
       model.userData.rotor && (model.userData.rotor.rotation.y += dt * 30)
       if (model.userData.spin) model.userData.spin.rotation.y += dt * 2
       if (model.userData.spinner) model.userData.spinner.rotation.x += dt * 2
+      damageFx(this, entry, dt, entry.unit ? HULLS[entry.unit.hull]?.look?.length : 12)
       if (!entry.label.hidden) {
         const p = entry.holder.position.clone().add(new THREE.Vector3(0, 9, 0)).project(this.camera)
         entry.label.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`
