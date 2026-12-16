@@ -952,3 +952,77 @@ export function undoMove(state, unitId) {
   unit.undo = null
   return { type: 'move', id: unit.id, path: [from, unit.pos], undo: true }
 }
+
+// ── RTS식 명령: 다가가서 쏘기(공격 이동)와 표적 지정 ─────────────
+/** 표적을 쏠 수 있는 칸 가운데 가장 적게 움직이는 칸(지금 자리 포함). 없으면 null. */
+export function firingCell(state, unit, target) {
+  if (!unit || !target || unit.acted) return null
+  const reach = canHit(unit, target)
+  if (reach <= 0 || !visibleTo(state, unit.side, target)) return null
+  let best = null
+  for (const opt of reachable(state, unit).values()) {
+    if (distance(opt.cell, target.pos) > reach) continue
+    if (!best || opt.steps < best.steps) best = opt
+  }
+  return best
+}
+
+/**
+ * 우클릭 공격: 사거리 안이면 바로 쏘고, 밖이면 쏠 수 있는 칸까지 가서 쏜다.
+ * 이번 턴에 못 닿으면 표적 쪽으로 최대한 다가가고 표적을 지정해 둔다(다음 턴 끝에 자동 사격).
+ */
+export function attackMove(state, unitId, targetId) {
+  const unit = unitById(state, unitId)
+  const target = unitById(state, targetId)
+  if (!unit || !target || unit.acted || unit.disabled || state.over || state.phase !== unit.side) return []
+  const events = []
+  const spot = firingCell(state, unit, target)
+  if (spot) {
+    if (spot.steps > 0) events.push(moveUnit(state, unit.id, spot.cell))
+    if (!state.over && !unit.disabled && targetsFrom(state, unit).includes(target)) {
+      const ev = attack(state, unit.id, target.id)
+      if (ev) events.push(ev)
+      unit.designated = null
+    }
+    return events.filter(Boolean)
+  }
+  if (!unit.moved && canHit(unit, target) > 0) {
+    const opt = bestCellToward(state, unit, target.pos)
+    if (opt) events.push(moveUnit(state, unit.id, opt.cell))
+  }
+  unit.designated = target.id
+  return events.filter(Boolean)
+}
+
+/** 지정해 둔 표적을 사거리 안에서 아직 안 쏜 함이 자동으로 쏜다(턴 종료 직전). */
+export function fireDesignated(state, side = 'blue') {
+  const events = []
+  for (const u of combatants(state, side)) {
+    if (!u.designated || u.acted) continue
+    const t = unitById(state, u.designated)
+    if (!t || t.disabled) {
+      u.designated = null
+      continue
+    }
+    if (targetsFrom(state, u).includes(t)) {
+      const ev = attack(state, u.id, t.id)
+      if (ev) events.push(ev)
+      u.designated = null
+      if (state.over) break
+    }
+  }
+  return events
+}
+
+/** 함이 가진 무장 목록(화면 표시용): 공격 무장 + 요격 층 + 근접 방어. */
+export function weaponList(unit) {
+  const s = unit.stats
+  const out = []
+  if (s.atkS > 0) out.push({ id: 'S', kind: unit.kind === 'sub' ? '어뢰(대함)' : '대함', dmg: s.atkS, range: s.range, aim: 'surface' })
+  if (s.atkU > 0) out.push({ id: 'U', kind: unit.kind === 'sub' ? '어뢰(대잠)' : '대잠', dmg: s.atkU, range: s.rangeU, aim: 'sub' })
+  for (const l of unit.defense?.layers ?? []) {
+    out.push({ id: `L:${l.id}`, kind: l.role === 'mid' ? '탄도탄 요격(중간)' : l.role === 'area' ? '함대공(구역)' : '함대공(근접)', name: l.name, range: l.role === 'mid' ? '지도 전체' : l.range, ammo: l.ammo, pk: l.pkTbm > 0 && l.role === 'mid' ? l.pkTbm : l.pkAir })
+  }
+  if (unit.defense?.gun) out.push({ id: 'G', kind: '근접 방어포', name: unit.defense.gun.name, range: 0, pk: unit.defense.gun.pk })
+  return out
+}

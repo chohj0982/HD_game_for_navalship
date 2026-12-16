@@ -7,7 +7,7 @@ import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
 import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
 import { paintRelief } from '../seafloor/paint.js'
-import { FORMATIONS, alive, attack, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+import { FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -36,7 +36,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function ensureWorld() {
   if (world) return world
   try {
-    world = new World(canvas, overlay, { onPick: (cell) => battle?.pick(cell), onHover: (cell) => battle?.hover(cell) })
+    world = new World(canvas, overlay, { onPick: (cell) => battle?.pick(cell), onHover: (cell) => battle?.hover(cell), onCommand: (cell) => battle?.command(cell), onBox: (ids) => battle?.box(ids) })
   } catch (err) {
     console.error(err)
     document.body.classList.add('no-webgl')
@@ -619,6 +619,7 @@ class Battle {
           <div class="hud-title"><small>${this.mission.title}</small><b class="round"></b></div>
           <div class="hud-score"></div>
           <button class="ghost small toggle" data-act="threat" aria-pressed="false" title="보이는 적 전체의 다음 턴 사정권 표시">위협</button>
+          <button class="ghost small toggle" data-act="ranges" aria-pressed="true" title="고른 함의 레이더(초록)·소나(하늘)·무장(빨강) 범위 (R)">범위</button>
           <button class="ghost small toggle" data-act="sound" aria-pressed="${soundOn()}">소리</button>
         </header>
         <div class="banner" hidden></div>
@@ -642,6 +643,8 @@ class Battle {
         </footer>
       </section>`
     const $ = (s) => ui.querySelector(s)
+    // 넓은 화면: 함 정보·무장 패널을 오른쪽 옆 패널로(지도 가림 방지)
+    if (matchMedia('(min-width: 1100px)').matches) ui.querySelector('.battle-ui').appendChild($('.unit-card'))
     this.group = []
     this.formation = 'keep'
     this.fleetMode = false
@@ -660,6 +663,16 @@ class Battle {
     }
     $('[data-act="skill"]').onclick = () => this.skill()
     $('[data-act="next"]').onclick = () => { sfx('ui'); this.nextUnit(true) }
+    this.showRanges = true
+    $('[data-act="ranges"]').onclick = (e) => {
+      this.showRanges = !this.showRanges
+      e.currentTarget.setAttribute('aria-pressed', String(this.showRanges))
+      this.refresh()
+    }
+    this.el.card.onclick = (e) => {
+      const b = e.target.closest('[data-aim]')
+      if (b) this.setAim(b.dataset.aim)
+    }
     $('[data-act="threat"]').onclick = (e) => {
       this.showThreat = !this.showThreat
       e.currentTarget.setAttribute('aria-pressed', String(this.showThreat))
@@ -689,6 +702,7 @@ class Battle {
       } else if (e.key === 'f' || e.key === 'F') this.toggleFleet()
       else if (e.key === 'a' || e.key === 'A') this.selectAll()
       else if (e.key === 'z' || e.key === 'Z') this.undo()
+      else if (e.key === 'r' || e.key === 'R') ui.querySelector('[data-act="ranges"]')?.click()
       else {
         const form = Object.entries(FORMATIONS).find(([, f]) => f.key === e.key)
         if (form) this.setFormation(form[0])
@@ -732,6 +746,7 @@ class Battle {
   }
 
   select(id, focus = true) {
+    if (id !== this.sel) this.aim = null
     this.sel = id
     this.pending = null
     this.pendingCell = null
@@ -761,6 +776,7 @@ class Battle {
     const visible = occupant && (occupant.side === 'blue' || visibleTo(st, 'blue', occupant))
     const sel = this.sel && this.unit(this.sel)
     if (this.fleetMode) return this.pickFleet(cell, occupant, visible)
+    if (this.aim && sel && visible && occupant.side === 'red') return this.command(cell)
     if (visible && occupant.side === 'blue' && !occupant.convoy) {
       sfx('ui')
       if (this.shiftHeld && sel && sel.id !== occupant.id) {
@@ -815,6 +831,128 @@ class Battle {
     this.refresh()
   }
 
+  // ── RTS식 명령: 우클릭(길게 누르기) = 이동·공격, Shift+끌기 = 박스 선택 ──
+  actors() {
+    if (this.fleetMode) return this.movableGroup()
+    const u = this.sel && this.unit(this.sel)
+    return u && u.side === 'blue' && !u.convoy && !u.disabled && !u.acted ? [u] : []
+  }
+
+  async command(cell) {
+    if (this.busy || this.state.over || this.state.phase !== 'blue') return
+    const st = this.state
+    const occupant = unitAt(st, cell)
+    const visible = occupant && visibleTo(st, 'blue', occupant)
+    let actors = this.actors()
+    if (visible && occupant.side === 'red') {
+      if (this.aim) actors = actors.filter((u) => (this.aim === 'U') === (occupant.kind === 'sub'))
+      actors = actors.filter((u) => canHit(u, occupant) > 0)
+      if (!actors.length) {
+        this.toast('이 표적을 쏠 무장이 없어요')
+        return
+      }
+      this.busy = true
+      this.pending = null
+      let fired = 0
+      let marked = 0
+      for (const u of actors) {
+        if (occupant.disabled || st.over) break
+        const evs = attackMove(st, u.id, occupant.id)
+        for (const ev of evs) {
+          if (ev.type === 'move') {
+            this.refresh()
+            sfx('move')
+            await this.w.animateMove(ev.id, ev.path, 0.2)
+          } else if (ev.type === 'attack') {
+            fired += 1
+            this.refresh()
+            sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
+            await this.w.animateAttack(ev)
+            sfx(ev.killed ? 'kill' : ev.dmg ? 'hit' : 'lock')
+          }
+        }
+        if (u.designated) marked += 1
+      }
+      this.busy = false
+      this.aim = null
+      this.toast(`${fired ? `${fired}척 사격` : ''}${fired && marked ? ' · ' : ''}${marked ? `${marked}척 표적 지정(사거리에 들면 턴 끝에 자동 사격)` : ''}` || '명령 실행')
+      this.refresh()
+      if (st.over) return this.finish()
+      return
+    }
+    if (occupant || this.mission.land.includes(key(cell))) return
+    const movers = actors.filter((u) => !u.moved)
+    if (!movers.length) return
+    if (movers.length > 1) {
+      this.pendingCell = key(cell)
+      this.plan = null
+      // 함대: 미리 보기 없이 바로 출발
+      this.pendingCell = key(cell)
+      return this.pickFleet(cell, null, false, true)
+    }
+    const u = movers[0]
+    const opt = reachable(st, u).get(key(cell))
+    const target = opt && opt.steps > 0 ? opt : null
+    this.busy = true
+    const ev = target ? moveUnit(st, u.id, cell) : null
+    if (!ev) {
+      // 사거리 밖 칸: 가장 가까운 칸까지
+      const evs = fleetMove(st, [u.id], cell, 'keep')
+      this.refresh()
+      for (const e of evs) await this.w.animateMove(e.id, e.path, 0.22)
+    } else {
+      this.refresh()
+      sfx('move')
+      await this.w.animateMove(u.id, ev.path)
+      if (ev.mine) this.w.floatText(this.w.worldPos(u.id, 2), `기뢰 접촉 -${ev.mine.dmg}`, 'hit')
+    }
+    this.busy = false
+    this.refresh()
+    if (st.over) return this.finish()
+  }
+
+  box(ids) {
+    if (this.busy || this.state.phase !== 'blue') return
+    const mine = ids.map((id) => this.unit(id)).filter((u) => u && u.side === 'blue' && !u.convoy && !u.disabled && !u.acted)
+    if (!mine.length) return
+    sfx('ui')
+    if (mine.length === 1) {
+      this.fleetMode = false
+      this.group = []
+      this.select(mine[0].id, false)
+      return
+    }
+    this.group = mine.map((u) => u.id)
+    this.fleetMode = true
+    this.pendingCell = null
+    this.plan = null
+    this.toast(`${mine.length}척 선택 · 우클릭으로 이동·공격`)
+    this.refresh()
+  }
+
+  setAim(id) {
+    this.aim = this.aim === id ? null : id
+    sfx('lock')
+    this.refresh()
+  }
+
+  weaponRows(u) {
+    const d = u.design
+    const sys = d?.sys
+    const names = {
+      S: u.kind === 'sub' ? '중어뢰' : sys?.wpn?.includes('ssm') ? '함대함 유도탄 + 함포' : u.stats.range >= 3 ? '함대함 유도탄·함포' : '함포',
+      U: u.kind === 'sub' ? '중어뢰' : sys?.wpn?.includes('asroc') ? '대잠 로켓 + 경어뢰·헬기' : '경어뢰·헬기',
+    }
+    return weaponList(u).map((w) => {
+      if (w.id === 'S' || w.id === 'U') {
+        const on = this.aim === w.id
+        return `<button class="wpn-row" data-aim="${w.id}" aria-pressed="${on}" title="눌러서 표적 지정 모드: 사거리 안 ${w.id === 'U' ? '잠수함' : '수상 표적'}만 고리 표시, 적을 누르면 사격(멀면 다가가서)">
+          <b>${w.kind}</b><span>${names[w.id]}</span><em>피해 ${w.dmg} · ${w.range}칸</em></button>`
+      }
+      return `<div class="wpn-row passive"><b>${w.kind}</b><span>${esc(w.name ?? '')}</span><em>${w.range === 0 ? '근접' : typeof w.range === 'number' ? `${w.range}칸` : w.range}${w.ammo != null ? ` · ${w.ammo}발` : ''}${w.pk ? ` · 요격 ${Math.round(w.pk * 100)}%` : ''}</em></div>`
+    }).join('')
+  }
+
   // ── 함대 지휘 ─────────────────────────────────────
   movableGroup() {
     return this.group.map((id) => this.unit(id)).filter((u) => u && !u.disabled && !u.acted && !u.convoy)
@@ -860,7 +998,7 @@ class Battle {
     this.refresh()
   }
 
-  async pickFleet(cell, occupant, visible) {
+  async pickFleet(cell, occupant, visible, immediate = false) {
     const st = this.state
     if (visible && occupant.side === 'blue' && !occupant.convoy) {
       // 함 누르기: 함대에 넣기/빼기(처음 고른 함이 기함)
@@ -896,7 +1034,7 @@ class Battle {
     const movers = members.filter((u) => !u.moved)
     if (!movers.length || this.mission.land.includes(key(cell))) return
     const k = key(cell)
-    if (this.pendingCell !== k) {
+    if (!immediate && this.pendingCell !== k) {
       this.pendingCell = k
       this.pending = null
       this.plan = planFleetMove(st, movers.map((u) => u.id), cell, this.formation)
@@ -1028,6 +1166,17 @@ class Battle {
   async endTurn() {
     if (this.busy || this.state.over) return
     this.busy = true
+    // 지정해 둔 표적이 사거리에 들어온 함은 턴을 넘기기 전에 자동 사격
+    for (const ev of fireDesignated(this.state, 'blue')) {
+      this.refresh()
+      sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
+      await this.w.animateAttack(ev)
+      sfx(ev.killed ? 'kill' : ev.dmg ? 'hit' : 'lock')
+    }
+    if (this.state.over) {
+      this.busy = false
+      return this.finish()
+    }
     this.select(null, false)
     sfx('ui')
     // 이동 전 위치를 기억해 두었다가 이벤트 순서대로 재생한다.
@@ -1221,11 +1370,40 @@ class Battle {
         fill.push({ ...opt.cell, color: '#38b6ff' })
         if (allThreats.has(key(opt.cell))) ring.push({ ...opt.cell, color: '#ff9a4d' })
       }
-      for (const t of targetsFrom(st, sel)) ring.push({ ...t.pos, color: t.id === this.pending ? '#ffffff' : '#ff4a3d' })
+      for (const t of targetsFrom(st, sel)) {
+        if (this.aim && (this.aim === 'U') !== (t.kind === 'sub')) continue
+        ring.push({ ...t.pos, color: t.id === this.pending ? '#ffffff' : '#ff4a3d' })
+      }
+      // 표적 지정 모드: 다가가면 쏠 수 있는 적은 주황
+      if (this.aim) for (const t of alive(st, 'red')) {
+        if ((this.aim === 'U') !== (t.kind === 'sub') || !visibleTo(st, 'blue', t) || targetsFrom(st, sel).includes(t)) continue
+        if (firingCell(st, sel, t)) ring.push({ ...t.pos, color: '#ff9a4d' })
+      }
+    }
+    if (sel?.designated) {
+      const t = this.unit(sel.designated)
+      if (t && !t.disabled && visibleTo(st, 'blue', t)) ring.push({ ...t.pos, color: '#ffd166' })
     }
     if (sel && !this.fleetMode) ring.push({ ...sel.pos, color: '#9fe2ff' })
     const insp = this.inspect && this.unit(this.inspect)
     if (insp && !insp.disabled) ring.push({ ...insp.pos, color: '#ffd166' })
+    // 레이더·소나·무장 범위 원(고른 함, 함대면 기함)
+    const focus = enemyPhase ? null : (this.fleetMode ? this.unit(this.group[0]) : sel) || (insp0 && !insp0.disabled ? insp0 : null)
+    const ranges = []
+    if (this.showRanges && focus && !focus.disabled && visibleTo(st, 'blue', focus)) {
+      const fs = focus.stats
+      if (focus.side === 'blue') {
+        if (fs.radar) ranges.push({ cell: focus.pos, range: fs.radar, color: '#7ee08a', fill: true })
+        if (fs.sonar) ranges.push({ cell: focus.pos, range: fs.sonar, color: '#5fd3ff' })
+        const wr = this.aim === 'U' ? fs.rangeU : this.aim === 'S' ? fs.range : Math.max(fs.atkS > 0 ? fs.range : 0, fs.atkU > 0 ? fs.rangeU : 0)
+        if (wr) ranges.push({ cell: focus.pos, range: wr, color: '#ff6b5e' })
+      } else {
+        const wr = Math.max(fs.atkS > 0 ? fs.range : 0, fs.atkU > 0 ? fs.rangeU : 0)
+        if (wr) ranges.push({ cell: focus.pos, range: wr + fs.move, color: '#ff9a4d' })
+        if (wr) ranges.push({ cell: focus.pos, range: wr, color: '#ff4a3d', fill: true })
+      }
+    }
+    w.setRanges(ranges)
     w.setLayer('fill', fill, '#38b6ff', 0.22)
     w.setLayer('ring', ring, '#ffffff', 0.24)
     w.setBuoyOwners(st.owner)
@@ -1299,11 +1477,12 @@ class Battle {
       const next = (this.mission.events ?? []).find((e) => e.type === 'ballistic' && e.round >= st.round)
       if (next && next.round === st.round) return `이번 턴이 끝나면 탄도탄 ${next.count}발! SM-6 함은 ${this.mission.base.name} 3칸 안에 두세요(SM-3는 어디서든 요격).`
     }
-    if (!sel) return '파란 고리의 우리 함을 눌러 고르세요. 다 움직였으면 턴 종료.'
+    if (!sel) return '우리 함을 누르거나 Shift+끌기로 여러 척 고르세요. 고른 뒤 우클릭(터치는 길게 누르기)으로 이동·공격해요.'
+    if (this.aim && !sel.acted) return `표적 지정(${this.aim === 'U' ? '대잠' : '대함'}): 붉은 고리는 바로, 주황 고리는 다가가서 쏴요. 멀면 표적만 지정돼 사거리에 들 때 턴 끝에 자동 사격.`
     if (sel.acted) return `${sel.name}은(는) 이번 턴 행동을 마쳤어요.`
     const targets = targetsFrom(st, sel)
     if (sel.moved && canUndo(st, sel) && !targets.length) return '이동했어요. 되돌리기(Z)로 무를 수 있어요. 대기를 누르거나 다른 함을 고르세요.'
-    if (!sel.moved) return targets.length ? '칸을 눌러 이동하거나, 붉은 고리 적을 눌러 바로 공격하세요. 주황 칸은 다음 턴 적 사정권이에요.' : '칸을 눌러 이동하세요(주황 칸은 다음 턴 적 사정권). 적이 사거리에 들면 붉은 고리가 떠요.'
+    if (!sel.moved) return targets.length ? '우클릭: 칸은 이동, 적은 공격(멀면 다가가서). 왼클릭도 돼요. 초록 원=레이더, 하늘 원=소나, 빨강 원=무장 사거리.' : '칸을 눌러 이동하세요(주황 칸은 다음 턴 적 사정권). 적이 사거리에 들면 붉은 고리가 떠요.'
     return targets.length ? '붉은 고리 적을 눌러 공격하거나 대기하세요.' : '대기를 누르세요.'
   }
 
@@ -1334,9 +1513,11 @@ class Battle {
         <span>기동 ${s.move}</span>${s.radar ? `<span>레이더 ${s.radar}</span>` : ''}<span>소나 ${s.sonar}</span>${s.stealth ? `<span>정숙 ${s.stealth}</span>` : ''}
         ${s.atkS ? `<span>대함 ${s.atkS}·${s.range}칸</span>` : ''}${s.atkU ? `<span>대잠 ${s.atkU}·${s.rangeU}칸</span>` : ''}${s.def ? `<span>방어 ${s.def}</span>` : ''}
         ${s.quiet ? `<span>${s.quiet > 0 ? '조용함' : '소음'} ${s.quiet > 0 ? '+' : ''}${s.quiet}</span>` : ''}
-        ${(u.defense?.layers ?? []).map((l) => `<span class="ammo" data-out="${l.ammo <= 0}">${l.name} ${l.ammo}</span>`).join('')}${u.dashMove ? `<span>전속 ${u.fuel}회</span>` : ''}
+        ${enemy || u.convoy ? (u.defense?.layers ?? []).map((l) => `<span class="ammo" data-out="${l.ammo <= 0}">${l.name} ${l.ammo}</span>`).join('') : ''}${u.dashMove ? `<span>전속 ${u.fuel}회</span>` : ''}
         ${this.depthChip(u)}
-      </div>`
+      </div>
+      ${!enemy && !u.convoy && !u.static ? `<div class="weapons"><h4>탑재 무장 <small>공격 줄을 누르면 표적 지정 · 우클릭으로 바로 명령</small></h4>${this.weaponRows(u)}</div>` : ''}
+      ${u.designated && this.unit(u.designated) && !this.unit(u.designated).disabled ? `<p class="designated">🎯 표적 지정: ${esc(this.unit(u.designated).name)} (사거리에 들면 턴 끝에 자동 사격)</p>` : ''}`
   }
 
   /** 실제 해역 작전: 그 함이 있는 칸의 수심과 효과. */
