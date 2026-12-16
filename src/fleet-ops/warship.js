@@ -250,7 +250,7 @@ function mountOnWall(obj, poly, i, y0, h, slope, t, out = 0.15, along = 0) {
 }
 
 /** 창 띠(경사면에 붙는 짙은 유리 + 창틀) */
-function windowStrip(w, h) {
+function windowStrip(w, h, { trim = true } = {}) {
   const g = new THREE.Group()
   const geo = new THREE.PlaneGeometry(w, h)
   geo.rotateY(Math.PI / 2)
@@ -258,8 +258,10 @@ function windowStrip(w, h) {
   for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * (w / 1.6))
   put(g, geo, M.window(), 0, 0, 0, false)
   // 창 위 차양(빗물·햇빛 가림) + 아래 창턱: 벽에서 살짝 나온 얇은 띠로 창이 벽에 묻혀 보이게
-  put(g, box(0.32, 0.06, w + 0.2), M.trim(), 0.12, h / 2 + 0.08, 0, false)
-  put(g, box(0.12, 0.05, w + 0.1), M.trim(), 0.04, -h / 2 - 0.04, 0, false)
+  if (trim) {
+    put(g, box(0.32, 0.06, w + 0.2), M.trim(), 0.12, h / 2 + 0.08, 0, false)
+    put(g, box(0.12, 0.05, w + 0.1), M.trim(), 0.04, -h / 2 - 0.04, 0, false)
+  }
   return g
 }
 
@@ -434,7 +436,8 @@ function destroyer(up, team) {
   bowFittings(group, f, grey, { bulwark: 17, breakwaterAt: 0.15 })
 
   // 전방 수직발사관(갑판에 묻힘)
-  const fvCols = (b2 ? 6 : 8) + vlsLv * 2
+  // 공개 제원: 1차형 앞 Mk41 48셀(뒤 Mk41 32 + K-VLS 48), 2차형 앞 Mk41 48셀
+  const fvCols = 6 + vlsLv * 2
   const fvx = gx - 9.5 - fvCols * 0.5
   const fv = vls(fvCols, 8, 1.0)
   fv.position.set(fvx, D(fvx) - 0.05, 0)
@@ -505,16 +508,17 @@ function destroyer(up, team) {
   // 함교(조타실): 윗층, 창 띠
   const pPoly = chamferRect(bx0 + 3.0, bx1 - 1.6, 6.2, 2.4, 1.8)
   const pH = 3.2
-  const pSlope = [0.1, 0.45, 0.55, 0.45, 0.1, 0.15, 0.1, 0.15]
+  // 조타실 앞면은 위가 앞으로 나온 역경사 창(눈부심·빗물 방지, 공개 사진의 일반형) — 아래가 들어가고 위가 튀어나온다
+  const pSlope = [0.1, -0.2, -0.24, -0.2, 0.1, 0.15, 0.1, 0.15]
   // 아래층 윗면에 맞춘다
   put(group, block(pPoly, y02, pH, pSlope), P)
   put(group, fillet(pPoly, y02, pSlope, 0.3), P, 0, 0, 0, false)
   for (const i of [1, 2, 3]) {
     const { len } = edgeNormal(pPoly, i)
-    group.add(mountOnWall(windowStrip(len * 0.86, 1.05), pPoly, i, y02, pH, pSlope[i], 0.6, 0.03))
+    group.add(mountOnWall(windowStrip(len * 0.9, 1.3, { trim: false }), pPoly, i, y02, pH, pSlope[i], 0.62, 0.02))
   }
   for (const i of [0, 4]) {
-    group.add(mountOnWall(windowStrip(4.2, 0.9), pPoly, i, y02, pH, pSlope[i], 0.6, 0.03, 4.5))
+    group.add(mountOnWall(windowStrip(4.2, 0.9, { trim: false }), pPoly, i, y02, pH, pSlope[i], 0.6, 0.02, 4.5))
   }
   const y03 = y02 + pH
   roofRail(group, top2, y02, [])
@@ -599,17 +603,24 @@ function destroyer(up, team) {
     kv.position.set(bigX - 5.6, y01 + 0.5, 0)
     group.add(kv)
   } else {
-    const avCols = 6 + vlsLv * 2
+    // 1차형 뒤: Mk41 32셀 + K-VLS 48셀(공개 제원 80셀)
     const avx = -41
-    put(group, block(chamferRect(avx - avCols * 0.5 - 0.8, avx + avCols * 0.5 + 0.8, 4.6, 0.6, 0.6), y01, 0.5, 0.2), P)
-    const av = vls(avCols, 8, 1.0)
-    av.position.set(avx, y01 + 0.3, 0)
-    group.add(av)
+    const c1 = 4 + vlsLv
+    const c2 = 6 + vlsLv
+    const wAll = (c1 + c2) * 1.0 + 0.8
+    put(group, block(chamferRect(avx - wAll / 2 - 0.8, avx + wAll / 2 + 0.8, 4.6, 0.6, 0.6), y01, 0.5, 0.2), P)
+    const av1 = vls(c1, 8, 1.0)
+    av1.position.set(avx + wAll / 2 - c1 / 2, y01 + 0.3, 0)
+    group.add(av1)
+    const av2 = vls(c2, 8, 1.0)
+    av2.position.set(avx - wAll / 2 + c2 / 2, y01 + 0.3, 0)
+    group.add(av2)
   }
 
   // 격납고(01갑판 안) 위 근접 방어
-  if (!b2 || ciwsLv >= 1) {
-    const ch = ciwsLv >= 1 ? (b2 ? ciwsGun() : ciwsHeavy()) : ciwsGun()
+  // 뒤 근접방어: 1차형 골키퍼(공개 제원 1문), 2차형 팰렁스(공개 제원 2문 중 1문)
+  {
+    const ch = b2 ? ciwsGun() : ciwsHeavy()
     ch.position.set(-53, y01, 0)
     group.add(ch)
   }
