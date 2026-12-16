@@ -376,3 +376,25 @@ button:disabled { cursor: not-allowed; opacity: .42; }
 .fleet-list-mini li small { grid-column: 1; color: #8aa3b8; }
 .fleet-list-mini li em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; color: #cfe3f5; font-size: .72rem; }
 .fleet-list-mini li[data-flag="true"] b { color: #ffd166; }
+
+/* RTS식 조작: 박스 선택·무장 패널·표적 지정 */
+.select-box { position: fixed; z-index: 50; border: 1.5px solid #7ee08a; background: rgba(126, 224, 138, .12); pointer-events: none; }
+.weapons { margin-top: .4rem; display: grid; gap: .22rem; }
+.weapons h4 { margin: 0 0 .1rem; font-size: .76rem; color: #cfe3f5; }
+.weapons h4 small { color: #8aa3b8; font-weight: 400; margin-left: .3rem; }
+.wpn-row { display: grid; grid-template-columns: 5.6rem 1fr auto; gap: .4rem; align-items: center; text-align: left; font: inherit; font-size: .76rem; color: #e6f1fb;
+  padding: .28rem .45rem; border-radius: 8px; border: 1px solid rgba(160, 200, 235, .22); background: rgba(10, 24, 38, .5); }
+button.wpn-row { cursor: pointer; border-color: rgba(255, 107, 94, .45); }
+button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255, 107, 94, .18); border-color: #ff6b5e; }
+.wpn-row b { color: #ffb0a8; font-weight: 700; }
+.wpn-row.passive b { color: #9fd1ff; }
+.wpn-row em { font-style: normal; color: #b9cde0; white-space: nowrap; }
+.designated { margin: .3rem 0 0; font-size: .76rem; color: #ffd166; }
+/* 넓은 화면: 함 정보·무장 패널을 오른쪽 옆 패널로 빼서 지도를 가리지 않게(app.js가 dock 밖으로 옮김) */
+@media (min-width: 1100px) {
+  #ui .battle-ui > .unit-card { position: absolute; right: .8rem; top: 4.2rem; width: 21rem; max-height: calc(100% - 6rem); overflow: auto; pointer-events: auto;
+    padding: .7rem .8rem; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+  #ui .battle-ui > .unit-card:has(> p.muted) { display: none; }
+  .wpn-row { grid-template-columns: 5rem 1fr; }
+  .wpn-row em { grid-column: 1 / -1; }
+}

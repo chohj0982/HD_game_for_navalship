@@ -190,11 +190,13 @@ function hexRing(inner, outer) {
 
 // ── 세계 ──────────────────────────────────────────────
 export class World {
-  constructor(canvas, overlay, { onPick, onHover } = {}) {
+  constructor(canvas, overlay, { onPick, onHover, onCommand, onBox } = {}) {
     this.canvas = canvas
     this.overlay = overlay
     this.onPick = onPick
     this.onHover = onHover
+    this.onCommand = onCommand
+    this.onBox = onBox
     this.mobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, this.mobile ? 1.5 : 2))
@@ -474,6 +476,52 @@ export class World {
       g.add(ring)
       g.position.copy(p)
       this.mineGroup.add(g)
+    }
+  }
+
+  /** 화면 사각형 안에 보이는 함 id 목록(박스 선택) */
+  unitsInRect(x0, y0, x1, y1) {
+    const rect = this.canvas.getBoundingClientRect()
+    const v = new THREE.Vector3()
+    const out = []
+    for (const [id, entry] of this.units) {
+      if (!entry.holder.visible) continue
+      v.setFromMatrixPosition(entry.holder.matrixWorld)
+      v.project(this.camera)
+      const sx = rect.left + ((v.x + 1) / 2) * rect.width
+      const sy = rect.top + ((1 - v.y) / 2) * rect.height
+      if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) out.push(id)
+    }
+    return out
+  }
+
+  /** 레이더·소나·무장 사거리 원: [{cell, range(칸), color, fill}] */
+  setRanges(list = []) {
+    if (!this.rangeGroup) {
+      this.rangeGroup = new THREE.Group()
+      this.scene.add(this.rangeGroup)
+    }
+    const sig = list.map((r) => `${r.cell.c},${r.cell.r},${r.range},${r.color}`).join('|')
+    if (sig === this.rangeSig) return
+    this.rangeSig = sig
+    for (const c of this.rangeGroup.children) c.geometry.dispose()
+    this.rangeGroup.clear()
+    const step = HEX * SQRT3
+    for (const [i, r] of list.entries()) {
+      if (!(r.range > 0)) continue
+      const { x, z } = cellCenter(r.cell, HEX)
+      const R = r.range * step + step * 0.45
+      const ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.45, R + 0.45, 120), new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.85, depthWrite: false }))
+      ring.rotation.x = -Math.PI / 2
+      ring.position.set(x, 0.45 + i * 0.02, z)
+      ring.renderOrder = 5
+      this.rangeGroup.add(ring)
+      if (r.fill) {
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 120), new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.06, depthWrite: false }))
+        disc.rotation.x = -Math.PI / 2
+        disc.position.set(x, 0.4 + i * 0.02, z)
+        this.rangeGroup.add(disc)
+      }
     }
   }
 
@@ -1087,10 +1135,25 @@ export class World {
     const pointers = new Map()
     let drag = null
     let pinch = null
+    el.addEventListener('contextmenu', (e) => e.preventDefault())
+    let boxEl = null
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId)
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (pointers.size === 1) drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone() }
+      if (pointers.size === 1) {
+        // 오른쪽 버튼 = 명령(이동·공격), Shift+왼쪽 끌기 = 박스 선택, 터치 길게 누르기 = 명령
+        drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone(), right: e.button === 2, box: e.button === 0 && e.shiftKey && !this.showcase }
+        if (e.pointerType === 'touch' && !this.showcase) {
+          const d = drag
+          d.timer = setTimeout(() => {
+            if (drag === d && d.moved <= 8) {
+              d.used = true
+              const cell = this.cellAt(d.x, d.y)
+              if (cell) this.onCommand?.(cell)
+            }
+          }, 480)
+        }
+      }
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()]
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: this.view.dist }
@@ -1118,6 +1181,20 @@ export class World {
         drag.lx = e.clientX
         return
       }
+      if (drag && (drag.box || drag.right) && !this.showcase) {
+        const dx = e.clientX - drag.x
+        const dy = e.clientY - drag.y
+        drag.moved = Math.max(drag.moved, Math.hypot(dx, dy))
+        if (drag.box && drag.moved > 6) {
+          if (!boxEl) {
+            boxEl = document.createElement('div')
+            boxEl.className = 'select-box'
+            document.body.appendChild(boxEl)
+          }
+          Object.assign(boxEl.style, { left: `${Math.min(drag.x, e.clientX)}px`, top: `${Math.min(drag.y, e.clientY)}px`, width: `${Math.abs(dx)}px`, height: `${Math.abs(dy)}px` })
+        }
+        return
+      }
       if (drag && !this.showcase) {
         const dx = e.clientX - drag.x
         const dy = e.clientY - drag.y
@@ -1134,9 +1211,16 @@ export class World {
     const up = (e) => {
       if (!pointers.has(e.pointerId)) return
       pointers.delete(e.pointerId)
-      if (drag && drag.moved <= 6 && pointers.size === 0 && !pinch) {
+      if (drag?.timer) clearTimeout(drag.timer)
+      if (boxEl) {
+        boxEl.remove()
+        boxEl = null
+      }
+      if (drag?.box && drag.moved > 6 && pointers.size === 0) {
+        this.onBox?.(this.unitsInRect(Math.min(drag.x, e.clientX), Math.min(drag.y, e.clientY), Math.max(drag.x, e.clientX), Math.max(drag.y, e.clientY)))
+      } else if (drag && !drag.used && drag.moved <= 6 && pointers.size === 0 && !pinch) {
         const cell = this.cellAt(e.clientX, e.clientY)
-        if (cell) this.onPick?.(cell)
+        if (cell) (drag.right ? this.onCommand : this.onPick)?.(cell)
       }
       if (pointers.size === 0) {
         this.dragging = false
