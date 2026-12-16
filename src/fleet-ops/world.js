@@ -13,6 +13,7 @@ import { buildTerrain } from './terrain.js'
 import { buildSubLite } from './subLite.js'
 import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
 import { depthCharges, heloSortie } from './asw.js'
+import { patrolPlaneRun } from './mpa.js'
 import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
 
 export const HEX = 10
@@ -292,6 +293,7 @@ export class World {
   setMission(mission) {
     this.mission = mission
     if (this.mineGroup) this.setMines([])
+    if (this.buoyFieldGroup) this.setSonobuoys([])
     disposeTree(this.mapGroup)
     this.mapGroup.clear()
     this.ocean.uniforms.uShore.value?.dispose?.()
@@ -860,6 +862,94 @@ export class World {
       if (event.killed && targetEntry) this.sinkUnit(targetEntry, event.weapon)
       return wait(event.killed ? 1400 : 420)
     })
+  }
+
+  /** 궁극기: 대잠초계기 출동. 카메라를 넓게 잡고 화면 위·아래 띠와 제목을 띄운다. */
+  async animateUlt(ev) {
+    const strip = document.createElement('div')
+    strip.className = 'ult-cine'
+    strip.innerHTML = '<i></i><b>대잠초계기 출동</b><small>소노부이 장벽 · 경어뢰 투하</small><i></i>'
+    this.overlay.appendChild(strip)
+    requestAnimationFrame(() => strip.classList.add('on'))
+    const keepDist = this.view.dist
+    this.focusOn(ev.cell, Math.max(120, Math.min(keepDist, 170)))
+    for (const s of ev.strikes) {
+      const te = this.units.get(s.target)
+      if (te) te.holder.visible = true
+    }
+    const landed = []
+    await patrolPlaneRun(this, ev, {
+      cellPos: (cell) => this.cellPos(cell, 0),
+      unitPos: (id) => this.worldPos(id, 0),
+      onBuoy: (cell) => {
+        landed.push(cell)
+        this.buoyPing(cell)
+      },
+      // 카메라가 초계 구역을 잡은 채로 초계기 쪽으로 살짝 따라간다
+      onMove: (p) => {
+        if (this.camAnim) return
+        const want = this.cellPos(ev.cell, 0).lerp(p.clone().setY(0), 0.3)
+        this.target.lerp(want, 0.04)
+      },
+    })
+    for (const id of ev.revealed) {
+      if (!ev.strikes.some((s) => s.target === id)) this.floatText(this.worldPos(id, 2), '초계기 탐지!', 'spot')
+    }
+    for (const s of ev.strikes) {
+      const at = this.worldPos(s.target, 0.3)
+      this.floatText(at, `-${s.dmg}`, s.killed ? 'kill' : 'hit')
+      const te = this.units.get(s.target)
+      if (s.killed && te) this.sinkUnit(te, 'asw')
+    }
+    strip.classList.remove('on')
+    setTimeout(() => strip.remove(), 600)
+    await wait(ev.strikes.some((s) => s.killed) ? 1200 : 500)
+  }
+
+  /** 소노부이 입수 지점에 음파 고리 한 번. */
+  buoyPing(cell) {
+    shockRing(this, this.cellPos(cell, 0), 7, '#6fe3ff', 1.2)
+  }
+
+  /** 남아 있는 소노부이 장벽: 칸마다 주황 부이와 천천히 퍼지는 하늘색 고리. fields = [{cells, until}] */
+  setSonobuoys(fields = []) {
+    if (!this.buoyFieldGroup) {
+      this.buoyFieldGroup = new THREE.Group()
+      this.scene.add(this.buoyFieldGroup)
+      this.sbGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.9, 10)
+      this.sbMat = new THREE.MeshStandardMaterial({ color: '#f1a43a', roughness: 0.5, emissive: '#5a2a00', emissiveIntensity: 0.4 })
+      this.sbAnt = new THREE.CylinderGeometry(0.04, 0.04, 1.4, 5)
+      this.effects.push({
+        update: () => {
+          const t = performance.now() / 1000
+          for (const r of this.buoyFieldGroup.children) {
+            if (!r.userData.pulse) continue
+            const k = (t * 0.45 + r.userData.phase) % 1
+            r.scale.setScalar(0.4 + k * 1.6)
+            r.material.opacity = 0.55 * (1 - k)
+          }
+          return false
+        },
+      })
+    }
+    const sig = fields.map((f) => f.cells.map((c) => `${c.c},${c.r}`).join(';')).join('|')
+    if (sig === this.sbSig) return
+    this.sbSig = sig
+    for (const c of this.buoyFieldGroup.children) if (c.userData.pulse) c.material.dispose()
+    this.buoyFieldGroup.clear()
+    fields.forEach((f, fi) => f.cells.forEach((cell, i) => {
+      const p = this.cellPos(cell, 0)
+      const b = new THREE.Mesh(this.sbGeo, this.sbMat)
+      b.position.copy(p).add(new THREE.Vector3(2.2, 0.25, -1.4))
+      const ant = new THREE.Mesh(this.sbAnt, this.sbMat)
+      ant.position.y = 1.1
+      b.add(ant)
+      this.buoyFieldGroup.add(b)
+      const ring = new THREE.Mesh(new THREE.RingGeometry(HEX * 0.7, HEX * 0.76, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6fe3ff', transparent: true, opacity: 0.4, depthWrite: false }))
+      ring.position.copy(p).setY(0.3)
+      ring.userData = { pulse: true, phase: (i * 0.13 + fi * 0.37) % 1 }
+      this.buoyFieldGroup.add(ring)
+    }))
   }
 
   /** 대잠헬기 출격 연출(탐지와 경어뢰). */

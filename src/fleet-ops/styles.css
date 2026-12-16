@@ -398,3 +398,27 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
   .wpn-row { grid-template-columns: 5rem 1fr; }
   .wpn-row em { grid-column: 1 / -1; }
 }
+
+/* 궁극기: 대잠초계기 버튼(게이지가 왼쪽부터 차오름) */
+#ui .hud .ult { position: relative; overflow: hidden; display: grid; justify-items: start; line-height: 1.05; min-width: 8.6rem; padding: .38rem .8rem; border-radius: 999px;
+  border: 1px solid #ffd16655; background: #0a2236; color: #e9f4ff; font: inherit; cursor: pointer; }
+#ui .hud .ult .ult-fill { position: absolute; inset: 0; width: var(--fill, 0%); background: linear-gradient(90deg, #1f5f8f, #3aa0d8); transition: width .5s ease; }
+#ui .hud .ult b, #ui .hud .ult small { position: relative; }
+#ui .hud .ult b { font-size: .86rem; letter-spacing: -.01em; }
+#ui .hud .ult small { font-size: .7rem; font-weight: 800; color: #cfe6f7; }
+#ui .hud .ult[data-ready="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px #ffd16644, 0 0 18px #ffd16677; animation: pulse 1.2s infinite; }
+#ui .hud .ult[data-ready="true"] .ult-fill { background: linear-gradient(90deg, #d39b1f, #ffd166); }
+#ui .hud .ult[data-ready="true"] b, #ui .hud .ult[data-ready="true"] small { color: #1b1300; }
+#ui .hud .ult[aria-pressed="true"] { outline: 2px solid #fff; }
+@media (max-width: 640px) { #ui .hud .ult { min-width: 0; padding: .32rem .6rem; } #ui .hud .ult b { font-size: .76rem; } }
+
+/* 궁극기 연출: 화면 위아래 띠와 제목 */
+.ult-cine { position: absolute; inset: 0; pointer-events: none; z-index: 5; text-align: center; }
+.ult-cine i { position: absolute; left: 0; right: 0; height: 0; background: #000d; transition: height .45s ease; }
+.ult-cine i:first-child { top: 0; }
+.ult-cine i:last-child { bottom: 0; }
+.ult-cine.on i { height: 8vh; }
+.ult-cine b { position: absolute; left: 0; right: 0; top: calc(8vh + 1.2rem); font-size: clamp(1.4rem, 3.2vw, 2.4rem); font-weight: 900; color: #ffd166; letter-spacing: .04em; text-shadow: 0 3px 14px #000, 0 0 24px #ffb84d88; opacity: 0; transform: translateY(-8px); transition: opacity .4s ease .15s, transform .4s ease .15s; }
+.ult-cine small { position: absolute; left: 0; right: 0; top: calc(8vh + 4.4rem); font-size: clamp(.8rem, 1.4vw, 1rem); font-weight: 800; color: #d8ecfa; text-shadow: 0 2px 8px #000; opacity: 0; transition: opacity .4s ease .3s; }
+.ult-cine.on b { opacity: 1; transform: none; }
+.ult-cine.on small { opacity: 1; }
