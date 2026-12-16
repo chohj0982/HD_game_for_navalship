@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { BUDGET, DEFAULT_FLEET, MISSIONS, fleetCost, shipStats } from './data.js'
+import { BUDGET, DEFAULT_FLEET, HULLS, MISSIONS, fleetCost, shipStats } from './data.js'
 import { distance, neighbors } from './hex.js'
 import * as sim from './sim.js'
 import { attack, autoSide, damage, endTurn, grade, newBattle, reachable, threatCells, unitById, useSkill, visibleTo } from './sim.js'
@@ -240,4 +240,52 @@ test('우클릭 공격: 사거리 밖이면 다가가서 쏘고, 못 닿으면 �
     }
   }
   assert.ok(sim.weaponList(u).some((w) => w.id === 'S'), '무장 목록에 대함 공격')
+})
+
+test('잠수함 4종이 모두 설계실에 있고 3D 함급과 이어진다', () => {
+  for (const hull of ['ss18', 'ss', 'ssn', 'ssx']) {
+    const s = shipStats({ hull, up: {}, tail: 'plus' })
+    assert.ok(s.hp > 0 && s.sonar > 0, hull)
+    assert.equal(HULLS[hull].kind, 'sub')
+  }
+  assert.deepEqual(['ss18', 'ss', 'ssn', 'ssx'].map((h) => HULLS[h].subClass), ['k1800', 'k3000', 'n', 'x'])
+})
+
+test('바로 옆 잠수함에는 폭뢰(대잠 +2), 멀면 대잠 어뢰', () => {
+  const st = newBattle(mission('hunt'), DEFAULT_FLEET)
+  const ship = st.units.find((u) => u.side === 'blue' && u.kind === 'surface' && u.stats.atkU > 0)
+  const sub = st.units.find((u) => u.side === 'red' && u.kind === 'sub')
+  const near = neighbors(sub.pos).find((n) => !st.units.some((u) => u.pos.c === n.c && u.pos.r === n.r) && n.c >= 0 && n.r >= 0)
+  ship.pos = { ...near }
+  sub.revealed = 2
+  assert.equal(sim.weaponOf(ship, sub), 'depth')
+  assert.equal(sim.previewAttack(st, ship, sub).depth, true)
+  const hp = sub.hp
+  const ev = attack(st, ship.id, sub.id)
+  assert.equal(ev.weapon, 'depth')
+  assert.equal(hp - sub.hp, Math.min(hp, ship.stats.atkU + sim.DEPTH_BONUS))
+  assert.equal(st.tally.depthHits, 1)
+  assert.equal(sim.weaponOf({ ...ship, pos: { c: sub.pos.c + 3, r: sub.pos.r } }, sub), 'asw')
+  assert.ok(sim.weaponList(ship).some((w) => w.id === 'D'))
+})
+
+test('대잠헬기는 4칸 안 잠수함을 2턴 드러내고 가장 가까운 한 척에 경어뢰를 떨어뜨린다', () => {
+  const st = newBattle(mission('hunt'), [{ hull: 'ffg', up: {}, name: '헬기함' }])
+  const ffg = unitById(st, 'b0')
+  const sub = st.units.find((u) => u.side === 'red' && u.kind === 'sub')
+  const near = neighbors(sub.pos).map((n) => neighbors(n)).flat().find((n) => distance(n, sub.pos) === 2 && n.c >= 0 && n.r >= 0 && !st.units.some((u) => u.pos.c === n.c && u.pos.r === n.r))
+  ffg.pos = { ...near }
+  const hp = sub.hp
+  const ev = useSkill(st, ffg.id)
+  assert.ok(ev.strike)
+  assert.equal(ev.strike.target, sub.id)
+  assert.equal(sub.revealed, 2)
+  assert.equal(hp - sub.hp, Math.min(hp, sim.heloDamage(ffg)))
+  assert.ok(sim.weaponList(ffg).some((w) => w.id === 'H'))
+  // 4칸 밖이면 아무것도 못 찾는다
+  const st2 = newBattle(mission('hunt'), [{ hull: 'ffg', up: {}, name: '헬기함' }])
+  const far = unitById(st2, 'b0')
+  far.pos = { c: 0, r: 0 }
+  for (const u of st2.units) if (u.side === 'red' && u.kind === 'sub' && distance(u.pos, far.pos) <= 4) u.pos = { c: 12, r: 8 }
+  assert.equal(useSkill(st2, far.id).strike, null)
 })

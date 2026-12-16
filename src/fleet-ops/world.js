@@ -14,6 +14,7 @@ import { AUX_TYPES, buildAuxShip } from './auxships.js'
 import { buildTerrain } from './terrain.js'
 import { buildSubLite } from './subLite.js'
 import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.js'
+import { depthCharges, heloSortie } from './asw.js'
 import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
 
 export const HEX = 10
@@ -659,8 +660,8 @@ export class World {
     } else if (HULLS[unit.hull].kind === 'sub') {
       const cls = SUB_CLASSES[HULLS[unit.hull].subClass]
       const tail = unit.design?.tail ?? cls.tail
-      if (!this.showcase) {
-        // 전투 지도: 가벼운 모델(고해상도 모델은 한 척에 약 20만 삼각형)
+      if (!this.showcase && this.mobile) {
+        // 휴대폰 전투 지도: 가벼운 모델(고해상도 모델은 한 척에 약 20만 삼각형). PC는 설계실과 같은 고해상도 모델.
         model = cachedModel(`sublite|${cls.id}|${tail}|${unit.side}`, () => {
           const m = buildSubLite(cls, { tail, team: unit.side })
           return mergeStatic(m, [m.userData.spinner])
@@ -684,8 +685,8 @@ export class World {
         built.group.userData.spinner = built.spinner
         return mergeStatic(built.group, [built.spinner, built.bubbles])
       }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
-      scale = (cls.id === 'n' ? 12.2 : 10.6) / cls.length
-      y = -cls.beam * 0.62 * scale
+      scale = ({ n: 12.2, x: 11.8, k3000: 10.6, k1800: 8.6 }[cls.id] ?? 10.6) / cls.length
+      y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
     } else {
       const look = HULLS[unit.hull].look
       const up = visualUp(unit)
@@ -959,13 +960,27 @@ export class World {
     this.faceTo(event.id, event.target)
     const targetEntry = this.units.get(event.target)
     if (targetEntry) targetEntry.holder.visible = true
-    const done = event.weapon === 'torpedo' ? this.torpedo(from, to) : event.weapon === 'asw' ? this.aswStrike(from, to) : this.missile(from, to)
+    const done = event.weapon === 'torpedo' ? this.torpedo(from, to) : event.weapon === 'depth' ? depthCharges(this, event.id, event.target) : event.weapon === 'asw' ? this.aswStrike(from, to) : this.missile(from, to)
     return done.then(() => {
-      this.impact(to, event.weapon, event.killed, targetEntry)
+      if (event.weapon === 'depth') this.floatText(to.clone().setY(4), '폭뢰 명중!', 'spot')
+      else this.impact(to, event.weapon, event.killed, targetEntry)
       this.floatText(to, `-${event.dmg}`, event.killed ? 'kill' : 'hit')
       if (event.killed && targetEntry) this.sinkUnit(targetEntry, event.weapon)
       return wait(event.killed ? 1400 : 420)
     })
+  }
+
+  /** 대잠헬기 출격 연출(탐지와 경어뢰). */
+  async animateHelo(ev) {
+    const te = ev.strike && this.units.get(ev.strike.target)
+    if (te) te.holder.visible = true
+    await heloSortie(this, ev, 4, HEX)
+    if (ev.strike) {
+      const to = this.worldPos(ev.strike.target, 0.3)
+      this.floatText(to, `-${ev.strike.dmg}`, ev.strike.killed ? 'kill' : 'hit')
+      if (ev.strike.killed && te) this.sinkUnit(te, 'asw')
+      await wait(ev.strike.killed ? 1200 : 300)
+    }
   }
 
   missile(from, to) {

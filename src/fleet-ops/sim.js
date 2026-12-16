@@ -279,8 +279,8 @@ export function attack(state, unitId, targetId) {
   const target = unitById(state, targetId)
   if (!unit || !target || unit.acted || state.over) return null
   if (!targetsFrom(state, unit).includes(target)) return null
-  const raw = damage(unit.stats, unit, target)
   const weapon = weaponOf(unit, target)
+  const raw = damage(unit.stats, unit, target) + (weapon === 'depth' ? DEPTH_BONUS : 0)
   const salvo = weapon === 'missile' ? interceptSalvo(state, unit, target, raw) : null
   const dmg = salvo ? salvo.dmg : raw
   target.hp = Math.max(0, target.hp - dmg)
@@ -291,6 +291,7 @@ export function attack(state, unitId, targetId) {
   if (unit.side === 'blue') {
     state.tally.hits += 1
     if (unit.kind === 'sub') state.tally.subHits += 1
+    if (weapon === 'depth') state.tally.depthHits = (state.tally.depthHits ?? 0) + 1
     state.tally.bonusDamage += Math.max(0, dmg - damage(unit.base, unit, target))
   } else if (!target.convoy || target.static) {
     state.tally.blocked += Math.max(0, damage(unit.stats, unit, target, target.base) - dmg)
@@ -429,8 +430,13 @@ export function dashUnit(state, unitId) {
 
 export function weaponOf(unit, target) {
   if (unit.kind === 'sub') return 'torpedo'
-  if (target.kind === 'sub') return 'asw'
+  if (target.kind === 'sub') return distance(unit.pos, target.pos) <= 1 ? 'depth' : 'asw'
   return 'missile'
+}
+
+/** 대잠헬기 경어뢰 피해: 모함 대잠 능력에서 1 뺀 값, 최소 2. */
+export function heloDamage(unit) {
+  return Math.max(2, unit.stats.atkU - 1)
 }
 
 export function waitUnit(state, unitId) {
@@ -692,22 +698,30 @@ export function grade(state) {
 }
 
 // ── 함장 지휘(함마다 한 판에 한 번, 행동을 쓰지 않음) ───────────────
+/** 대잠헬기: 디핑 소나로 4칸 안 잠수함을 2턴 드러내고, 가장 가까운 한 척에 경어뢰를 떨어뜨린다. */
+export const HELO_RANGE = 4
+const HELO_TEXT = '대잠헬기가 날아가 4칸 안 잠수함을 디핑 소나로 찾아 2턴 드러내고, 가장 가까운 한 척에 경어뢰를 떨어뜨려요'
+/** 폭뢰: 바로 옆(1칸) 잠수함에게만, 대잠 피해 +2. */
+export const DEPTH_BONUS = 2
+
 export const SKILLS = {
   ddg: { id: 'aegis', name: '방공 우산', text: '이번 턴 동안 2칸 안 아군의 방어 +2' },
-  dda: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
-  ffg: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
+  dda: { id: 'helo', name: '대잠헬기 출격', text: HELO_TEXT },
+  ffg: { id: 'helo', name: '대잠헬기 출격', text: HELO_TEXT },
   ss: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
-  fs: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
+  fs: { id: 'helo', name: '대잠헬기 출격', text: HELO_TEXT },
   opv: { id: 'drone', name: '무인기 감시', text: '이번 턴 레이더 +3, 4칸 안 숨은 잠수함도 드러내요' },
   cg: { id: 'rescue', name: '구조·응급 수리', text: '2칸 안 아군의 내구를 2씩 회복(최대치까지)', repeat: true },
   aor: { id: 'ras', name: '해상 보급', text: '바로 옆 아군의 유도탄·연료를 가득 채우고 내구 +1', repeat: true },
   ff1: { id: 'guns', name: '쌍함포 사격', text: '이번 턴 대함 +2(앞뒤 함포 2문 일제 사격)' },
-  ffe: { id: 'helo', name: '헬기 탐색', text: '4칸 안에 숨은 잠수함을 이번 턴 동안 드러내요' },
+  ffe: { id: 'helo', name: '대잠헬기 출격', text: HELO_TEXT },
   ml: { id: 'mines', name: '기뢰 부설', text: '둘레 칸에 기뢰를 깔아요. 적 수상함이 지나가면 3 피해를 입고 멈춰요' },
   lst: { id: 'landing', name: '상륙정·헬기 지원', text: '2칸 안 아군 방어 +1(이번 턴)·내구 +1' },
   ath: { id: 'medical', name: '병원선 모드', text: '3칸 안 아군 내구 +3(최대치까지)' },
   aoe: { id: 'ras', name: '해상 보급', text: '바로 옆 아군의 유도탄·연료를 가득 채우고 내구 +1', repeat: true },
   ssn: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
+  ss18: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
+  ssx: { id: 'silent', name: '무음 항주', text: '이번 턴 정숙 +2, 아직 안 움직였다면 기동 +1' },
 }
 
 export function skillOf(unit) {
@@ -733,15 +747,33 @@ export function useSkill(state, unitId) {
   state.skillsUsed[unit.id] = skill.repeat ? state.round : true
   if (unit.side === 'blue') state.tally.skills += 1
   const affected = []
+  let strike = null
   if (skill.id === 'aegis') {
     for (const ally of alive(state, unit.side)) if (distance(ally.pos, unit.pos) <= 2) {
       buff(state, ally, 'def', 2)
       affected.push(ally.id)
     }
   } else if (skill.id === 'helo') {
-    for (const foe of alive(state, other(unit.side))) if (foe.kind === 'sub' && distance(foe.pos, unit.pos) <= 4) {
-      foe.revealed = Math.max(foe.revealed, 1)
+    const found = alive(state, other(unit.side)).filter((foe) => foe.kind === 'sub' && distance(foe.pos, unit.pos) <= HELO_RANGE)
+    for (const foe of found) {
+      foe.revealed = Math.max(foe.revealed, 2)
       affected.push(foe.id)
+    }
+    const prey = found.sort((a, b) => distance(a.pos, unit.pos) - distance(b.pos, unit.pos) || a.hp - b.hp)[0]
+    if (prey) {
+      const dmg = heloDamage(unit)
+      prey.hp = Math.max(0, prey.hp - dmg)
+      strike = { target: prey.id, dmg, killed: false }
+      if (unit.side === 'blue') {
+        state.tally.heloHits = (state.tally.heloHits ?? 0) + 1
+        state.tally.hits += 1
+      }
+      if (prey.hp <= 0) {
+        prey.disabled = true
+        strike.killed = true
+        if (unit.side === 'blue') state.tally.kills += 1
+        else state.tally.losses += 1
+      }
     }
   } else if (skill.id === 'drone') {
     buff(state, unit, 'radar', 3)
@@ -792,8 +824,10 @@ export function useSkill(state, unitId) {
     if (!unit.moved) buff(state, unit, 'move', 1)
     affected.push(unit.id)
   }
-  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} 지휘: ${skill.name}${skill.id === 'helo' ? ` (잠수함 ${affected.length}척 발견)` : ''}` })
-  return { type: 'skill', id: unit.id, skill: skill.id, affected }
+  const heloNote = skill.id === 'helo' ? ` (잠수함 ${affected.length}척 발견${strike ? ` · 경어뢰 ${strike.dmg} 피해${strike.killed ? ' · 무력화 판정' : ''}` : ''})` : ''
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} 지휘: ${skill.name}${heloNote}` })
+  if (strike) checkEnd(state)
+  return { type: 'skill', id: unit.id, skill: skill.id, affected, strike }
 }
 
 /** 다음 대항군 턴에 공격받을 수 있는 칸(보이는 적 기준). 위협 예고 표시용. */
@@ -813,9 +847,10 @@ export function threatCells(state, side = 'blue', onlyId = null) {
   return out
 }
 
-export function previewAttack(state, unit, target) {
-  const dmg = damage(unit.stats, unit, target)
-  return { dmg, kill: dmg >= target.hp, reveal: unit.kind === 'sub' }
+export function previewAttack(state, unit, target, cell = unit.pos) {
+  const depth = unit.kind !== 'sub' && target.kind === 'sub' && distance(cell, target.pos) <= 1
+  const dmg = damage(unit.stats, unit, target) + (depth ? DEPTH_BONUS : 0)
+  return { dmg, kill: dmg >= target.hp, reveal: unit.kind === 'sub', depth }
 }
 
 // ── 함대 지휘: 여러 척을 한 번에 움직이고 쏘기 ─────────────────
@@ -1019,7 +1054,9 @@ export function weaponList(unit) {
   const s = unit.stats
   const out = []
   if (s.atkS > 0) out.push({ id: 'S', kind: unit.kind === 'sub' ? '어뢰(대함)' : '대함', dmg: s.atkS, range: s.range, aim: 'surface' })
-  if (s.atkU > 0) out.push({ id: 'U', kind: unit.kind === 'sub' ? '어뢰(대잠)' : '대잠', dmg: s.atkU, range: s.rangeU, aim: 'sub' })
+  if (s.atkU > 0) out.push({ id: 'U', kind: unit.kind === 'sub' ? '어뢰(대잠)' : '대잠(어뢰·로켓)', dmg: s.atkU, range: s.rangeU, aim: 'sub' })
+  if (s.atkU > 0 && unit.kind !== 'sub') out.push({ id: 'D', kind: '폭뢰 투하', dmg: s.atkU + DEPTH_BONUS, range: 1, aim: 'sub', note: '바로 옆 잠수함에게 자동' })
+  if (SKILLS[unit.hull]?.id === 'helo') out.push({ id: 'H', kind: '대잠헬기 경어뢰', dmg: heloDamage(unit), range: HELO_RANGE, note: '지휘(Q)로 출격, 한 판 1회' })
   for (const l of unit.defense?.layers ?? []) {
     out.push({ id: `L:${l.id}`, kind: l.role === 'mid' ? '탄도탄 요격(중간)' : l.role === 'area' ? '함대공(구역)' : '함대공(근접)', name: l.name, range: l.role === 'mid' ? '지도 전체' : l.range, ammo: l.ammo, pk: l.pkTbm > 0 && l.role === 'mid' ? l.pkTbm : l.pkAir })
   }
