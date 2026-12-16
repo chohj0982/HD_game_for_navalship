@@ -462,3 +462,22 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
 .rt-clock[data-warn="true"] { border-color: #f87171; }
 .rt-clock[data-warn="true"] i { background: rgba(248, 113, 113, .3); }
 .rt-clock[data-paused="true"] b { opacity: .55; }
+
+/* 휴대폰 전투 화면: 위 HUD는 두 줄로, 아래 패널은 지도를 덜 가리게 */
+@media (max-width: 760px) {
+  #ui .hud { flex-wrap: wrap; row-gap: .3rem; padding: .4rem .5rem; }
+  #ui .hud-title b, #ui .hud button, #ui .actions button { white-space: nowrap; }
+  #ui .hud-title b { font-size: .9rem; }
+  #ui .hud .ult { order: 5; }
+  #ui .rt-clock { order: 6; min-width: 0; }
+  #ui .hud [data-act="view"], #ui .hud [data-act="threat"], #ui .hud [data-act="ranges"], #ui .hud [data-act="sound"] { order: 7; }
+  #ui .dock .unit-card { max-height: 19vh; overflow: auto; overscroll-behavior: contain; }
+  #ui .weapons h4 small { display: none; }
+  #ui .actions { display: flex; flex-wrap: wrap; }
+  #ui .actions > button { flex: 1 1 auto; }
+  #ui .actions > button[hidden] { display: none; }
+  #ui .hint { font-size: .74rem; }
+}
+@media (max-width: 760px) {
+  #ui .fleet-bar .form-pick[data-on="false"] { display: none; }
+}

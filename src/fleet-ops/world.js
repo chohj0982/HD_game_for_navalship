@@ -1269,6 +1269,7 @@ export class World {
     const needW = (w * 0.5) / Math.tan(fov / 2) / aspect
     const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(fitTilt)
     this.view.fitDist = Math.max(needW, needH) * (portrait ? 0.5 : 1.02)
+    this.view.fullDist = Math.max(needW, needH) * (portrait ? 0.8 : 1.02)
     this.view.minDist = 36
     this.view.maxDist = Math.max(needW, needH) * 1.3
     // 사용자가 시점을 바꿔 둔 상태면 기울기·거리는 그대로
@@ -1285,7 +1286,7 @@ export class World {
     this.camMode = mode
     const from = { ...this.view }
     const fitTilt = this.view.fitTilt ?? 1.02
-    const to = mode === 'tactical' ? { tilt: 1.42, dist: (this.view.fitDist ?? this.view.dist) * 1.08, yaw: 0 }
+    const to = mode === 'tactical' ? { tilt: 1.42, dist: (this.view.fullDist ?? this.view.fitDist ?? this.view.dist) * 1.08, yaw: 0 }
       : mode === 'close' ? { tilt: 0.36, dist: 62, yaw: this.view.yaw }
         : { tilt: fitTilt, dist: this.view.fitDist ?? this.view.dist, yaw: 0 }
     this.follow = mode === 'close' ? followId : null
