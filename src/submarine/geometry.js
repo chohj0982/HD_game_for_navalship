@@ -218,7 +218,7 @@ function sectionPart(count, t, u0, u1) {
  * 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y. 끝단은 평평하게 막는다.
  * u0~u1로 시위 일부만 만들면 고정 안정판과 움직이는 타판을 나눠 그릴 수 있다.
  */
-export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0.16 }) {
+export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0.16, tipBulb = 0 }) {
   const loop = sectionPart(chordSeg, thick, u0, u1)
   const n = loop.length
   const positions = []
@@ -233,11 +233,13 @@ export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, roo
     const chord = root + (tip - root) * g
     const le = -sweep * g
     const q = y < fh ? Math.min(1.6, 1 - y / fh) : 0
-    const thickK = 1 + 1.4 * q * q
+    // tipBulb: 끝단 와류를 줄이는 윙팁처럼, 바깥 끝 20% 구간에서 두께가 부드럽게 불어난다
+    const tq = tipBulb > 0 ? Math.max(0, (g - 0.8) / 0.2) : 0
+    const thickK = (rootFillet > 0 ? 1 + 1.4 * q * q : 1) * (1 + tipBulb * Math.sin((Math.PI / 2) * tq) ** 2)
     const grow = rootFillet > 0 ? 0.08 * chord * q * q : 0
     for (let i = 0; i < n; i += 1) {
       const [u, z] = loop[i]
-      positions.push(le + grow - u * (chord + 2 * grow), y, z * chord * (rootFillet > 0 ? thickK : 1))
+      positions.push(le + grow - u * (chord + 2 * grow), y, z * chord * thickK)
     }
   }
   for (let j = 0; j < spanSeg; j += 1) {
@@ -247,8 +249,33 @@ export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, roo
       index.push(a, a + n, b, b, a + n, b + n)
     }
   }
+  // 윙팁: 끝을 평평한 부채꼴 대신 둥근 반구처럼 닫는다
+  let rows = spanSeg
+  if (tipBulb > 0) {
+    const last = spanSeg * n
+    const ring = []
+    for (let i = 0; i < n; i += 1) ring.push([positions[(last + i) * 3], positions[(last + i) * 3 + 2]])
+    let cx = 0
+    let cz = 0
+    for (const [x, z] of ring) { cx += x; cz += z }
+    cx /= n
+    cz /= n
+    const capH = Math.max(...ring.map(([, z]) => Math.abs(z - cz))) * 1.1
+    for (let k = 1; k <= 6; k += 1) {
+      const a = (k / 6) * (Math.PI / 2) * 0.92
+      const sc = Math.cos(a)
+      for (const [x, z] of ring) positions.push(cx + (x - cx) * (0.35 + 0.65 * sc), span + capH * Math.sin(a), cz + (z - cz) * sc)
+      const j = spanSeg + k - 1
+      for (let i = 0; i < n; i += 1) {
+        const a0 = j * n + i
+        const b0 = j * n + ((i + 1) % n)
+        index.push(a0, a0 + n, b0, b0, a0 + n, b0 + n)
+      }
+    }
+    rows = spanSeg + 6
+  }
   // 끝단 덮개: 단면 중심에서 부채꼴
-  const tipStart = spanSeg * n
+  const tipStart = rows * n
   let cx = 0
   let cz = 0
   for (let i = 0; i < n; i += 1) {
@@ -256,7 +283,7 @@ export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, roo
     cz += positions[(tipStart + i) * 3 + 2]
   }
   const center = positions.length / 3
-  positions.push(cx / n, span, cz / n)
+  positions.push(cx / n, tipBulb > 0 ? positions[tipStart * 3 + 1] : span, cz / n)
   for (let i = 0; i < n; i += 1) index.push(tipStart + i, center, tipStart + ((i + 1) % n))
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
