@@ -219,3 +219,25 @@ test('집중 사격: 사거리 안의 고른 함들이 한 표적을 차례로 �
   assert.ok(foe.hp < hp || evs.every((e) => e.dmg === 0))
   assert.ok(shooters.filter((u) => evs.some((e) => e.id === u.id)).every((u) => u.acted))
 })
+
+test('우클릭 공격: 사거리 밖이면 다가가서 쏘고, 못 닿으면 표적만 지정한다', () => {
+  const st = newBattle(mission('escort'), DEFAULT_FLEET)
+  const u = sim.combatants(st, 'blue').find((x) => x.kind === 'surface')
+  const foe = st.units.find((x) => x.side === 'red' && x.kind === 'surface')
+  foe.revealed = 3
+  const evs = sim.attackMove(st, u.id, foe.id)
+  const fired = evs.some((e) => e.type === 'attack')
+  if (fired) assert.ok(u.acted)
+  else {
+    assert.equal(u.designated, foe.id, '표적 지정')
+    // 사거리에 들어오면 턴 끝 자동 사격
+    const cell = [...sim.reachable(st, { ...foe, side: 'blue', moved: false, acted: false, stats: { ...foe.stats, move: 3 } }).values()].find((o) => o.steps >= 1 && distance(o.cell, foe.pos) <= u.stats.range)?.cell
+    if (cell) {
+      u.pos = { ...cell }
+      const ev = sim.fireDesignated(st, 'blue')
+      assert.equal(ev.length, 1)
+      assert.equal(u.designated, null)
+    }
+  }
+  assert.ok(sim.weaponList(u).some((w) => w.id === 'S'), '무장 목록에 대함 공격')
+})
