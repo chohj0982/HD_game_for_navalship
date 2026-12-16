@@ -1,6 +1,6 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
-import { BASE_STATS, CONVOY_STATS, HULLS, RED_TYPES, shipStats, sysOf } from './data.js'
+import { BASE_STATS, CONVOY_STATS, HULLS, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
 import { distance, fromAxial, key, neighbors, same, toAxial } from './hex.js'
 import { RED_DEFENSE, defenseProfile } from './systems.js'
 
@@ -666,7 +666,7 @@ export function endTurn(state) {
   // 소노부이 장벽: 남아 있는 동안 둘레 잠수함은 계속 드러난다
   state.sonobuoys = (state.sonobuoys ?? []).filter((f) => f.until > state.round)
   for (const f of state.sonobuoys) for (const foe of alive(state, other(f.side))) {
-    if (foe.kind === 'sub' && distance(foe.pos, f.cell) <= ULT_RADIUS) foe.revealed = Math.max(foe.revealed, 1)
+    if (foe.kind === 'sub' && distance(foe.pos, f.cell) <= (f.radius ?? ULT_RADIUS)) foe.revealed = Math.max(foe.revealed, 1)
   }
   for (const { id, stat, amount } of state.reverts) unitById(state, id).stats[stat] -= amount
   state.reverts = []
@@ -1091,6 +1091,11 @@ function chargeUlt(state, amount) {
   state.ult = Math.min(ULT_MAX, (state.ult ?? 0) + amount)
 }
 
+/** 이번 판 궁극기 기체(설계실에서 고름). */
+export function mpaOf(state) {
+  return MPA_TYPES[state.mpa] ?? MPA_TYPES.p3
+}
+
 export function canUseUlt(state, side = 'blue') {
   return side === 'blue' && state.phase === 'blue' && !state.over && (state.ult ?? 0) >= ULT_MAX
 }
@@ -1105,17 +1110,18 @@ export function usePatrolPlane(state, cell, side = 'blue') {
   if (cell.c < 0 || cell.r < 0 || cell.c >= state.mission.cols || cell.r >= state.mission.rows) return null
   state.ult = 0
   const buoys = ultBuoyCells(state, cell)
-  state.sonobuoys = [...(state.sonobuoys ?? []), { cell: { ...cell }, side, until: state.round + 3 }]
+  const mpa = mpaOf(state)
+  state.sonobuoys = [...(state.sonobuoys ?? []), { cell: { ...cell }, side, until: state.round + 3, radius: mpa.radius }]
   const revealed = []
   for (const foe of alive(state, other(side))) {
-    if (distance(foe.pos, cell) > ULT_RADIUS) continue
+    if (distance(foe.pos, cell) > mpa.radius) continue
     foe.revealed = Math.max(foe.revealed, foe.kind === 'sub' ? 3 : 2)
     revealed.push(foe.id)
   }
-  const subs = alive(state, other(side)).filter((u) => u.kind === 'sub' && distance(u.pos, cell) <= ULT_RADIUS)
-    .sort((a, b) => distance(a.pos, cell) - distance(b.pos, cell) || a.hp - b.hp).slice(0, ULT_TORPEDOES)
+  const subs = alive(state, other(side)).filter((u) => u.kind === 'sub' && distance(u.pos, cell) <= mpa.radius)
+    .sort((a, b) => distance(a.pos, cell) - distance(b.pos, cell) || a.hp - b.hp).slice(0, mpa.torpedoes)
   const strikes = subs.map((sub) => {
-    const dmg = ULT_DMG
+    const dmg = mpa.dmg
     sub.hp = Math.max(0, sub.hp - dmg)
     const hit = { target: sub.id, dmg, killed: false }
     state.tally.hits += 1
@@ -1128,7 +1134,7 @@ export function usePatrolPlane(state, cell, side = 'blue') {
   })
   state.tally.ultUses = (state.tally.ultUses ?? 0) + 1
   state.tally.ultHits = (state.tally.ultHits ?? 0) + strikes.length
-  state.log.push({ round: state.round, side, text: `대잠초계기 출동: 소노부이 ${buoys.length}개 · 발견 ${revealed.length}척${strikes.length ? ` · 경어뢰 ${strikes.length}발 명중${strikes.some((x) => x.killed) ? ' · 무력화 판정' : ''}` : ''}` })
+  state.log.push({ round: state.round, side, text: `${mpa.name} 출동: 소노부이 ${buoys.length}개 · 발견 ${revealed.length}척${strikes.length ? ` · 경어뢰 ${strikes.length}발 명중${strikes.some((x) => x.killed) ? ' · 무력화 판정' : ''}` : ''}` })
   checkEnd(state)
-  return { type: 'ult', side, cell: { ...cell }, buoys, revealed, strikes }
+  return { type: 'ult', side, mpa: mpa.id, cell: { ...cell }, buoys, revealed, strikes }
 }

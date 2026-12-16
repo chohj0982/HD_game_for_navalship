@@ -1,13 +1,13 @@
 // 오션 커맨드: 함대 설계 → 작전 선택 → 육각 격자 턴제 해전 → 결과(훈장·계급·순위).
 import './styles.css'
-import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
+import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MPA_TYPES, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
 import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
-import { COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
+import { SHOW_REAL_CLASS_NAMES, COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
 import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
 import { paintRelief } from '../seafloor/paint.js'
-import { ULT_MAX, ULT_RADIUS, canUseUlt, ultBuoyCells, usePatrolPlane, FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+import { ULT_MAX, mpaOf, canUseUlt, ultBuoyCells, usePatrolPlane, FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -234,6 +234,15 @@ function dialog(lines, heading = '') {
 
 // ── 설계실 ───────────────────────────────────────────────
 let yardSel = 0
+let yardPlane = null
+
+function mpaName(m) {
+  return SHOW_REAL_CLASS_NAMES ? `${m.name}(${m.real})` : m.name
+}
+
+function mpaHint(m) {
+  return `<b>${mpaName(m)}</b> 궁극기 지원기 · 길이 ${m.spec.length}m · 날개폭 ${m.spec.span}m · ${m.spec.engine} · ${m.spec.speed}<small>${m.blurb}</small>`
+}
 let yardTab = 'hull'
 
 const ROLE_NAME = { area: '구역 방공', mid: '탄도탄 중간 요격', point: '근접 방어 유도탄', strike: '대함', asw: '대잠' }
@@ -348,6 +357,17 @@ function yard() {
 }
 
 function previewSelected() {
+  if (yardPlane) {
+    showcase([], { dist: 58, tilt: 0.3, yaw: world?.view.yaw ?? 0.6, x: 0, z: 0 })
+    if (world) {
+      world.showAircraft(yardPlane)
+      world.target.set(0, 7, 0)
+      world.showcase = 'spin'
+      world.setViewShift(innerWidth <= 760 ? 0.3 : 0)
+    }
+    return
+  }
+  world?.showAircraft(null)
   const ship = fleet[yardSel]
   if (!ship) return showcase([], { dist: 40, tilt: 0.3 })
   const sub = HULLS[ship.hull].kind === 'sub'
@@ -385,6 +405,9 @@ function renderYard() {
             <em>${shipCost(s)}점</em><span class="lv-dots">${Object.values(s.up).reduce((a, b) => a + b, 0)} 업그레이드</span>
           </button>${fleet.length > 1 ? `<button class="remove" data-del="${i}" aria-label="${esc(s.name)} 빼기">×</button>` : ''}</li>`).join('')}
         </ul>
+        <h3>궁극기 지원기 <small>대잠초계기 · 눌러서 3D 보기</small></h3>
+        <div class="mpa-pick">${Object.values(MPA_TYPES).map((m) => `<button class="mpa-card" data-mpa="${m.id}" aria-pressed="${(meta.mpa ?? 'p3') === m.id}">
+          <b>${mpaName(m)}</b><small>반경 ${m.radius}칸 · 경어뢰 ${m.torpedoes}발</small></button>`).join('')}</div>
         <h3>함정 추가</h3>
         ${HULL_GROUPS.map(([gid, gname, gnote]) => `<div class="add-group"><h4>${gname} <small>${gnote}</small></h4><div class="add-grid">
           ${Object.values(HULLS).filter((h) => h.group === gid).map((h) => {
@@ -397,7 +420,7 @@ function renderYard() {
         <p class="tip">팁: 함을 늘릴지, 적은 함을 업그레이드할지가 핵심이에요. 잠수함은 숨어서 다가가 방어를 무시하는 어뢰를 쏘고, 호위함은 잠수함을 찾아요. 군수지원함은 옆 아군을 보급하고, 해양경찰 경비함은 다친 아군을 구조해요.</p>
       </aside>
       ${left < 0 ? `<p class="over-note">예산을 ${-left}점 넘었어요. 업그레이드를 낮추거나 함을 빼세요.</p>` : ''}
-      <div class="viewport-hint">${ship ? `<b>${esc(ship.name)}</b> ${hull.name}<small>${hull.blurb}</small>` : ''}</div>
+      <div class="viewport-hint">${yardPlane ? mpaHint(MPA_TYPES[yardPlane]) : ship ? `<b>${esc(ship.name)}</b> ${hull.name}<small>${hull.blurb}</small>` : ''}</div>
       ${ship ? `<aside class="panel up-panel">
         <h2>${hull.short} 설계 <small>${shipCost(ship)}점</small></h2>
         ${hull.systems ? `<div class="sys-tabs" role="tablist">${[['hull', '선체·센서'], ['weapons', '전무장설계'], ['engine', '기장설계']].map(([id, t]) => `<button role="tab" data-tab="${id}" aria-selected="${yardTab === id}">${t}</button>`).join('')}</div>` : ''}
@@ -434,7 +457,14 @@ function renderYard() {
     if (chapter) startBattle(MISSIONS.find((m) => m.id === chapter.mission))
     else missionSelect()
   }
-  ui.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { sfx('ui'); yardSel = Number(b.dataset.sel); renderYard() }))
+  ui.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { sfx('ui'); yardSel = Number(b.dataset.sel); yardPlane = null; renderYard() }))
+  ui.querySelectorAll('[data-mpa]').forEach((b) => (b.onclick = () => {
+    sfx('ui')
+    meta.mpa = b.dataset.mpa
+    saveMeta(meta)
+    yardPlane = b.dataset.mpa
+    renderYard()
+  }))
   ui.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => {
     sfx('ui')
     fleet.splice(Number(b.dataset.del), 1)
@@ -570,6 +600,7 @@ function startBattle(mission) {
     return
   }
   w.showcase = false
+  w.showAircraft(null)
   w.noLabels = false
   w.clearUnits()
   w.view.yaw = 0
@@ -585,6 +616,7 @@ class Battle {
     this.mission = mission
     this.w = w
     this.state = newBattle(mission, structuredClone(fleet))
+    this.state.mpa = MPA_TYPES[meta.mpa] ? meta.mpa : 'p3'
     this.fleetDesign = structuredClone(fleet)
     this.sel = null
     this.pending = null
@@ -1455,10 +1487,10 @@ class Battle {
       }
     }
     // 남은 소노부이 장벽(하늘색), 궁극기 조준 중이면 초계 구역 미리 보기(노랑)
-    for (const f of st.sonobuoys ?? []) ranges.push({ cell: f.cell, range: ULT_RADIUS, color: '#6fe3ff' })
+    for (const f of st.sonobuoys ?? []) ranges.push({ cell: f.cell, range: f.radius ?? mpaOf(st).radius, color: '#6fe3ff' })
     if (this.ultAim && this.ultHover) {
       ranges.length = 0
-      ranges.push({ cell: this.ultHover, range: ULT_RADIUS, color: '#ffd166', fill: true })
+      ranges.push({ cell: this.ultHover, range: mpaOf(st).radius, color: '#ffd166', fill: true })
       for (const c of ultBuoyCells(st, this.ultHover)) fill.push(c)
     }
     w.setRanges(ranges)
@@ -1522,7 +1554,7 @@ class Battle {
   hintText(sel) {
     const st = this.state
     if (st.over) return ''
-    if (this.ultAim) return `대잠초계기: 지도에서 초계 구역(반경 ${ULT_RADIUS}칸)을 누르세요. 소노부이로 잠수함을 3턴 드러내고 가장 가까운 2척에 경어뢰를 떨어뜨려요. Esc로 취소.`
+    if (this.ultAim) return `${mpaName(mpaOf(st))}: 지도에서 초계 구역(반경 ${mpaOf(st).radius}칸)을 누르세요. 소노부이로 잠수함을 3턴 드러내고 가장 가까운 ${mpaOf(st).torpedoes}척에 경어뢰를 떨어뜨려요. Esc로 취소.`
     if (this.fleetMode) {
       const members = this.movableGroup()
       if (!members.length) return '함대 지휘: 우리 함을 눌러 함대에 넣으세요(처음 고른 함이 노란 고리 기함). 전체 선택(A)도 돼요.'
