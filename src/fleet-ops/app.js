@@ -7,7 +7,7 @@ import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
 import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
 import { paintRelief } from '../seafloor/paint.js'
-import { FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
+import { ULT_MAX, ULT_RADIUS, canUseUlt, ultBuoyCells, usePatrolPlane, FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { DEEP_DEPTH, SHOAL_DEPTH } from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -618,6 +618,7 @@ class Battle {
           <button class="ghost small" data-act="menu" aria-label="메뉴">☰</button>
           <div class="hud-title"><small>${this.mission.title}</small><b class="round"></b></div>
           <div class="hud-score"></div>
+          <button class="ult" data-act="ult" title="궁극기: 대잠초계기 호출 (U). 턴마다·명중·격침으로 게이지가 차요"><span class="ult-fill"></span><b>✈ 대잠초계기</b><small class="ult-pct"></small></button>
           <button class="ghost small toggle" data-act="threat" aria-pressed="false" title="보이는 적 전체의 다음 턴 사정권 표시">위협</button>
           <button class="ghost small toggle" data-act="ranges" aria-pressed="true" title="고른 함의 레이더(초록)·소나(하늘)·무장(빨강) 범위 (R)">범위</button>
           <button class="ghost small toggle" data-act="sound" aria-pressed="${soundOn()}">소리</button>
@@ -662,6 +663,7 @@ class Battle {
       this.nextUnit()
     }
     $('[data-act="skill"]').onclick = () => this.skill()
+    $('[data-act="ult"]').onclick = () => this.ult()
     $('[data-act="next"]').onclick = () => { sfx('ui'); this.nextUnit(true) }
     this.showRanges = true
     $('[data-act="ranges"]').onclick = (e) => {
@@ -691,6 +693,7 @@ class Battle {
         e.preventDefault()
         this.nextUnit(true)
       } else if (e.key === 'q' || e.key === 'Q') this.skill()
+      else if (e.key === 'u' || e.key === 'U') this.ult()
       else if (e.key === ' ') {
         e.preventDefault()
         if (this.sel) {
@@ -698,7 +701,10 @@ class Battle {
           this.nextUnit()
         }
       } else if (e.key === 'Escape') {
-        if (this.fleetMode) this.toggleFleet(false)
+        if (this.ultAim) {
+          this.ultAim = false
+          this.refresh()
+        } else if (this.fleetMode) this.toggleFleet(false)
         else this.select(null)
       } else if (e.key === 'f' || e.key === 'F') this.toggleFleet()
       else if (e.key === 'a' || e.key === 'A') this.selectAll()
@@ -768,10 +774,43 @@ class Battle {
     this.select(next.id)
   }
 
-  hover() {}
+  hover(cell) {
+    if (!this.ultAim) return
+    this.ultHover = cell
+    this.setLayers()
+  }
+
+  // ── 궁극기: 대잠초계기 ─────────────────────────────
+  ult() {
+    if (this.busy || this.state.over || this.state.phase !== 'blue') return
+    if (!canUseUlt(this.state)) {
+      this.toast(`대잠초계기 게이지 ${Math.floor(this.state.ult ?? 0)}% · 턴이 지나거나 명중·격침하면 차요`)
+      return
+    }
+    sfx('lock')
+    this.ultAim = !this.ultAim
+    this.ultHover = null
+    this.refresh()
+  }
+
+  async fireUlt(cell) {
+    const ev = usePatrolPlane(this.state, cell)
+    this.ultAim = false
+    if (!ev) return this.refresh()
+    this.busy = true
+    this.refresh()
+    sfx('launch')
+    await this.w.animateUlt(ev)
+    for (const s of ev.strikes) sfx(s.killed ? 'kill' : 'hit')
+    this.busy = false
+    this.toast(`대잠초계기 · 발견 ${ev.revealed.length}척${ev.strikes.length ? ` · 경어뢰 ${ev.strikes.length}발 명중` : ''}`)
+    if (this.state.over) return this.finish()
+    this.refresh()
+  }
 
   async pick(cell) {
     if (this.busy || this.state.over || this.state.phase !== 'blue') return
+    if (this.ultAim) return this.fireUlt(cell)
     const st = this.state
     const occupant = unitAt(st, cell)
     const visible = occupant && (occupant.side === 'blue' || visibleTo(st, 'blue', occupant))
@@ -1415,6 +1454,13 @@ class Battle {
         if (wr) ranges.push({ cell: focus.pos, range: wr, color: '#ff4a3d', fill: true })
       }
     }
+    // 남은 소노부이 장벽(하늘색), 궁극기 조준 중이면 초계 구역 미리 보기(노랑)
+    for (const f of st.sonobuoys ?? []) ranges.push({ cell: f.cell, range: ULT_RADIUS, color: '#6fe3ff' })
+    if (this.ultAim && this.ultHover) {
+      ranges.length = 0
+      ranges.push({ cell: this.ultHover, range: ULT_RADIUS, color: '#ffd166', fill: true })
+      for (const c of ultBuoyCells(st, this.ultHover)) fill.push(c)
+    }
     w.setRanges(ranges)
     w.setLayer('fill', fill, '#38b6ff', 0.22)
     w.setLayer('ring', ring, '#ffffff', 0.24)
@@ -1461,12 +1507,22 @@ class Battle {
     this.el.end.dataset.ready = String(remaining === 0)
     this.el.end.textContent = remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
     this.el.hint.textContent = this.hintText(sel)
+    const ultBtn = ui.querySelector('[data-act="ult"]')
+    if (ultBtn) {
+      const pct = Math.floor(((st.ult ?? 0) / ULT_MAX) * 100)
+      ultBtn.style.setProperty('--fill', `${pct}%`)
+      ultBtn.dataset.ready = String(canUseUlt(st))
+      ultBtn.setAttribute('aria-pressed', String(Boolean(this.ultAim)))
+      ultBtn.querySelector('.ult-pct').textContent = this.ultAim ? '구역 선택' : pct >= 100 ? '호출 가능 (U)' : `${pct}%`
+    }
+    this.w.setSonobuoys((st.sonobuoys ?? []).map((f) => ({ cells: ultBuoyCells(st, f.cell) })))
     this.el.log.innerHTML = st.log.slice(-3).reverse().map((l) => `<li data-side="${l.side}">${l.round}턴 · ${esc(l.text)}</li>`).join('')
   }
 
   hintText(sel) {
     const st = this.state
     if (st.over) return ''
+    if (this.ultAim) return `대잠초계기: 지도에서 초계 구역(반경 ${ULT_RADIUS}칸)을 누르세요. 소노부이로 잠수함을 3턴 드러내고 가장 가까운 2척에 경어뢰를 떨어뜨려요. Esc로 취소.`
     if (this.fleetMode) {
       const members = this.movableGroup()
       if (!members.length) return '함대 지휘: 우리 함을 눌러 함대에 넣으세요(처음 고른 함이 노란 고리 기함). 전체 선택(A)도 돼요.'
@@ -1593,6 +1649,7 @@ function result(st, g, rec, mission) {
     ['조용한 추진으로 안 들킨 횟수', t.quietSaves, 'CODLOG·CODLAG·IEP: 전동기 저속 항주가 소음을 줄여요'],
     ['전속 항주(연비)', t.dashes, '연비 좋은 추진 방식일수록 전속을 더 자주 써요'],
     ...(t.resupplied ? [['해상 보급', `${t.resupplied}회`, '군수지원함이 옆 아군의 유도탄·연료를 다시 채움']] : []),
+    ...(t.ultUses ? [['대잠초계기 호출', `${t.ultUses}회 · 경어뢰 ${t.ultHits ?? 0}발 명중`, '궁극기: 소노부이 장벽과 경어뢰']] : []),
     ...(t.depthHits ? [['폭뢰 명중', `${t.depthHits}회`, '바로 옆까지 다가가 폭뢰를 떨어뜨린 횟수']] : []),
     ...(t.heloHits ? [['대잠헬기 경어뢰 명중', `${t.heloHits}회`, '디핑 소나로 찾고 경어뢰로 공격']] : []),
     ...(t.mineHits ? [['기뢰로 멈춘 적', `${t.mineHits}척`, '기뢰부설함이 깐 기뢰에 걸린 대항군']] : []),

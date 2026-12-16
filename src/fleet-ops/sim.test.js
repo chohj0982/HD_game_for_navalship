@@ -289,3 +289,27 @@ test('대잠헬기는 4칸 안 잠수함을 2턴 드러내고 가장 가까운 �
   for (const u of st2.units) if (u.side === 'red' && u.kind === 'sub' && distance(u.pos, far.pos) <= 4) u.pos = { c: 12, r: 8 }
   assert.equal(useSkill(st2, far.id).strike, null)
 })
+
+test('궁극기 대잠초계기: 게이지가 차야 쓰고, 소노부이로 3턴 드러내며 잠수함 최대 2척에 경어뢰', () => {
+  const st = newBattle(mission('hunt'), DEFAULT_FLEET)
+  assert.equal(st.ult, sim.ULT_START)
+  assert.equal(sim.canUseUlt(st), false)
+  const sub = st.units.find((u) => u.side === 'red' && u.kind === 'sub')
+  assert.equal(sim.usePatrolPlane(st, sub.pos), null, '게이지 부족')
+  st.ult = sim.ULT_MAX
+  const hp = sub.hp
+  const ev = sim.usePatrolPlane(st, sub.pos)
+  assert.ok(ev)
+  assert.equal(st.ult, 0)
+  assert.ok(ev.buoys.length >= 1 && ev.buoys.length <= 7)
+  assert.ok(ev.revealed.includes(sub.id))
+  assert.ok(ev.strikes.length >= 1 && ev.strikes.length <= sim.ULT_TORPEDOES)
+  assert.equal(hp - sub.hp, Math.min(hp, sim.ULT_DMG))
+  assert.equal(sub.revealed, 3)
+  // 턴이 지나면 게이지가 다시 찬다, 부이 장벽은 남은 동안 드러냄 유지
+  endTurn(st)
+  if (!st.over) {
+    assert.ok(st.ult >= sim.ULT_PER_ROUND)
+    if (!sub.disabled && distance(sub.pos, ev.cell) <= sim.ULT_RADIUS) assert.ok(sub.revealed >= 1)
+  }
+})

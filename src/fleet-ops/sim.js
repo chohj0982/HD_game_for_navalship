@@ -76,7 +76,7 @@ export function newBattle(mission, fleet) {
     mission, round: 1, phase: 'blue', units, score: { blue: 0, red: 0 }, over: false, result: null,
     owner: Object.fromEntries((mission.buoys ?? []).map((b) => [b.label, null])),
     rescued: {}, storm: null,
-    reverts: [], skillsUsed: {},
+    reverts: [], skillsUsed: {}, ult: ULT_START, sonobuoys: [],
     seed: seedOf(mission.id),
     tally: { intercepts: 0, redIntercepts: 0, leaks: 0, byWeapon: {}, byWeaponTbm: {}, bmdShots: 0, bmdKills: 0, bmdLeaks: 0, dashes: 0, quietSaves: 0, skills: 0, subHits: 0, bonusDamage: 0, blocked: 0, stealthSaves: 0, sensorSpots: 0, hits: 0, kills: 0, losses: 0, firstSpot: {} },
     log: [],
@@ -290,6 +290,7 @@ export function attack(state, unitId, targetId) {
   const event = { type: 'attack', id: unit.id, target: target.id, dmg, weapon, killed: false, salvo: salvo?.missiles ?? null }
   if (unit.side === 'blue') {
     state.tally.hits += 1
+    chargeUlt(state, ULT_PER_HIT)
     if (unit.kind === 'sub') state.tally.subHits += 1
     if (weapon === 'depth') state.tally.depthHits = (state.tally.depthHits ?? 0) + 1
     state.tally.bonusDamage += Math.max(0, dmg - damage(unit.base, unit, target))
@@ -299,7 +300,10 @@ export function attack(state, unitId, targetId) {
   if (target.hp <= 0) {
     target.disabled = true
     event.killed = true
-    if (unit.side === 'blue') state.tally.kills += 1
+    if (unit.side === 'blue') {
+      state.tally.kills += 1
+      chargeUlt(state, ULT_PER_KILL)
+    }
     else state.tally.losses += 1
   }
   const stopped = salvo ? salvo.missiles.filter((m) => !m.leaked).length : 0
@@ -659,11 +663,17 @@ export function endTurn(state) {
     if (ev.type === 'ballistic' && ev.round === state.round && !state.over) events.push(...resolveBallistic(state, ev))
   }
   for (const u of state.units) if (u.revealed > 0) u.revealed -= 1
+  // 소노부이 장벽: 남아 있는 동안 둘레 잠수함은 계속 드러난다
+  state.sonobuoys = (state.sonobuoys ?? []).filter((f) => f.until > state.round)
+  for (const f of state.sonobuoys) for (const foe of alive(state, other(f.side))) {
+    if (foe.kind === 'sub' && distance(foe.pos, f.cell) <= ULT_RADIUS) foe.revealed = Math.max(foe.revealed, 1)
+  }
   for (const { id, stat, amount } of state.reverts) unitById(state, id).stats[stat] -= amount
   state.reverts = []
   if (!state.over) events.push(...scoreBuoys(state))
   if (!state.over) events.push(...scoreRescue(state))
   state.round += 1
+  chargeUlt(state, ULT_PER_ROUND)
   for (const u of alive(state)) {
     if (u.convoy) continue
     u.moved = false
@@ -1062,4 +1072,63 @@ export function weaponList(unit) {
   }
   if (unit.defense?.gun) out.push({ id: 'G', kind: '근접 방어포', name: unit.defense.gun.name, range: 0, pk: unit.defense.gun.pk })
   return out
+}
+
+// ── 궁극기: 대잠초계기 호출 ─────────────────────────────
+// 육상 기지 해상초계기를 부르는 함대 지원. 게이지(턴마다·명중·격침으로 충전)가 차면 한 번.
+// 지도 아무 칸이나 골라 소노부이 장벽을 깔고(반경 3칸 잠수함을 3턴 드러냄), 반경 안 수상함도 레이더로 드러내며,
+// 가장 가까운 잠수함 최대 2척에 경어뢰를 떨어뜨린다. 수치는 모두 게임용 가정.
+export const ULT_MAX = 100
+export const ULT_START = 40
+export const ULT_PER_ROUND = 20
+export const ULT_PER_HIT = 10
+export const ULT_PER_KILL = 15
+export const ULT_RADIUS = 3
+export const ULT_TORPEDOES = 2
+export const ULT_DMG = 4
+
+function chargeUlt(state, amount) {
+  state.ult = Math.min(ULT_MAX, (state.ult ?? 0) + amount)
+}
+
+export function canUseUlt(state, side = 'blue') {
+  return side === 'blue' && state.phase === 'blue' && !state.over && (state.ult ?? 0) >= ULT_MAX
+}
+
+/** 초계기가 지나갈 칸: 고른 칸과 둘레 6칸 중 바다만(소노부이 투하 지점). */
+export function ultBuoyCells(state, cell) {
+  return [cell, ...neighbors(cell)].filter((n) => n.c >= 0 && n.r >= 0 && n.c < state.mission.cols && n.r < state.mission.rows && !isLand(state.mission, n))
+}
+
+export function usePatrolPlane(state, cell, side = 'blue') {
+  if (!canUseUlt(state, side) || !cell) return null
+  if (cell.c < 0 || cell.r < 0 || cell.c >= state.mission.cols || cell.r >= state.mission.rows) return null
+  state.ult = 0
+  const buoys = ultBuoyCells(state, cell)
+  state.sonobuoys = [...(state.sonobuoys ?? []), { cell: { ...cell }, side, until: state.round + 3 }]
+  const revealed = []
+  for (const foe of alive(state, other(side))) {
+    if (distance(foe.pos, cell) > ULT_RADIUS) continue
+    foe.revealed = Math.max(foe.revealed, foe.kind === 'sub' ? 3 : 2)
+    revealed.push(foe.id)
+  }
+  const subs = alive(state, other(side)).filter((u) => u.kind === 'sub' && distance(u.pos, cell) <= ULT_RADIUS)
+    .sort((a, b) => distance(a.pos, cell) - distance(b.pos, cell) || a.hp - b.hp).slice(0, ULT_TORPEDOES)
+  const strikes = subs.map((sub) => {
+    const dmg = ULT_DMG
+    sub.hp = Math.max(0, sub.hp - dmg)
+    const hit = { target: sub.id, dmg, killed: false }
+    state.tally.hits += 1
+    if (sub.hp <= 0) {
+      sub.disabled = true
+      hit.killed = true
+      state.tally.kills += 1
+    }
+    return hit
+  })
+  state.tally.ultUses = (state.tally.ultUses ?? 0) + 1
+  state.tally.ultHits = (state.tally.ultHits ?? 0) + strikes.length
+  state.log.push({ round: state.round, side, text: `대잠초계기 출동: 소노부이 ${buoys.length}개 · 발견 ${revealed.length}척${strikes.length ? ` · 경어뢰 ${strikes.length}발 명중${strikes.some((x) => x.killed) ? ' · 무력화 판정' : ''}` : ''}` })
+  checkEnd(state)
+  return { type: 'ult', side, cell: { ...cell }, buoys, revealed, strikes }
 }
