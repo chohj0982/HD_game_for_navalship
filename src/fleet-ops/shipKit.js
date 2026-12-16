@@ -1047,7 +1047,7 @@ export function ciwsHeavy() {
 }
 
 /** 팔각형 면 배열 레이더(테두리 + 안쪽 배열면). +X 방향을 바라봄 */
-export function octArray(size, frameColor) {
+export function octArray(size, frameColor, { flush = false } = {}) {
   const g = new THREE.Group()
   const oct = (r) => {
     const s = new THREE.Shape()
@@ -1057,6 +1057,20 @@ export function octArray(size, frameColor) {
       s[fn](Math.cos(a) * r, Math.sin(a) * r)
     }
     return s
+  }
+  if (flush) {
+    // 벽면과 한 면: 얇은 테두리 고리 + 배열 면(벽에서 수 cm만 뜬다)
+    const ring = oct(size * 0.54)
+    ring.holes.push(new THREE.Path(oct(size * 0.47).getPoints().reverse()))
+    const rg = new THREE.ShapeGeometry(ring)
+    rg.rotateY(Math.PI / 2)
+    put(g, whiteColors(rg), paint(frameColor), 0.01, 0, 0, false)
+    const face = new THREE.ShapeGeometry(oct(size * 0.47))
+    face.rotateY(Math.PI / 2)
+    const uvs = face.attributes.uv
+    for (let i = 0; i < uvs.count; i += 1) uvs.setXY(i, uvs.getX(i) / 3, uvs.getY(i) / 3)
+    put(g, face, M.array('#b9c1c7'), 0.012, 0, 0, false)
+    return g
   }
   const fr = new THREE.ExtrudeGeometry(oct(size * 0.54), { depth: 0.55, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1 })
   fr.translate(0, 0, -0.55)
