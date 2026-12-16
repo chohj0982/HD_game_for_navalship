@@ -327,3 +327,38 @@ test('초계기 기종마다 탐색 반경·경어뢰 수가 다르다(터보프
     assert.equal(st.sonobuoys.at(-1).radius, radius)
   }
 })
+
+test('잠수함은 부상(기동 +1·정숙 0)과 잠항을 오갈 수 있고 한 턴에 한 번만', () => {
+  const st = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const sub = unitById(st, 'b0')
+  const { move, stealth } = sub.stats
+  const up = sim.toggleDive(st, sub.id)
+  assert.equal(up.surfaced, true)
+  assert.equal(sub.stats.move, move + 1)
+  assert.equal(sub.stats.stealth, 0)
+  assert.equal(sim.toggleDive(st, sub.id), null)
+  sub.dived = false
+  sim.toggleDive(st, sub.id)
+  assert.equal(sub.surfaced, false)
+  assert.equal(sub.stats.move, move)
+  assert.equal(sub.stats.stealth, stealth)
+  const ship = newBattle(mission('hunt'), DEFAULT_FLEET).units.find((u) => u.side === 'blue' && u.kind === 'surface')
+  assert.equal(sim.canDive(st, ship), false)
+})
+
+test('실시간 모드 자동 교전: 손 안 댄 함은 사거리 안 적 중 격침 가능한 적부터 쏜다', () => {
+  const m = MISSIONS.find((x) => newBattle(x, DEFAULT_FLEET).units.some((u) => u.side === 'red' && u.kind === 'surface'))
+  const st = newBattle(m, DEFAULT_FLEET)
+  const ship = st.units.find((u) => u.side === 'blue' && u.kind === 'surface' && u.stats.atkS > 0)
+  const foe = st.units.find((u) => u.side === 'red' && u.kind === 'surface')
+  for (const u of st.units) if (u.side === 'blue' && u !== ship) u.acted = true
+  const near = neighbors(foe.pos).concat(neighbors(foe.pos).flatMap((n) => neighbors(n)))
+    .find((n) => n.c >= 0 && n.r >= 0 && distance(n, foe.pos) === 2 && !st.units.some((u) => u.pos.c === n.c && u.pos.r === n.r))
+  ship.pos = { ...near }
+  foe.revealed = 2
+  const evs = sim.autoEngage(st, 'blue')
+  assert.equal(evs.length, 1)
+  assert.equal(evs[0].auto, true)
+  assert.equal(ship.acted, true)
+  assert.equal(sim.autoEngage(st, 'blue').length, 0)
+})

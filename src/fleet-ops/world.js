@@ -15,7 +15,8 @@ import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.j
 import { depthCharges, heloSortie } from './asw.js'
 import { patrolPlaneRun } from './mpa.js'
 import { buildAircraft } from './aircraft.js'
-import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
+import { breakApart, damageFx, debris, fireball, jolt, plume, puffs, shockRing, sinkBurning, sinkSub } from './wreck.js'
+import { asmPath, bmPath, flyMissile, samPath } from './missile.js'
 
 export const HEX = 10
 
@@ -293,6 +294,8 @@ export class World {
   // ── 지도 ──
   setMission(mission) {
     this.mission = mission
+    this.camMode = 'normal'
+    this.follow = null
     if (this.mineGroup) this.setMines([])
     if (this.buoyFieldGroup) this.setSonobuoys([])
     disposeTree(this.mapGroup)
@@ -546,6 +549,7 @@ export class World {
     let model
     let scale
     let y = 0
+    let subY = null
     if (unit.static) {
       model = cachedModel('base', () => mergeStatic(buildBase()))
       scale = 1
@@ -581,7 +585,8 @@ export class World {
         return mergeStatic(built.group, [built.spinner, built.bubbles])
       }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
       scale = ({ n: 12.2, x: 11.8, k3000: 10.6, k1800: 8.6 }[cls.id] ?? 10.6) / cls.length
-      y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
+      y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale
+      subY = { dive: -cls.beam * 0.78 * scale, surf: -cls.beam * 0.16 * scale } // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
     } else {
       const look = HULLS[unit.hull].look
       const up = visualUp(unit)
@@ -619,8 +624,20 @@ export class World {
       shadow.scale.set(HEX * 1.25, 1, HEX * 0.32)
       shadow.position.y = 0.12
       holder.add(shadow)
+    } else {
+      // 수면 접촉 그림자 + 선체를 감싸는 흰 물결(그림자 지도가 없는 휴대폰에서도 배가 물에 떠 보이게)
+      const len = HULLS[unit.hull]?.look?.length ?? 12
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dotTex(), color: '#021a2a', transparent: true, opacity: 0.5, depthWrite: false }))
+      shadow.scale.set(len * 1.25, 1, len * 0.32)
+      shadow.position.y = 0.1
+      holder.add(shadow)
+      const hug = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#eefaff', transparent: true, opacity: 0.22, depthWrite: false }))
+      hug.scale.set(len * 1.05, 1, len * 0.24)
+      hug.position.y = 0.16
+      holder.add(hug)
     }
-    holder.userData = { model, ring, wake, baseY: y, unit: unit.id }
+    holder.userData = { model, ring, wake, len: HULLS[unit.hull]?.look?.length ?? 12, baseY: subY && !this.showcase ? subY.dive : y, unit: unit.id, subY: this.showcase ? null : subY }
+    if (subY && !this.showcase) model.position.y = subY.dive
     return holder
   }
 
@@ -707,6 +724,7 @@ export class World {
             entry.holder.rotation.y += diff * Math.min(1, dt * 9)
           }
           entry.holder.userData.wake.material.opacity = 0.75 * Math.sin(Math.PI * t) + 0.2
+          this.shipSpray(entry, Math.sin(Math.PI * t))
           if (t >= 1) {
             entry.anim = false
             resolve()
@@ -716,6 +734,28 @@ export class World {
         },
       })
     })
+  }
+
+  /** 항해 중 물보라: 선수 양옆 물결(선수파)·선미 흰 거품 항적. 지도 전체가 한 입자 묶음을 같이 쓴다. */
+  shipSpray(entry, power = 1) {
+    if (!this.foam?.alive) this.foam = this.particles(this.mobile ? 500 : 1100, '#f4fbff', 5.5, 2.8)
+    if (!this.spray?.alive) this.spray = this.particles(this.mobile ? 200 : 400, '#ffffff', 2.6, 0.7, false, -14)
+    const h = entry.holder
+    const sub = HULLS[entry.unit?.hull]?.kind === 'sub'
+    if (sub && !entry.unit?.surfaced) return
+    const L = (h.userData.len ?? 12) * (sub ? 0.7 : 1)
+    const fwd = new THREE.Vector3(Math.cos(h.rotation.y), 0, -Math.sin(h.rotation.y))
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    const at = (f, s, y = 0.3) => h.position.clone().addScaledVector(fwd, L * f).addScaledVector(side, s).setY(y)
+    const beam = L * 0.09
+    if (Math.random() < power + 0.2) {
+      for (const sgn of [-1, 1]) {
+        this.foam.emit(at(0.42, sgn * beam), 1, 0.4)
+        this.foam.emit(at(0.1, sgn * beam * 1.6), 1, 0.6)
+        this.spray.emit(at(0.46, sgn * beam * 0.9, 0.8), 1, 0.6 * power + 0.2)
+      }
+      this.foam.emit(at(-0.52, 0), 2, beam * 0.8)
+    }
   }
 
   worldPos(id, lift = 2) {
@@ -741,58 +781,27 @@ export class World {
     a.holder.rotation.y += diff * 0.3
   }
 
-  /** 점 하나가 직선(또는 약한 호)으로 날아간다. 요격탄·탄도탄 공용. */
-  fly(from, to, len, color, arc = 0, size = 2.4) {
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-    head.scale.set(size, size, 1)
-    this.fxGroup.add(head)
-    const trail = this.particles(50, '#e9eef2', 1.8, 0.45)
-    const mid = from.clone().lerp(to, 0.5)
-    mid.y += arc
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-    return new Promise((resolve) => {
-      let t = 0
-      this.effects.push({
-        update: (dt) => {
-          t = Math.min(1, t + dt / len)
-          const p = curve.getPoint(t)
-          head.position.copy(p)
-          trail.emit(p, 1)
-          if (t >= 1) {
-            this.fxGroup.remove(head)
-            resolve(p)
-            return true
-          }
-          return false
-        },
-      })
-    })
-  }
-
   /** 대함미사일 일제 발사와 층층 요격 연출. salvo가 없으면 예전 연출. */
   async animateSalvo(event, from, to) {
     const targetEntry = this.units.get(event.target)
     const runs = event.salvo.map(async (m, i) => {
       await wait(i * 260)
-      const mid = from.clone().lerp(to, 0.5)
-      mid.y += 14 + from.distanceTo(to) * 0.18
-      const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-      const stops = { area: 0.5, point: 0.78, gun: 0.92 }
-      const len = 0.75 + from.distanceTo(to) / 260
-      this.flash(from, '#ffd38a', 4)
-      const incoming = this.fly(from, curve.getPoint(stops[m.shots.find((x) => x.hit)?.role] ?? 1), len * (stops[m.shots.find((x) => x.hit)?.role] ?? 1), '#fff1b8', 0, 3)
+      const curve = asmPath(from, to)
+      const stops = { area: 0.5, point: 0.8, gun: 0.92 }
+      const len = 1.1 + from.distanceTo(to) / 200
+      const end = stops[m.shots.find((x) => x.hit)?.role] ?? 1
+      const incoming = flyMissile(this, curve, { kind: 'asm', len, upto: end })
       for (const shot of m.shots) {
-        const meet = curve.getPoint(stops[shot.role])
+        const meet = curve.getPointAt(stops[shot.role])
         const src = this.worldPos(shot.by, 4)
         const delay = Math.max(0, len * stops[shot.role] - (shot.role === 'gun' ? 0.25 : 0.55)) * 1000
         wait(delay).then(() => {
           if (shot.role === 'gun') {
-            const tracer = this.particles(40, '#ffd27a', 0.8, 0.25)
-            for (let k = 0; k < 8; k += 1) tracer.emit(src.clone().lerp(meet, k / 8), 1, 0.4)
-            if (shot.hit) this.flash(meet, '#ffe2a0', 6)
+            this.gunBurst(src, meet, shot.hit)
           } else {
-            this.fly(src, meet, shot.role === 'area' ? 0.55 : 0.4, '#bfe9ff', 6, 1.8).then(() => {
-              this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 10 : 4)
+            const fly = shot.role === 'area' ? 0.55 : 0.4
+            flyMissile(this, samPath(src, meet, shot.role === 'area' ? 8 : 4), { kind: 'sam', len: fly }).then(() => {
+              this.interceptFx(meet, shot.hit)
               this.floatText(meet, `${shot.name} ${shot.hit ? '요격' : '빗나감'}`, shot.hit ? 'spot' : 'info')
             })
           }
@@ -818,15 +827,15 @@ export class World {
     const hitShot = ev.shots.find((x) => x.hit)
     const end = hitShot ? stops[hitShot.role] : 1
     const len = 2.2
-    const meetAt = (f) => from.clone().lerp(to, f)
-    const incoming = this.fly(from, meetAt(end), len * end, '#ffb08a', 0, 4)
+    const path = bmPath(from, to)
+    const meetAt = (f) => path.getPointAt(f)
+    const incoming = flyMissile(this, path, { kind: 'bm', len, upto: end })
     for (const shot of ev.shots) {
       const meet = meetAt(stops[shot.role])
       const src = this.worldPos(shot.by, 4)
       wait(Math.max(0, len * stops[shot.role] - 0.9) * 1000).then(() => {
-        this.flash(src, '#ffd38a', 4)
-        this.fly(src, meet, 0.9, '#bfe9ff', 10, 2.2).then(() => {
-          this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 18 : 5)
+        flyMissile(this, samPath(src, meet, 14), { kind: 'sam', len: 0.9 }).then(() => {
+          this.interceptFx(meet, shot.hit, 1.8)
           this.floatText(meet, `${shot.name} ${shot.hit ? '요격!' : '빗나감'}`, shot.hit ? 'spot' : 'info')
         })
       })
@@ -977,6 +986,17 @@ export class World {
     }))
   }
 
+  /** 잠항(물거품이 끓어오름)·부상(물이 갈라지며 솟음) 연출. */
+  diveFx(id, surfaced) {
+    const e = this.units.get(id)
+    if (!e) return
+    const p = e.holder.position.clone().setY(0.3)
+    const foam = this.particles(80, '#eaf7fc', 1.6, 1.3, !surfaced, surfaced ? -10 : 0)
+    if (surfaced) foam.emitColumn(p, 40, 6)
+    else foam.emit(p, 40, 3)
+    shockRing(this, p, 8, '#dff6ff', 1)
+  }
+
   /** 대잠헬기 출격 연출(탐지와 경어뢰). */
   async animateHelo(ev) {
     const te = ev.strike && this.units.get(ev.strike.target)
@@ -991,32 +1011,42 @@ export class World {
   }
 
   missile(from, to) {
-    const mid = from.clone().lerp(to, 0.5)
-    mid.y += 14 + from.distanceTo(to) * 0.18
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: '#fff1b8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-    head.scale.set(3.4, 3.4, 1)
-    this.fxGroup.add(head)
-    const trail = this.particles(60, '#e9eef2', 2.6, 0.5)
-    this.flash(from, '#ffd38a', 5)
-    return new Promise((resolve) => {
-      let t = 0
-      const len = 0.75 + from.distanceTo(to) / 260
-      this.effects.push({
-        update: (dt) => {
-          t = Math.min(1, t + dt / len)
-          const p = curve.getPoint(t * t * (1.6 - 0.6 * t))
-          head.position.copy(p)
-          trail.emit(p, 2)
-          if (t >= 1) {
-            this.fxGroup.remove(head)
-            resolve()
-            return true
-          }
-          return false
-        },
-      })
+    return flyMissile(this, asmPath(from, to), { kind: 'asm', len: 1.1 + from.distanceTo(to) / 200 })
+  }
+
+  /** 요격 성공: 흰 섬광·파편 불꽃·작은 연기 / 실패: 작은 섬광만 */
+  interceptFx(at, hit, scale = 1) {
+    if (!hit) return this.flash(at, '#7fa7c0', 4 * scale)
+    this.flash(at, '#ffffff', 10 * scale)
+    this.flash(at, '#ffb35a', 6 * scale)
+    shockRing(this, at.clone(), 6 * scale, '#fff4dc', 0.45)
+    const sparks = this.particles(40, '#ffd08a', 1.1, 0.9, false, -10, true)
+    sparks.emit(at, Math.round(28 * scale), 5 * scale)
+    const smoke = puffs(this, '#5b5f63', { life: 2.4, grow: 2, rise: 1, max: 8, opacity: 0.5, wind: 1 })
+    smoke.emit(at, 5, 1.6 * scale, 2.4 * scale)
+  }
+
+  /** 근접 방어포: 빠른 예광탄 줄기가 여러 번 */
+  gunBurst(src, meet, hit) {
+    const tracer = this.particles(90, '#ffd27a', 0.7, 0.18, false, 0, true)
+    let n = 0
+    let t = 0
+    this.effects.push({
+      update: (dt) => {
+        t += dt
+        while (n < Math.min(14, Math.floor(t / 0.03))) {
+          const jitter = new THREE.Vector3((Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.6)
+          for (let k = 1; k <= 6; k += 1) tracer.emit(src.clone().lerp(meet.clone().add(jitter), k / 6), 1, 0.08)
+          n += 1
+        }
+        if (n >= 14) {
+          if (hit) this.interceptFx(meet, true, 0.7)
+          return true
+        }
+        return false
+      },
     })
+    this.flash(src, '#ffcf7a', 2.5)
   }
 
   torpedo(from, to) {
@@ -1135,11 +1165,22 @@ export class World {
     const parts = []
     let next = 0
     let idle = 0
+    // 방금 뿌린 입자를 이번 프레임에 바로 그린다(빠른 미사일 뒤에 틈이 생기지 않게)
+    const show = (i) => {
+      const q = parts[i]
+      pos[i * 3] = q.p.x
+      pos[i * 3 + 1] = q.p.y
+      pos[i * 3 + 2] = q.p.z
+      alpha[i] = rise ? 0.55 : 0.9
+      geo.attributes.position.needsUpdate = true
+      geo.attributes.alpha.needsUpdate = true
+    }
     const sys = {
       alive: true,
       emit: (at, n, spread = 1) => {
         for (let i = 0; i < n; i += 1) {
           parts[next] = { p: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.3) * spread, (Math.random() - 0.5) * spread)), v: new THREE.Vector3((Math.random() - 0.5) * spread * 2, rise ? 2 + Math.random() * 3 : (Math.random() - 0.2) * spread * 2, (Math.random() - 0.5) * spread * 2), age: 0 }
+          show(next)
           next = (next + 1) % max
         }
         idle = 0
@@ -1149,6 +1190,7 @@ export class World {
           const a = Math.random() * Math.PI * 2
           const r = Math.random() * 2.2
           parts[next] = { p: at.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), v: new THREE.Vector3(Math.cos(a) * r * 1.2, height * (0.5 + Math.random() * 0.6), Math.sin(a) * r * 1.2), age: 0 }
+          show(next)
           next = (next + 1) % max
         }
         idle = 0
@@ -1222,13 +1264,64 @@ export class World {
     const aspect = this.camera.aspect
     const fov = (this.camera.fov * Math.PI) / 180
     const portrait = aspect < 1
-    this.view.tilt = portrait ? 1.12 : 1.02
+    const fitTilt = portrait ? 1.12 : 1.02
+    this.view.fitTilt = fitTilt
     const needW = (w * 0.5) / Math.tan(fov / 2) / aspect
-    const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(this.view.tilt)
+    const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(fitTilt)
     this.view.fitDist = Math.max(needW, needH) * (portrait ? 0.5 : 1.02)
-    this.view.minDist = 70
-    this.view.maxDist = Math.max(needW, needH) * 1.15
+    this.view.minDist = 36
+    this.view.maxDist = Math.max(needW, needH) * 1.3
+    // 사용자가 시점을 바꿔 둔 상태면 기울기·거리는 그대로
+    if (this.camMode && this.camMode !== 'normal') return
+    this.view.tilt = fitTilt
     if (!this.userZoomed) this.view.dist = this.view.fitDist
+  }
+
+  /**
+   * 시점 바꾸기: tactical(위에서 내려다봄·지도 전체), normal(기본 비스듬히), close(고른 함 뒤 낮게 따라감).
+   * 부드럽게 옮겨 간다.
+   */
+  setCamMode(mode, followId = null) {
+    this.camMode = mode
+    const from = { ...this.view }
+    const fitTilt = this.view.fitTilt ?? 1.02
+    const to = mode === 'tactical' ? { tilt: 1.42, dist: (this.view.fitDist ?? this.view.dist) * 1.08, yaw: 0 }
+      : mode === 'close' ? { tilt: 0.36, dist: 62, yaw: this.view.yaw }
+        : { tilt: fitTilt, dist: this.view.fitDist ?? this.view.dist, yaw: 0 }
+    this.follow = mode === 'close' ? followId : null
+    if (mode !== 'close' && this.bounds) {
+      const c = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
+      const t0 = this.target.clone()
+      let t = 0
+      this.camAnim = (dt) => {
+        t = Math.min(1, t + dt / 0.7)
+        const e = 1 - (1 - t) ** 3
+        this.view.tilt = from.tilt + (to.tilt - from.tilt) * e
+        this.view.dist = from.dist + (to.dist - from.dist) * e
+        this.view.yaw = from.yaw + (Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))) * e
+        this.target.lerpVectors(t0, c, e)
+        if (t >= 1) this.camAnim = null
+      }
+      return
+    }
+    let t = 0
+    this.camAnim = (dt) => {
+      t = Math.min(1, t + dt / 0.7)
+      const e = 1 - (1 - t) ** 3
+      this.view.tilt = from.tilt + (to.tilt - from.tilt) * e
+      this.view.dist = from.dist + (to.dist - from.dist) * e
+      if (t >= 1) this.camAnim = null
+    }
+  }
+
+  rotateView(delta) {
+    const y0 = this.view.yaw
+    let t = 0
+    this.camAnim = (dt) => {
+      t = Math.min(1, t + dt / 0.35)
+      this.view.yaw = y0 + delta * (1 - (1 - t) ** 3)
+      if (t >= 1) this.camAnim = null
+    }
   }
 
   focusOn(cell, dist) {
@@ -1265,7 +1358,7 @@ export class World {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointers.size === 1) {
         // 오른쪽 버튼 = 명령(이동·공격), Shift+왼쪽 끌기 = 박스 선택, 터치 길게 누르기 = 명령
-        drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone(), right: e.button === 2, box: e.button === 0 && e.shiftKey && !this.showcase }
+        drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone(), right: e.button === 2, box: e.button === 0 && e.shiftKey && !this.showcase, spin: e.button === 1 || (e.button === 0 && e.altKey), yaw: this.view.yaw }
         if (e.pointerType === 'touch' && !this.showcase) {
           const d = drag
           d.timer = setTimeout(() => {
@@ -1285,7 +1378,7 @@ export class World {
     })
     el.addEventListener('pointermove', (e) => {
       if (!pointers.has(e.pointerId)) {
-        if (e.pointerType === 'mouse') this.onHover?.(this.cellAt(e.clientX, e.clientY))
+        if (e.pointerType === 'mouse') this.onHover?.(this.cellAt(e.clientX, e.clientY), e.clientX, e.clientY)
         return
       }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -1302,6 +1395,12 @@ export class World {
         this.dragging = true
         this.view.yaw -= (e.clientX - (drag.lx ?? drag.x)) * 0.008
         drag.lx = e.clientX
+        return
+      }
+      if (drag?.spin && !this.showcase) {
+        // 가운데 버튼(또는 Alt+끌기): 시점 회전
+        drag.moved = Math.max(drag.moved, Math.abs(e.clientX - drag.x))
+        this.view.yaw = drag.yaw - (e.clientX - drag.x) * 0.006
         return
       }
       if (drag && (drag.box || drag.right) && !this.showcase) {
@@ -1324,8 +1423,13 @@ export class World {
         drag.moved = Math.max(drag.moved, Math.hypot(dx, dy))
         if (drag.moved > 6) {
           const k = (this.view.dist / el.clientHeight) * 0.9
-          this.target.x = drag.target.x - dx * k
-          this.target.z = drag.target.z - dy * k / Math.sin(this.view.tilt)
+          // 시점이 돌아가 있어도 끄는 방향대로 움직이게
+          const cy = Math.cos(this.view.yaw)
+          const sy = Math.sin(this.view.yaw)
+          const fz = dy * k / Math.sin(this.view.tilt)
+          this.target.x = drag.target.x - dx * k * cy - fz * sy
+          this.target.z = drag.target.z + dx * k * sy - fz * cy
+          this.follow = null
           this.clampTarget()
           this.camAnim = null
         }
@@ -1397,6 +1501,10 @@ export class World {
     this.ocean.uniforms.uTime.value = time
     subUniforms.uTime.value = time
     if (this.camAnim) this.camAnim(dt)
+    if (this.follow && !this.showcase) {
+      const fe = this.units.get(this.follow)
+      if (fe && fe.holder.visible) this.target.lerp(fe.holder.position.clone().setY(0), Math.min(1, dt * 4))
+    }
     if (this.showcase === 'spin') {
       if (!this.dragging) this.view.yaw += dt * 0.18
     } else if (this.showcase && this.showcase !== 'hold') {
@@ -1422,6 +1530,13 @@ export class World {
     for (const entry of this.units.values()) {
       const { model, wake } = entry.holder.userData
       const phase = entry.holder.position.x * 0.07 + entry.holder.position.z * 0.05
+      const sy = entry.holder.userData.subY
+      if (sy && !entry.unit?.disabled) {
+        // 잠항·부상: 목표 심도로 천천히
+        const want = entry.unit?.surfaced ? sy.surf : sy.dive
+        model.position.y += (want - model.position.y) * Math.min(1, dt * 1.2)
+        entry.holder.userData.baseY = model.position.y
+      }
       if (!entry.unit?.disabled) {
         model.rotation.x = Math.sin(time * 1.1 + phase) * 0.025
         model.rotation.z = Math.sin(time * 0.8 + phase) * 0.012
@@ -1434,7 +1549,7 @@ export class World {
       if (model.userData.spinner) model.userData.spinner.rotation.x += dt * 2
       damageFx(this, entry, dt, entry.unit ? HULLS[entry.unit.hull]?.look?.length : 12)
       if (!entry.label.hidden) {
-        const p = entry.holder.position.clone().add(new THREE.Vector3(0, 9, 0)).project(this.camera)
+        const p = entry.holder.position.clone().add(new THREE.Vector3(0, this.camMode === 'close' ? 5 : 9, 0)).project(this.camera)
         entry.label.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`
       }
     }

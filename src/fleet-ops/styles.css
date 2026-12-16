@@ -429,3 +429,36 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
 .mpa-card b { font-size: .86rem; }
 .mpa-card small { font-size: .7rem; color: var(--muted); }
 .mpa-card[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 1px #ffd16655 inset; background: #12304a; }
+
+/* 마우스를 올린 함정 정보 */
+.hover-tip { position: absolute; z-index: 6; width: 15.5rem; padding: .55rem .65rem; border-radius: 12px; background: #061a2bf2; border: 1px solid #ffffff2a; box-shadow: 0 10px 30px #0009; pointer-events: none; font-size: .78rem; backdrop-filter: blur(6px); }
+.hover-tip header { display: grid; gap: .05rem; border-left: 3px solid #5fc3ff; padding-left: .45rem; margin-bottom: .35rem; }
+.hover-tip header[data-side="red"] { border-color: #ff6b5e; }
+.hover-tip header[data-side="convoy"] { border-color: #7fe3c7; }
+.hover-tip header b { font-size: .92rem; }
+.hover-tip header small { color: var(--muted); font-size: .72rem; }
+.hover-tip .hp { position: relative; height: 1.05rem; border-radius: 6px; background: #ffffff14; overflow: hidden; margin-bottom: .35rem; }
+.hover-tip .hp i { position: absolute; inset: 0; width: calc(var(--hp) * 100%); background: linear-gradient(90deg, #ff6b5e, #ffd166 45%, #7ee08a); opacity: .55; }
+.hover-tip .hp span { position: relative; padding-left: .4rem; font-weight: 800; font-size: .72rem; line-height: 1.05rem; }
+.hover-tip .chips { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 .3rem; }
+.hover-tip .chips span { padding: .05rem .35rem; border-radius: 6px; background: #ffffff12; font-size: .7rem; }
+.hover-tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.hover-tip li { display: flex; justify-content: space-between; gap: .4rem; }
+.hover-tip li em { font-style: normal; color: #ffb3a8; font-size: .7rem; }
+.hover-tip .tip-skill { margin: .3rem 0 0; color: var(--mint); font-weight: 800; font-size: .72rem; }
+.hover-tip .tip-spec { margin: .15rem 0 0; color: var(--muted); font-size: .68rem; }
+
+/* 진행 방식 고르기 · 실시간 시계 */
+.mode-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.mode-pick > span { font-weight: 700; margin-right: 4px; }
+.mode-pick button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.mode-pick button small { opacity: .72; font-size: 11px; }
+.mode-pick button[aria-pressed="true"] { border-color: #f59e0b; background: rgba(245, 158, 11, .16); }
+.rt-clock { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 120px; padding: 3px 6px 3px 10px;
+  border-radius: 999px; background: rgba(8, 20, 38, .72); border: 1px solid rgba(94, 234, 212, .35); overflow: hidden; }
+.rt-clock i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--left, 1) * 100%); background: rgba(45, 212, 191, .22); transition: width .1s linear; }
+.rt-clock b { position: relative; font-variant-numeric: tabular-nums; min-width: 44px; }
+.rt-clock button { position: relative; padding: 2px 8px; }
+.rt-clock[data-warn="true"] { border-color: #f87171; }
+.rt-clock[data-warn="true"] i { background: rgba(248, 113, 113, .3); }
+.rt-clock[data-paused="true"] b { opacity: .55; }

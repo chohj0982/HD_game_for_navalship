@@ -152,7 +152,8 @@ export function unitAt(state, cell) {
 /** viewer 함이 target을 찾는 거리. 잠수함은 소나로만, 수상함은 레이더·소나 중 긴 쪽. 상대 정숙만큼 줄고 최소 1. */
 export function senseRange(viewerStats, target, targetStats = target.stats) {
   // 수상 표적을 소나로 들을 때는 추진 방식의 소음(quiet)이 거리를 바꾼다
-  const range = target.kind === 'sub' ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
+  // 부상한 잠수함은 수상함처럼 레이더에도 잡힌다
+  const range = target.kind === 'sub' && !target.surfaced ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
   if (range <= 0) return 0
   return Math.max(1, range - targetStats.stealth)
 }
@@ -655,6 +656,7 @@ export function endTurn(state) {
     u.moved = false
     u.acted = false
     u.dashed = false
+    u.dived = false
     u.undo = null
   }
   if (!state.over && state.round > state.mission.rounds) finish(state, 'time')
@@ -718,7 +720,7 @@ export function canUseSkill(state, unit) {
   const skill = skillOf(unit)
   const used = state.skillsUsed[unit.id]
   const spent = skill?.repeat ? used === state.round : Boolean(used)
-  return Boolean(skill) && !spent && !unit.disabled && !state.over && state.phase === unit.side
+  return Boolean(skill) && !spent && !unit.disabled && !state.over && state.phase === unit.side && !(skill.id === 'silent' && unit.surfaced)
 }
 
 function buff(state, unit, stat, amount) {
@@ -1113,4 +1115,48 @@ export function usePatrolPlane(state, cell, side = 'blue') {
   state.log.push({ round: state.round, side, text: `${mpa.name} 출동: 소노부이 ${buoys.length}개 · 발견 ${revealed.length}척${strikes.length ? ` · 경어뢰 ${strikes.length}발 명중${strikes.some((x) => x.killed) ? ' · 무력화 판정' : ''}` : ''}` })
   checkEnd(state)
   return { type: 'ult', side, mpa: mpa.id, cell: { ...cell }, buoys, revealed, strikes }
+}
+
+// ── 잠수함 잠항·부상 ───────────────────────────────────
+// 부상: 디젤로 빨리 달림(기동 +1), 대신 정숙이 0이 되고 레이더에도 잡힌다. 잠항: 원래 은밀성으로.
+// 한 턴에 한 번, 행동을 쓰지 않는다. 게임용 단순화.
+export function canDive(state, unit) {
+  if (!unit || unit.kind !== 'sub' || unit.disabled || unit.dived || state.over || state.phase !== unit.side) return false
+  // 무음 항주 중에는 부상하지 않는다(정숙 보너스와 겹치지 않게)
+  if (!unit.surfaced && state.reverts.some((r) => r.id === unit.id && r.stat === 'stealth')) return false
+  return true
+}
+
+export function toggleDive(state, unitId) {
+  const unit = unitById(state, unitId)
+  if (!canDive(state, unit)) return null
+  unit.dived = true
+  if (!unit.surfaced) {
+    unit.surfaced = true
+    unit.diveStealth = unit.stats.stealth
+    unit.stats.stealth = 0
+    unit.stats.move += 1
+  } else {
+    unit.surfaced = false
+    unit.stats.stealth = unit.diveStealth ?? unit.base.stealth
+    unit.stats.move -= 1
+  }
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} ${unit.surfaced ? '부상(기동 +1, 정숙 0·레이더 노출)' : '잠항(은밀 복귀)'}` })
+  return { type: 'dive', id: unit.id, surfaced: unit.surfaced }
+}
+
+// ── 실시간 모드: 시간이 다 되면 손 안 댄 함은 사거리 안 적을 스스로 공격 ─────
+export function autoEngage(state, side = 'blue') {
+  const events = []
+  for (const unit of combatants(state, side)) {
+    if (unit.acted || unit.disabled || unit.convoy || state.over) continue
+    const targets = targetsFrom(state, unit)
+    if (!targets.length) continue
+    // 격침할 수 있는 적 → 가장 약한 적 순
+    const pick = targets.map((t) => ({ t, dmg: damage(unit.stats, unit, t) }))
+      .sort((a, b) => (b.dmg >= b.t.hp) - (a.dmg >= a.t.hp) || a.t.hp - b.t.hp)[0].t
+    const ev = attack(state, unit.id, pick.id)
+    if (ev) events.push({ ...ev, auto: true })
+  }
+  return events
 }

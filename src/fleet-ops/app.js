@@ -5,7 +5,7 @@ import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
 import { SHOW_REAL_CLASS_NAMES, COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, parseKey as parseKeyCell, same } from './hex.js'
 import { MEDALS, addToBoard, boardRankFor, loadMeta, rankOf, recordBattle, saveMeta } from './meta.js'
-import { canDash, dashUnit, BALLISTIC_DMG } from './sim.js'
+import { canDash, dashUnit, canDive, toggleDive, autoEngage, BALLISTIC_DMG } from './sim.js'
 import { ULT_MAX, mpaOf, canUseUlt, ultBuoyCells, usePatrolPlane, FORMATIONS, alive, attack, attackMove, canHit, fireDesignated, firingCell, weaponList, canUndo, canUseSkill, fleetFire, fleetMove, planFleetMove, undoMove, combatants, endTurn, grade, moveUnit, newBattle, previewAttack, reachable, senseRange, skillOf, targetsFrom, threatCells, unitAt, unitById, useSkill, visibleTo, waitUnit } from './sim.js'
 import * as simAll from './sim.js'
 import { distance as hexDistance } from './hex.js'
@@ -34,7 +34,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function ensureWorld() {
   if (world) return world
   try {
-    world = new World(canvas, overlay, { onPick: (cell) => battle?.pick(cell), onHover: (cell) => battle?.hover(cell), onCommand: (cell) => battle?.command(cell), onBox: (ids) => battle?.box(ids) })
+    world = new World(canvas, overlay, { onPick: (cell) => battle?.pick(cell), onHover: (cell, x, y) => battle?.hover(cell, x, y), onCommand: (cell) => battle?.command(cell), onBox: (ids) => battle?.box(ids) })
   } catch (err) {
     console.error(err)
     document.body.classList.add('no-webgl')
@@ -232,6 +232,8 @@ function dialog(lines, heading = '') {
 
 // ── 설계실 ───────────────────────────────────────────────
 let yardSel = 0
+/** 실시간 모드 한 단계 길이(초). */
+const RT_SECONDS = 15
 let yardPlane = null
 
 function mpaName(m) {
@@ -524,6 +526,11 @@ function missionSelect() {
       </header>
       <div class="brief-fleet">${fleet.map((s) => `<span style="--accent:${HULLS[s.hull].tint}"><b>${esc(s.name)}</b> ${HULLS[s.hull].short}</span>`).join('')}<em>${fleetCost(fleet)} / ${BUDGET}점</em></div>
       <p class="brief-note">자유 작전은 캠페인 작전도 모두 고를 수 있어요.</p>
+      <div class="mode-pick" role="group" aria-label="진행 방식">
+        <span>진행 방식</span>
+        <button class="ghost small" data-mode="turn" aria-pressed="${!meta.realtime}">턴제 <small>한 턴씩 생각하며</small></button>
+        <button class="ghost small" data-mode="rt" aria-pressed="${Boolean(meta.realtime)}">실시간(RTS) <small>${RT_SECONDS}초마다 시간이 흘러요</small></button>
+      </div>
       <div class="mission-grid">
         ${MISSIONS.map((m) => `<button class="mission-card" data-mission="${m.id}">
           <span class="rank">${m.rank}</span>
@@ -545,6 +552,12 @@ function missionSelect() {
       </div>
     </section>`
   ui.querySelector('[data-act="yard"]').onclick = () => { sfx('ui'); yard() }
+  ui.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    sfx('ui')
+    meta.realtime = b.dataset.mode === 'rt'
+    saveMeta(meta)
+    ui.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+  }))
   ui.querySelectorAll('[data-mission]').forEach((b) => (b.onclick = () => { sfx('launch'); startBattle(MISSIONS.find((m) => m.id === b.dataset.mission)) }))
 }
 
@@ -574,6 +587,9 @@ class Battle {
     this.w = w
     this.state = newBattle(mission, structuredClone(fleet))
     this.state.mpa = MPA_TYPES[meta.mpa] ? meta.mpa : 'p3'
+    this.realtime = Boolean(meta.realtime)
+    this.rtLeft = RT_SECONDS
+    this.paused = false
     this.fleetDesign = structuredClone(fleet)
     this.sel = null
     this.pending = null
@@ -608,11 +624,14 @@ class Battle {
           <div class="hud-title"><small>${this.mission.title}</small><b class="round"></b></div>
           <div class="hud-score"></div>
           <button class="ult" data-act="ult" title="궁극기: 대잠초계기 호출 (U). 턴마다·명중·격침으로 게이지가 차요"><span class="ult-fill"></span><b>✈ 대잠초계기</b><small class="ult-pct"></small></button>
+          ${this.realtime ? `<div class="rt-clock" title="실시간 모드: 시간이 다 되면 손 안 댄 함은 사거리 안 적을 스스로 공격하고, 대항군이 움직여요 (P 일시정지)"><i></i><b></b><button class="ghost small" data-act="pause">⏸</button></div>` : ''}
+          <button class="ghost small" data-act="view" title="시점 바꾸기 (V) · 회전 [ ] 또는 가운데 버튼·Alt+끌기">시점</button>
           <button class="ghost small toggle" data-act="threat" aria-pressed="false" title="보이는 적 전체의 다음 턴 사정권 표시">위협</button>
           <button class="ghost small toggle" data-act="ranges" aria-pressed="true" title="고른 함의 레이더(초록)·소나(하늘)·무장(빨강) 범위 (R)">범위</button>
           <button class="ghost small toggle" data-act="sound" aria-pressed="${soundOn()}">소리</button>
         </header>
         <div class="banner" hidden></div>
+        <div class="hover-tip" hidden></div>
         <footer class="dock">
           <div class="unit-card"></div>
           <div class="fleet-bar" role="group" aria-label="함대 지휘">
@@ -625,6 +644,7 @@ class Battle {
             <button class="ghost" data-act="next">다음 함</button>
             <button class="ghost" data-act="skill" disabled>지휘</button>
             <button class="ghost" data-act="dash" disabled title="연료를 써서 이번 턴 기동 증가(추진 방식마다 횟수가 달라요)">전속</button>
+            <button class="ghost" data-act="dive" hidden title="잠수함 잠항·부상 (D). 부상하면 기동 +1, 대신 정숙 0·레이더에 잡혀요">부상</button>
             <button class="ghost" data-act="wait" disabled>대기</button>
             <button class="primary" data-act="end">턴 종료 ▶</button>
           </div>
@@ -638,7 +658,7 @@ class Battle {
     this.group = []
     this.formation = 'keep'
     this.fleetMode = false
-    this.el = { fleet: $('[data-act="fleet"]'), undo: $('[data-act="undo"]'), forms: [...ui.querySelectorAll('[data-form]')], formPick: $('.form-pick'), round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]'), dash: $('[data-act="dash"]') }
+    this.el = { tip: $('.hover-tip'), view: $('[data-act="view"]'), fleet: $('[data-act="fleet"]'), undo: $('[data-act="undo"]'), forms: [...ui.querySelectorAll('[data-form]')], formPick: $('.form-pick'), round: $('.round'), score: $('.hud-score'), card: $('.unit-card'), hint: $('.hint'), log: $('.log'), banner: $('.banner'), end: $('[data-act="end"]'), skill: $('[data-act="skill"]'), wait: $('[data-act="wait"]'), dash: $('[data-act="dash"]') }
     $('[data-act="dash"]').onclick = () => this.dash()
     $('[data-act="fleet"]').onclick = () => this.toggleFleet()
     $('[data-act="all"]').onclick = () => this.selectAll()
@@ -653,6 +673,12 @@ class Battle {
     }
     $('[data-act="skill"]').onclick = () => this.skill()
     $('[data-act="ult"]').onclick = () => this.ult()
+    $('[data-act="view"]').onclick = () => this.cycleView()
+    $('[data-act="dive"]').onclick = () => this.dive()
+    if (this.realtime) {
+      $('[data-act="pause"]').onclick = () => this.togglePause()
+      this.rtTimer = setInterval(() => this.rtTick(0.1), 100)
+    }
     $('[data-act="next"]').onclick = () => { sfx('ui'); this.nextUnit(true) }
     this.showRanges = true
     $('[data-act="ranges"]').onclick = (e) => {
@@ -683,6 +709,11 @@ class Battle {
         this.nextUnit(true)
       } else if (e.key === 'q' || e.key === 'Q') this.skill()
       else if (e.key === 'u' || e.key === 'U') this.ult()
+      else if (e.key === 'v' || e.key === 'V') this.cycleView()
+      else if (e.key === 'd' || e.key === 'D') this.dive()
+      else if ((e.key === 'p' || e.key === 'P') && this.realtime) this.togglePause()
+      else if (e.key === '[') this.w.rotateView(-Math.PI / 4)
+      else if (e.key === ']') this.w.rotateView(Math.PI / 4)
       else if (e.key === ' ') {
         e.preventDefault()
         if (this.sel) {
@@ -730,6 +761,7 @@ class Battle {
   }
 
   leave(next) {
+    this.stopClock()
     removeEventListener('keydown', this.keys)
     removeEventListener('keydown', this.shiftKeys)
     removeEventListener('keyup', this.shiftKeys)
@@ -744,6 +776,7 @@ class Battle {
   select(id, focus = true) {
     if (id !== this.sel) this.aim = null
     this.sel = id
+    if (id && this.w.camMode === 'close') this.w.follow = id
     this.pending = null
     this.pendingCell = null
     this.plan = null
@@ -763,10 +796,92 @@ class Battle {
     this.select(next.id)
   }
 
-  hover(cell) {
+  hover(cell, x, y) {
+    this.tipAt(cell, x, y)
     if (!this.ultAim) return
     this.ultHover = cell
     this.setLayers()
+  }
+
+  /** 마우스를 올린 함정의 정보 창(보이는 함만). */
+  tipAt(cell, x, y) {
+    const tip = this.el.tip
+    if (!tip) return
+    const st = this.state
+    const u = cell && unitAt(st, cell)
+    if (!u || u.static || (u.side === 'red' && !visibleTo(st, 'blue', u)) || document.body.dataset.screen !== 'battle') {
+      tip.hidden = true
+      return
+    }
+    const s = u.stats
+    const hull = HULLS[u.hull]
+    const enemy = u.side === 'red'
+    const state = u.disabled ? '무력화' : u.kind === 'sub' ? (u.surfaced ? '부상 항해' : '잠항 중') : u.convoy ? '호송 대상' : ''
+    const rows = u.convoy ? [] : weaponList(u).filter((w) => ['S', 'U', 'D', 'H'].includes(w.id))
+    const skill = !enemy && skillOf(u)
+    tip.innerHTML = `<header data-side="${u.convoy ? 'convoy' : u.side}"><b>${esc(u.name)}</b><small>${esc(u.cls)}${hull?.role ? ` · ${hull.role}` : ''}</small></header>
+      <div class="hp"><i style="--hp:${u.hp / s.hp}"></i><span>내구 ${u.hp}/${s.hp}${state ? ` · ${state}` : ''}${u.revealed > 0 && enemy ? ' · 노출' : ''}</span></div>
+      <p class="chips"><span>기동 ${s.move}</span>${s.radar ? `<span>레이더 ${s.radar}</span>` : ''}<span>소나 ${s.sonar}</span>${s.stealth ? `<span>정숙 ${s.stealth}</span>` : ''}${s.def ? `<span>방어 ${s.def}</span>` : ''}</p>
+      ${rows.length ? `<ul>${rows.map((w) => `<li><b>${w.kind}</b><em>피해 ${w.dmg} · ${w.range}칸</em></li>`).join('')}</ul>` : ''}
+      ${skill ? `<p class="tip-skill">지휘 · ${skill.name}</p>` : ''}
+      ${hull?.spec?.length ? `<p class="tip-spec">공개 제원 ${hull.spec.length}m · ${hull.spec.disp ?? ''}</p>` : ''}`
+    tip.hidden = false
+    const r = ui.getBoundingClientRect()
+    const w = tip.offsetWidth
+    const h = tip.offsetHeight
+    tip.style.left = `${Math.min(r.width - w - 8, x - r.left + 16)}px`
+    tip.style.top = `${Math.max(8, Math.min(r.height - h - 8, y - r.top - h / 2))}px`
+  }
+
+  // ── 실시간 모드 ───────────────────────────────────
+  rtTick(dt) {
+    const st = this.state
+    if (st.over || document.body.dataset.screen !== 'battle') return
+    const clock = ui.querySelector('.rt-clock')
+    if (!this.busy && !this.paused && st.phase === 'blue' && !this.ultAim) {
+      this.rtLeft -= dt
+      if (this.rtLeft <= 0) {
+        this.rtLeft = RT_SECONDS
+        this.endTurn()
+      }
+    }
+    if (clock) {
+      clock.style.setProperty('--left', String(Math.max(0, this.rtLeft / RT_SECONDS)))
+      clock.dataset.warn = String(this.rtLeft < 4)
+      clock.querySelector('b').textContent = this.paused ? '일시정지' : this.busy ? '교전 중' : `${Math.ceil(this.rtLeft)}초`
+    }
+  }
+
+  togglePause() {
+    this.paused = !this.paused
+    const b = ui.querySelector('[data-act="pause"]')
+    if (b) b.textContent = this.paused ? '▶' : '⏸'
+    this.toast(this.paused ? '일시정지 · 지휘는 계속 내릴 수 있어요' : '다시 진행')
+  }
+
+  stopClock() {
+    if (this.rtTimer) clearInterval(this.rtTimer)
+    this.rtTimer = null
+  }
+
+  dive() {
+    if (!this.sel || this.busy) return
+    const ev = toggleDive(this.state, this.sel)
+    if (!ev) return
+    sfx(ev.surfaced ? 'move' : 'torpedo')
+    this.w.diveFx(ev.id, ev.surfaced)
+    this.w.floatText(this.w.worldPos(ev.id, 2), ev.surfaced ? '부상! 기동 +1' : '잠항', 'info')
+    this.refresh()
+  }
+
+  // ── 시점 ─────────────────────────────────────────
+  cycleView() {
+    const order = ['normal', 'tactical', 'close']
+    const next = order[(order.indexOf(this.w.camMode ?? 'normal') + 1) % order.length]
+    const followId = this.sel ?? this.state.units.find((u) => u.side === 'blue' && !u.disabled && !u.convoy)?.id
+    this.w.setCamMode(next, followId)
+    this.toast(next === 'tactical' ? '시점: 전술 지도(위에서)' : next === 'close' ? '시점: 근접 추적(고른 함을 따라가요)' : '시점: 기본')
+    this.refresh()
   }
 
   // ── 궁극기: 대잠초계기 ─────────────────────────────
@@ -1206,8 +1321,12 @@ class Battle {
   async endTurn() {
     if (this.busy || this.state.over) return
     this.busy = true
+    this.rtLeft = RT_SECONDS
     // 지정해 둔 표적이 사거리에 들어온 함은 턴을 넘기기 전에 자동 사격
-    for (const ev of fireDesignated(this.state, 'blue')) {
+    const shots = fireDesignated(this.state, 'blue')
+    // 실시간 모드: 명령을 받지 않은 함도 사거리 안 적을 스스로 공격
+    if (this.realtime) shots.push(...autoEngage(this.state, 'blue'))
+    for (const ev of shots) {
       this.refresh()
       sfx(ev.weapon === 'torpedo' ? 'torpedo' : 'launch')
       await this.w.animateAttack(ev)
@@ -1232,15 +1351,15 @@ class Battle {
     for (const ev of events) {
       if (ev.type === 'phase' && ev.side === 'red') {
         this.setLayers(true)
-        await this.banner('대항군 턴', '적 함대가 움직여요')
+        if (!this.realtime) await this.banner('대항군 턴', '적 함대가 움직여요')
       } else if (ev.type === 'move') {
         const u = this.unit(ev.id)
         const shown = u.side === 'blue' || finalVisible.has(u.id) || u.revealed > 0
         if (shown) {
           this.w.syncUnits(this.state, { visibleIds: new Set([...finalVisible, ev.id]) })
-          if (u.side === 'red') this.w.focusOn(ev.path[ev.path.length - 1])
+          if (u.side === 'red' && !this.realtime) this.w.focusOn(ev.path[ev.path.length - 1])
           sfx('move')
-          await this.w.animateMove(ev.id, ev.path, 0.24)
+          await this.w.animateMove(ev.id, ev.path, this.realtime ? 0.13 : 0.24)
           if (ev.mine) {
             sfx('hit')
             this.w.flash(this.w.cellPos(ev.mine.cell, 1), '#ffb04d', 7)
@@ -1466,7 +1585,7 @@ class Battle {
     this.el.formPick.dataset.on = String(this.fleetMode)
     const undoIds = this.fleetMode ? this.group : [this.sel]
     this.el.undo.disabled = !undoIds.some((id) => id && canUndo(st, this.unit(id)))
-    this.el.round.textContent = `${Math.min(st.round, this.mission.rounds)} / ${this.mission.rounds} 턴`
+    this.el.round.textContent = `${Math.min(st.round, this.mission.rounds)} / ${this.mission.rounds} ${this.realtime ? '단계 · 실시간' : '턴'}`
     if (this.mission.buoys.length) {
       this.el.score.innerHTML = `<span class="blue">${st.score.blue}</span><span class="buoys">${this.mission.buoys.map((b) => `<i data-owner="${st.owner[b.label] ?? ''}">${b.label}</i>`).join('')}</span><span class="red">${st.score.red}</span>`
     } else if (this.mission.rescue) {
@@ -1489,13 +1608,20 @@ class Battle {
     this.el.skill.disabled = !(sel && canUseSkill(st, sel))
     this.el.skill.textContent = sel && skillOf(sel) ? `지휘: ${skillOf(sel).name}${st.skillsUsed[sel.id] ? ' (사용함)' : ''}` : '지휘'
     this.el.wait.disabled = !(sel && !sel.acted)
+    const diveBtn = ui.querySelector('[data-act="dive"]')
+    if (diveBtn) {
+      diveBtn.hidden = !(sel && sel.kind === 'sub' && sel.side === 'blue')
+      diveBtn.disabled = !canDive(st, sel)
+      diveBtn.textContent = sel?.surfaced ? '잠항 ⤓' : '부상 ⤒'
+    }
     this.el.dash.hidden = !(sel && sel.fuel != null && sel.dashMove)
     this.el.dash.disabled = !(sel && canDash(st, sel))
     this.el.dash.textContent = sel?.dashMove ? `전속 +${sel.dashMove} (${sel.fuel})` : '전속'
     const remaining = combatants(st, 'blue').filter((u) => !u.acted).length
     this.el.end.dataset.ready = String(remaining === 0)
-    this.el.end.textContent = remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
+    this.el.end.textContent = this.realtime ? '시간 넘기기 ▶' : remaining ? `턴 종료 (${remaining}척 남음)` : '턴 종료 ▶'
     this.el.hint.textContent = this.hintText(sel)
+    if (this.el.view) this.el.view.textContent = { normal: '시점: 기본', tactical: '시점: 전술', close: '시점: 근접' }[this.w.camMode ?? 'normal']
     const ultBtn = ui.querySelector('[data-act="ult"]')
     if (ultBtn) {
       const pct = Math.floor(((st.ult ?? 0) / ULT_MAX) * 100)
@@ -1577,6 +1703,7 @@ class Battle {
   }
 
   finish() {
+    this.stopClock()
     removeEventListener('keydown', this.keys)
     removeEventListener('keydown', this.shiftKeys)
     removeEventListener('keyup', this.shiftKeys)
