@@ -7,7 +7,8 @@ import { SHIP, yDeck } from './hull.js'
 import { NOTES, SOURCES } from './notes.js'
 import { FIRST_BLOCK, available, blockList, canErect, placementGrade, scoreReport } from './rules.js'
 import { Stage, ease, easeOut } from './scene.js'
-import { buildBlocks, helipadDecal, preOutfitUnits, quayItems } from './ship.js'
+import { quayItemGroups } from './frigate.js'
+import { buildBlocks, preOutfitUnits } from './ship.js'
 import { glowDot } from './textures.js'
 import { DOCK, GY, KEEL_TOP, PIER, buildWorld } from './world.js'
 
@@ -117,10 +118,11 @@ const shared = { uPaintX: { value: -999 } }
 const shipRoot = new THREE.Group()
 shipRoot.position.copy(SHIP_AT)
 scene.add(shipRoot)
-const blocks = buildBlocks(shared)
+const { blocks, frig } = buildBlocks(shared)
+stage.renderer.localClippingEnabled = true
 const defs = blockList()
 const units = preOutfitUnits(blocks)
-const items = quayItems()
+const items = quayItemGroups(frig.items)
 
 // 적치장(PE장) 배치: 두 줄. 갑판(상부) 블록은 뒤집어서(갑판이 바닥) 놓는다 — 공중 반전 대상.
 const peRows = [
@@ -160,15 +162,10 @@ for (const u of units) {
 }
 // 안벽 품목: 부두 위 적치
 items.forEach((it, i) => {
-  it.obj = it.make()
-  it.pier = V(150 + i * 26, GY + 0.1, PIER.z0 + 20)
+  it.pier = V(148 + i * 24, GY + 0.1, PIER.z0 + 19)
   it.obj.position.copy(it.pier)
-  if (it.id === 'radar') it.obj.position.y += 3.5
   scene.add(it.obj)
 })
-const helipad = helipadDecal()
-helipad.visible = false
-shipRoot.add(helipad)
 
 // 슬링(훅 → 러그) 네 가닥
 const slingMat = new THREE.MeshStandardMaterial({ color: '#e9e2c9', roughness: 0.6 })
@@ -187,11 +184,13 @@ function setSling(m, a, b) {
 }
 
 // 목표 위치 유령(초록 외곽)
-const ghostMat = new THREE.MeshBasicMaterial({ color: '#7dffb0', wireframe: true, transparent: true, opacity: 0.22, depthWrite: false })
+const ghostMat = new THREE.LineBasicMaterial({ color: '#7dffb0', transparent: true, opacity: 0.85, depthTest: false })
 let ghost = null
 function showGhost(b) {
   if (ghost) shipRoot.remove(ghost)
-  ghost = new THREE.Mesh(b.mesh.geometry, ghostMat)
+  ghost = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.size.x, b.size.y, b.size.z)), ghostMat)
+  ghost.position.copy(b.home)
+  ghost.renderOrder = 5
   shipRoot.add(ghost)
 }
 function hideGhost() {
@@ -286,7 +285,7 @@ function attachPoints(b, r) {
 /** 뒤집힌 블록의 번호 표기가 거꾸로 보이지 않게 평면 안에서 180° 돌린다. */
 function fixDecals(b) {
   const flipped = Math.cos(b.pivot.rotation.x) < 0
-  b.pivot.children.forEach((o) => {
+  b.pivot.traverse((o) => {
     if (o.userData.decal) o.rotation.z = flipped ? Math.PI : 0
   })
 }
@@ -455,11 +454,16 @@ async function paintAndLaunch() {
   await moveGoliath({ x: -150, zU: 40, zL: 30 }, 2)
   ui.fb.textContent = '블록 이음부 용접·검사 후 선체 도장 중'
   stage.view(V(70, 22, 70), V(-8, 2, 0), 2)
+  const painted = new Set()
   await stage.anim(5, (k) => {
     shared.uPaintX.value = lerp(-SHIP.L / 2 - 2, SHIP.L / 2 + 2, k)
+    for (const b of blocks.values()) {
+      if (painted.has(b.id) || shared.uPaintX.value < b.home.x) continue
+      painted.add(b.id)
+      frig.primer(b.id, false)
+      b.pivot.traverse((o) => o.userData.decal && (o.visible = false))
+    }
   })
-  for (const b of blocks.values()) b.pivot.traverse((o) => o.userData.decal && (o.visible = false))
-  helipad.visible = true
   // 도크 주수
   ui.fb.textContent = '도크 문 밸브를 열어 바닷물을 채우는 중 — 배가 받침목에서 떠오릅니다'
   stage.view(V(160, 40, 110), V(10, -2, 0), 2)
@@ -716,11 +720,15 @@ function flashMissing(ids) {
   for (const id of ids) {
     const b = blocks.get(id)
     if (!b) continue
-    b.material.emissive.set('#ff2a1a')
-    stage.anim(1.6, (k) => b.material.emissiveIntensity = (1 - k) * 0.8 * (0.5 + 0.5 * Math.sin(k * 20)), (k) => k).then(() => {
-      b.material.emissive.set('#000000')
-      b.material.emissiveIntensity = 1
-    })
+    for (const m of b.flashMats) m.emissive.set('#ff2a1a')
+    stage
+      .anim(1.6, (k) => b.flashMats.forEach((m) => (m.emissiveIntensity = (1 - k) * 0.8 * (0.5 + 0.5 * Math.sin(k * 20)))), (k) => k)
+      .then(() => {
+        for (const m of b.flashMats) {
+          m.emissive.set('#000000')
+          m.emissiveIntensity = 1
+        }
+      })
   }
 }
 
@@ -1044,9 +1052,11 @@ canvas.addEventListener('click', (e) => {
   if (st.phase !== 'erect' || st.busy) return
   const r = canvas.getBoundingClientRect()
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), stage.camera)
-  const meshes = [...blocks.values()].filter((b) => !st.erected.has(b.id)).map((b) => b.mesh)
-  const hit = ray.intersectObjects(meshes, false)[0]
-  if (hit) pick(hit.object.parent.name)
+  const pivots = [...blocks.values()].filter((b) => !st.erected.has(b.id)).map((b) => b.pivot)
+  const hit = ray.intersectObjects(pivots, true)[0]
+  let o = hit?.object
+  while (o && !blocks.has(o.name)) o = o.parent
+  if (o) pick(o.name)
 })
 
 // ---------- 루프 ----------
@@ -1054,6 +1064,7 @@ let frames = 0
 function loop() {
   const { dt, raw } = stage.step()
   manualStep(raw)
+  frig.updateClips()
   goliath.blink(stage.time)
   for (const s of [...sparks]) {
     s.userData.life -= raw
@@ -1075,7 +1086,7 @@ function loop() {
     shipRoot.rotation.x = Math.sin(stage.time * 0.7) * 0.004
     shipRoot.position.y = -SHIP.T + Math.sin(stage.time * 0.9) * 0.05
   }
-  stage.render()
+  if (!stage.skipRender || frames < 2) stage.render()
   frames += 1
   if (frames === 2) $('.loading').remove()
   void dt
@@ -1103,6 +1114,12 @@ window.__yard = {
       st.erected.add(id)
     }
   },
+  /** 검증용: 화면을 그리지 않고 고정 간격으로 빨리 돌린다(촬영 직전 끈다). */
+  fast(on) {
+    stage.skipRender = on
+    stage.fixedDt = on ? 0.05 : undefined
+  },
+  world, frig, sail,
   stage, carry, hideSlings, startLaunch, startSail, touchDown, st, blocks, goliath, lift, pick, installUnit, paintAndLaunch, installItem, startPre, startErect, startManual, startQuay, autoErect, ctl, shipRoot, units, items, report }
 intro()
 requestAnimationFrame(loop)

@@ -6,7 +6,9 @@
 //   4) 갑판실 블록은 그 아래 갑판 블록이 모두 앉은 뒤, 마스트는 함교 갑판실 위에 올린다.
 
 /** 블록 정의: id, 종류, 구역 번호(선미 0 → 선수 7), 지지 조건. */
-export const HULL_ZONES = [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.86, 1]
+// 함 좌표 x(m) 구역 경계: 선미 블록은 비행갑판까지, 갑판실(격납고 앞끝 -42m)부터 이중저·현측 6구역, 선수 블록.
+export const ZONE_X = [-64.5, -42, -27.3, -12.6, 2.1, 16.8, 31.6, 46.4, 64.5]
+export const HULL_ZONES = ZONE_X.map((x) => x / 129 + 0.5)
 export const FIRST_BLOCK = 'B3'
 
 export function blockList() {
@@ -20,8 +22,8 @@ export function blockList() {
   for (let z = 1; z <= 6; z += 1) list.push({ id: `S${z}`, kind: 'upper', zone: z, name: `현측·갑판 블록 ${z}`, needs: [[`B${z}`]] })
   list.push({ id: 'F', kind: 'full', zone: 7, name: '선수 블록', needs: [['B6']] })
   list.push({ id: 'H3', kind: 'house', name: '격납고 갑판실', needs: [['S1'], ['S2']] })
-  list.push({ id: 'H2', kind: 'house', name: '중앙 갑판실·연돌', needs: [['S3'], ['S4']] })
-  list.push({ id: 'H1', kind: 'house', name: '함교 갑판실', needs: [['S4'], ['S5'], ['S6']] })
+  list.push({ id: 'H2', kind: 'house', name: '중앙 갑판실·배기부', needs: [['S2'], ['S3'], ['S4']] })
+  list.push({ id: 'H1', kind: 'house', name: '함교 갑판실', needs: [['S4'], ['S5']] })
   list.push({ id: 'M', kind: 'mast', name: '통합 마스트', needs: [['H1']] })
   return list
 }
