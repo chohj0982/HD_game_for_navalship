@@ -1,7 +1,7 @@
 // 함형 데이터로 잠수함 한 척을 조립한다.
 import * as THREE from 'three'
 import { bowDrop, hullRadius, sectionRadius, tailAngles } from './classes.js'
-import { blendedSailGeometry, stealthHullGeometry, casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
+import { blendedSailGeometry, stealthHullGeometry, casingGeometry, casingProfile, ductGeometry, finGeometry, hullBand, hullGeometry, NACA_0018, NACA_0020, propBladeGeometry, sailLoftGeometry, sToX } from './geometry.js'
 import { draftMarkTexture, softDot, tileTextures } from './textures.js'
 
 let dotTex = null
@@ -518,11 +518,13 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   const finS = L * (cls.tailAt || 0.905)
   const rAt = hullRadius(cls, finS)
   const spanOut = tail === 'x' ? D * 0.38 : D * 0.32
+  const tailThick = tail === 'x' ? NACA_0020 : NACA_0018
   for (const deg of tailAngles(tail)) {
-    // NACA 0018 안정판(앞 62%) + 타판(뒤 35%), 사이에 경첩 틈
+    // 사용자 지정 익형: 十자타 NACA 0018, X타 NACA 0020. 뿌리 필릿 없이 익형 그대로 선체에 꽂는다.
+    // 안정판(앞 62%) + 타판(뒤 35%), 사이에 경첩 틈
     const planform = stealth
-      ? { root: D * 0.46, tip: D * 0.3, span: D * 0.42, sweep: D * 0.2, rootDepth: rAt * 0.95 }
-      : { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95 }
+      ? { root: D * 0.46, tip: D * 0.3, span: D * 0.42, sweep: D * 0.2, rootDepth: rAt * 0.95, thick: tailThick }
+      : { root: D * 0.5, tip: D * 0.34, span: spanOut, sweep: D * 0.1, rootDepth: rAt * 0.95, thick: tailThick }
     const holder = new THREE.Group()
     const fixed = shadowed(new THREE.Mesh(finG({ ...planform, u0: 0, u1: 0.62 }), tailMat))
     const flap = shadowed(new THREE.Mesh(finG({ ...planform, u0: 0.645, u1: 1 }), tailMat))
@@ -538,7 +540,7 @@ export function buildSubmarine(cls, { tail = cls.tail, uniforms, mastsUp = false
   if (tail === 'x' && cls.fixedFin) {
     const ahead = (cls.dorsalAhead || 0) * L
     const rFin = hullRadius(cls, finS - ahead)
-    const fin = shadowed(new THREE.Mesh(finG({ root: D * 0.42, tip: D * 0.3, span: D * (stealth ? 0.3 : 0.36), sweep: D * 0.1, rootDepth: rFin * 0.95 }), tailMat))
+    const fin = shadowed(new THREE.Mesh(finG({ root: D * 0.42, tip: D * 0.3, span: D * (stealth ? 0.3 : 0.36), sweep: D * 0.1, rootDepth: rFin * 0.95, thick: tailThick }), tailMat))
     fin.position.set(sToX(cls, finS - ahead) + D * 0.05, rFin, 0)
     group.add(fin)
   }
