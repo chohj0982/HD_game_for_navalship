@@ -37,7 +37,7 @@ export function hullGeometry(cls, radial = 128, lengthwise = 220) {
 }
 
 /** 선체 일부 구간·각도 범위만 감싸는 띠(소나창, 구획 표시 등). */
-export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, lengthwise = 60) {
+export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, lengthwise = 60, { bulge = false } = {}) {
   const positions = []
   const uvs = []
   const index = []
@@ -45,7 +45,15 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
     const s = s0 + (s1 - s0) * (j / lengthwise)
     for (let i = 0; i <= radial; i += 1) {
       const phi = phi0 + (phi1 - phi0) * (i / radial)
-      const r = sectionRadius(cls, s, phi) + lift
+      // bulge: 가운데가 볼록하고 가장자리·양끝이 선체로 스며드는 패널(측면 소나 덮개 등)
+      let h = lift
+      if (bulge) {
+        const across = Math.sin(Math.PI * (i / radial)) ** 0.6
+        const t = j / lengthwise
+        const along = Math.min(1, Math.min(t, 1 - t) / 0.04) ** 0.7
+        h = 0.004 + lift * across * along
+      }
+      const r = sectionRadius(cls, s, phi) + h
       positions.push(sToX(cls, s), r * Math.cos(phi) + bowDrop(cls, s), r * Math.sin(phi))
       uvs.push(i / radial, j / lengthwise)
     }
@@ -54,7 +62,7 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
     for (let i = 0; i < radial; i += 1) {
       const a = j * (radial + 1) + i
       const b = a + radial + 1
-      index.push(a, a + 1, b, b, a + 1, b + 1)
+      index.push(a, b, a + 1, b, b + 1, a + 1)
     }
   }
   const geometry = new THREE.BufferGeometry()
@@ -70,6 +78,13 @@ export function hullBand(cls, s0, s1, phi0, phi1, lift = 0.02, radial = 48, leng
  * 선체 원과 합집합을 이룬다. 위는 평갑판, 옆은 거의 수직인 벽이 선체에 얹힌다.
  * 반환하는 radiusAt(s, φ)은 축에서 φ 방향으로 잰 바깥면까지 거리. φ는 정상부(+Y)에서 +Z 쪽 각도.
  */
+/** 두 값의 부드러운 최댓값(다항식 smooth max): 차이가 k보다 작은 곳에서 둥글게 이어진다. */
+export function smoothMax(a, b, k) {
+  if (k <= 0) return Math.max(a, b)
+  const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (b - a)) / k))
+  return a + (b - a) * h + k * h * (1 - h)
+}
+
 export function casingProfile(cls) {
   const L = cls.length
   const R = cls.beam / 2
@@ -97,8 +112,9 @@ export function casingProfile(cls) {
     const r = hullRadius(cls, s)
     const top = topLine(s)
     const lift = top - r
-    return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * 0.7) }
+    return { r, top, f: Math.min(1, lift / (0.35 * c0)), half: Math.min(a0, r * (cls.hull.casingCap || 0.7)) }
   }
+  const filletK = cls.hull.seamFillet ?? c0 * 0.5 + 0.18
   const radiusAt = (s, phi) => {
     const { r, f, top, half } = box(s)
     if (f <= 0.001 || s < 0) return r + 0.015
@@ -117,7 +133,9 @@ export function casingProfile(cls) {
       else hi = mid
     }
     // 끝으로 갈수록 트렁크가 선체로 스며들도록 돌출량 자체를 줄인다.
-    return r + 0.015 + Math.max(0, lo - r) * Math.min(1, f * 1.4)
+    const boxR = r + (lo - r) * Math.min(1, f * 1.4)
+    // 트렁크 옆면과 선체가 만나는 곳을 각진 모서리 대신 부드러운 필릿(smooth max)으로 잇는다.
+    return 0.015 + smoothMax(r, boxR, filletK)
   }
   const deckHeight = (s) => box(s).top
   const halfWidth = (s) => box(s).half
@@ -177,6 +195,8 @@ function sectionLoop(count, t) {
 }
 
 export const NACA_0018 = 0.18
+/** X타 단면(사용자 지정): 최대 두께 20% */
+export const NACA_0020 = 0.2
 
 /** NACA 4자리 대칭 익형 단면 중 시위 u0~u1 구간만 닫힌 다각형으로 돌려준다(타판 분할용). */
 function sectionPart(count, t, u0, u1) {
@@ -200,21 +220,28 @@ function sectionPart(count, t, u0, u1) {
  * 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y. 끝단은 평평하게 막는다.
  * u0~u1로 시위 일부만 만들면 고정 안정판과 움직이는 타판을 나눠 그릴 수 있다.
  */
-export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 12, u0 = 0, u1 = 1 }) {
+export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0, tipBulb = 0 }) {
   const loop = sectionPart(chordSeg, thick, u0, u1)
   const n = loop.length
   const positions = []
   const index = []
   const total = span + rootDepth
+  // 뿌리 필릿: 선체와 만나는 곳에서 두께·시위가 부드럽게 넓어져 꺾인 이음새 대신 둥글게 붙는다.
+  const fh = Math.max(0.05, rootFillet * root)
   for (let j = 0; j <= spanSeg; j += 1) {
-    const f = j / spanSeg
+    const f = Math.pow(j / spanSeg, 1.35)
     const y = -rootDepth + total * f
     const g = Math.max(0, (y + rootDepth) / total)
     const chord = root + (tip - root) * g
     const le = -sweep * g
+    const q = y < fh ? Math.min(1.6, 1 - y / fh) : 0
+    // tipBulb: 끝단 와류를 줄이는 윙팁처럼, 바깥 끝 20% 구간에서 두께가 부드럽게 불어난다
+    const tq = tipBulb > 0 ? Math.max(0, (g - 0.8) / 0.2) : 0
+    const thickK = (rootFillet > 0 ? 1 + 1.4 * q * q : 1) * (1 + tipBulb * Math.sin((Math.PI / 2) * tq) ** 2)
+    const grow = rootFillet > 0 ? 0.08 * chord * q * q : 0
     for (let i = 0; i < n; i += 1) {
       const [u, z] = loop[i]
-      positions.push(le - u * chord, y, z * chord)
+      positions.push(le + grow - u * (chord + 2 * grow), y, z * chord * thickK)
     }
   }
   for (let j = 0; j < spanSeg; j += 1) {
@@ -224,8 +251,33 @@ export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, roo
       index.push(a, a + n, b, b, a + n, b + n)
     }
   }
+  // 윙팁: 끝을 평평한 부채꼴 대신 둥근 반구처럼 닫는다
+  let rows = spanSeg
+  if (tipBulb > 0) {
+    const last = spanSeg * n
+    const ring = []
+    for (let i = 0; i < n; i += 1) ring.push([positions[(last + i) * 3], positions[(last + i) * 3 + 2]])
+    let cx = 0
+    let cz = 0
+    for (const [x, z] of ring) { cx += x; cz += z }
+    cx /= n
+    cz /= n
+    const capH = Math.max(...ring.map(([, z]) => Math.abs(z - cz))) * 1.1
+    for (let k = 1; k <= 6; k += 1) {
+      const a = (k / 6) * (Math.PI / 2) * 0.92
+      const sc = Math.cos(a)
+      for (const [x, z] of ring) positions.push(cx + (x - cx) * (0.35 + 0.65 * sc), span + capH * Math.sin(a), cz + (z - cz) * sc)
+      const j = spanSeg + k - 1
+      for (let i = 0; i < n; i += 1) {
+        const a0 = j * n + i
+        const b0 = j * n + ((i + 1) % n)
+        index.push(a0, a0 + n, b0, b0, a0 + n, b0 + n)
+      }
+    }
+    rows = spanSeg + 6
+  }
   // 끝단 덮개: 단면 중심에서 부채꼴
-  const tipStart = spanSeg * n
+  const tipStart = rows * n
   let cx = 0
   let cz = 0
   for (let i = 0; i < n; i += 1) {
@@ -233,7 +285,7 @@ export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, roo
     cz += positions[(tipStart + i) * 3 + 2]
   }
   const center = positions.length / 3
-  positions.push(cx / n, span, cz / n)
+  positions.push(cx / n, tipBulb > 0 ? positions[tipStart * 3 + 1] : span, cz / n)
   for (let i = 0; i < n; i += 1) index.push(tipStart + i, center, tipStart + ((i + 1) % n))
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
@@ -287,7 +339,7 @@ export function sailGeometry(chord, thick, height) {
  * 스큐 프로펠러 날개 한 장. 축은 X, 날개는 +Y 방향으로 뻗는다.
  * 반경 ρ마다 나선 위의 얇은 단면을 놓고 끝으로 갈수록 뒤로 휘게(skew) 한다.
  */
-export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thick = 0.06, radialSeg = 18, chordSeg = 20 }) {
+export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thick = 0.06, radialSeg = 32, chordSeg = 28 }) {
   const positions = []
   const index = []
   const loop = sectionLoop(chordSeg, thick)
@@ -295,7 +347,8 @@ export function propBladeGeometry({ hub, tip, pitch, skew = 0.55, chordMax, thic
   for (let j = 0; j <= radialSeg; j += 1) {
     const f = j / radialSeg
     const rho = hub * 0.92 + (tip - hub * 0.92) * f
-    const chord = chordMax * (0.55 + 0.85 * Math.sin(Math.PI * (0.18 + 0.72 * f))) * (1 - 0.88 * f ** 6)
+    // 넓은 언월도형 날개: 뿌리는 좁고 0.6~0.7R에서 가장 넓으며, 끝은 둥글게 모인다
+    const chord = chordMax * (0.5 + 0.8 * Math.sin(Math.PI * (0.12 + 0.7 * f))) * Math.sqrt(Math.max(0.02, 1 - f ** 3.2))
     const beta = Math.atan(pitch / (TAU * rho))
     const theta0 = skew * f * f
     for (let i = 0; i < n; i += 1) {
@@ -340,23 +393,28 @@ export function ductGeometry(radius, length, thick = 0.14) {
  * - 평면: 둥근 앞전, 평행부, 뒤로 조금 좁아지다 뭉툭하게 끝남
  * 국부 좌표: 앞전 밑동 x=0, 뒤쪽 -X, 위 +Y(갑판 y=0), 두께 Z. bury만큼 아래로 묻힌다.
  */
-export function sailShape(chord, thick, height) {
+export function sailShape(chord, thick, height, { frontRake = 0, frontCurve = 'line', topRound = 0.12, topRoundFrom = 0.72, fillet = 0.05, rearRake = 0.08, rearFillet = 0.05 } = {}) {
   const C = chord
   const H = height
   // 1차 사업 측면도 기준: 앞면은 거의 수직이고 윗앞 모서리만 중간 크기로 둥글다(브리지 창 자리).
   const front = (v) => {
-    const flare = 0.05 * C * (1 - smooth(0, 0.14, v)) ** 2
+    const flare = fillet * C * (1 - smooth(0, 0.18, v)) ** 2
+    // 214급처럼 앞면이 뒤로 눕는 세일: 위로 갈수록 앞전이 뒤로 물러난다
+    // 'concave': 1,800톤급 사진처럼 밑에서는 빨리 눕다가 위로 갈수록 서는 오목한 앞전(밑동 필릿이 길게 깔림)
+    // 갑판 아래 묻히는 부분(v<0)은 경사를 0으로 두어 앞으로 삐져나오지 않게 한다
+    const vc = Math.max(0, v)
+    const lean = frontCurve === 'concave' ? -frontRake * C * (1 - Math.pow(1 - vc, 1.45)) : -frontRake * C * Math.pow(vc, 0.85)
     let round = 0
-    if (v > 0.72) {
-      const w = Math.min(1, (v - 0.72) / 0.28)
-      round = 0.12 * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
+    if (v > topRoundFrom) {
+      const w = Math.min(1, (v - topRoundFrom) / (1 - topRoundFrom))
+      round = topRound * C * (1 - Math.sqrt(Math.max(0, 1 - w * w)))
     }
-    return flare - round
+    return flare + lean - round
   }
   // 뒷면은 아래로 갈수록 뒤로 벌어지는 경사(시위의 8%)와 밑동 필릿, 윗뒤 모서리는 작게 둥글림.
   const rear = (v) => {
-    const rake = 0.08 * C * (1 - v)
-    const flare = 0.05 * C * (1 - smooth(0, 0.14, v)) ** 2
+    const rake = rearRake * C * (1 - v)
+    const flare = rearFillet * C * (1 - smooth(0, 0.14, v)) ** 2
     let round = 0
     if (v > 0.93) {
       const w = Math.min(1, (v - 0.93) / 0.07)
@@ -364,7 +422,8 @@ export function sailShape(chord, thick, height) {
     }
     return -C - rake - flare + round
   }
-  const width = (v) => thick * (1 + 0.55 * (1 - smooth(0, 0.2, v)) ** 2)
+  // 밑동은 살짝만 벌린다: 트렁크 폭보다 넓어지면 옆으로 턱이 진 치마처럼 보인다
+  const width = (v) => thick * (1 + 0.12 * (1 - smooth(0, 0.22, v)) ** 2)
   const half = (u) => {
     if (u < 0.2) {
       const t = 1 - u / 0.2
@@ -377,8 +436,8 @@ export function sailShape(chord, thick, height) {
   return { C, H, front, rear, width, half }
 }
 
-export function sailLoftGeometry(chord, thick, height, bury = 1.2) {
-  const sh = sailShape(chord, thick, height)
+export function sailLoftGeometry(chord, thick, height, bury = 1.2, shapeOpts = {}) {
+  const sh = sailShape(chord, thick, height, shapeOpts)
   const cols = 56
   const plan = []
   for (let i = 0; i <= cols; i += 1) {
@@ -405,9 +464,12 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2) {
   const positions = []
   for (const { v, k, lift } of rows) {
     const vv = Math.max(v, 0)
-    const xf = sh.front(vv)
-    const xr = sh.rear(vv)
-    const w = sh.width(vv) / 2
+    // 갑판 아래로 묻히는 부분은 계속 바깥으로 벌려서, 둥근 갑판과 만나는 선이 꺾이지 않고 필릿처럼 눕게 한다.
+    const under = Math.max(0, -v) * height
+    // 단, 트렁크 밖으로 삐져나와 반투명한 치마처럼 보이지 않게 조금만 벌린다.
+    const xf = sh.front(vv) + Math.min(under, 0.25) * 0.5
+    const xr = sh.rear(vv) - Math.min(under, 0.25) * 0.5
+    const w = sh.width(vv) / 2 + Math.min(under, 0.25) * 0.2
     const inset = (1 - k) * rTop
     for (const [u, h] of loop) {
       const x = xf - inset + (xr + inset - (xf - inset)) * u
@@ -419,7 +481,8 @@ export function sailLoftGeometry(chord, thick, height, bury = 1.2) {
     for (let i = 0; i < n; i += 1) {
       const a = j * n + i
       const b = j * n + ((i + 1) % n)
-      index.push(a, b, a + n, b, b + n, a + n)
+      // 바깥을 향하는 감김 순서(예전에는 안쪽을 향해 세일이 반투명하게·뒤집혀 보였다)
+      index.push(a, a + n, b, b, a + n, b + n)
     }
   }
   const geometry = new THREE.BufferGeometry()

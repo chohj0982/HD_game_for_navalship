@@ -25,7 +25,7 @@ const budget = () => (campaign == null ? BUDGET : CAMPAIGN[campaign].budget)
 
 function sanitizeFleet(saved) {
   if (!Array.isArray(saved) || !saved.length) return null
-  const ok = saved.filter((s) => HULLS[s.hull] && (s.hull !== 'ssn' || meta.unlocked.ssn)).slice(0, MAX_SHIPS)
+  const ok = saved.filter((s) => HULLS[s.hull] && (!['ssn', 'ssx'].includes(s.hull) || meta.unlocked.ssn)).slice(0, MAX_SHIPS)
   return ok.length && fleetCost(ok) <= BUDGET ? ok : null
 }
 
@@ -386,7 +386,7 @@ function renderYard() {
         <h3>함정 추가</h3>
         ${HULL_GROUPS.map(([gid, gname, gnote]) => `<div class="add-group"><h4>${gname} <small>${gnote}</small></h4><div class="add-grid">
           ${Object.values(HULLS).filter((h) => h.group === gid).map((h) => {
-            const locked = h.id === 'ssn' && !meta.unlocked.ssn
+            const locked = ['ssn', 'ssx'].includes(h.id) && !meta.unlocked.ssn
             const cant = fleet.length >= MAX_SHIPS || h.cost > left
             return `<button class="add-hull" data-add="${h.id}" ${locked || cant ? 'disabled' : ''} style="--accent:${h.tint}">
               <b>${h.short}</b><small>${locked ? '🔒 첫 승리 시 해금' : h.role}</small><em>${h.cost}점</em></button>`
@@ -629,6 +629,7 @@ class Battle {
     this.el.card.onclick = (e) => {
       const b = e.target.closest('[data-aim]')
       if (b) this.setAim(b.dataset.aim)
+      if (e.target.closest('[data-helo]')) this.skill()
     }
     $('[data-act="threat"]').onclick = (e) => {
       this.showThreat = !this.showThreat
@@ -906,6 +907,11 @@ class Battle {
         return `<button class="wpn-row" data-aim="${w.id}" aria-pressed="${on}" title="눌러서 표적 지정 모드: 사거리 안 ${w.id === 'U' ? '잠수함' : '수상 표적'}만 고리 표시, 적을 누르면 사격(멀면 다가가서)">
           <b>${w.kind}</b><span>${names[w.id]}</span><em>피해 ${w.dmg} · ${w.range}칸</em></button>`
       }
+      if (w.id === 'H') {
+        const ready = canUseSkill(this.state, u)
+        return `<button class="wpn-row helo" data-helo ${ready ? '' : 'disabled'} title="대잠헬기 출격(Q): 4칸 안 잠수함을 찾아 2턴 드러내고 가장 가까운 한 척에 경어뢰"><b>${w.kind}</b><span>${ready ? '눌러서 출격' : '출격 완료'}</span><em>피해 ${w.dmg} · ${w.range}칸</em></button>`
+      }
+      if (w.id === 'D') return `<div class="wpn-row passive"><b>${w.kind}</b><span>${w.note}</span><em>피해 ${w.dmg} · 1칸</em></div>`
       return `<div class="wpn-row passive"><b>${w.kind}</b><span>${esc(w.name ?? '')}</span><em>${w.range === 0 ? '근접' : typeof w.range === 'number' ? `${w.range}칸` : w.range}${w.ammo != null ? ` · ${w.ammo}발` : ''}${w.pk ? ` · 요격 ${Math.round(w.pk * 100)}%` : ''}</em></div>`
     }).join('')
   }
@@ -1088,9 +1094,15 @@ class Battle {
     this.toast(`${u.name} · ${name}`)
     if (ev.skill === 'aegis') for (const id of ev.affected) this.w.flash(this.w.worldPos(id, 3), '#7fd3ff', 14)
     if (ev.skill === 'helo') {
-      this.w.flash(this.w.worldPos(u.id, 4), '#9ff2ff', 10)
+      this.busy = true
+      this.refresh()
       for (const id of ev.affected) this.w.floatText(this.w.worldPos(id, 2), '잠수함 발견!', 'spot')
-      if (!ev.affected.length) this.w.floatText(this.w.worldPos(u.id, 2), '반경 4칸 이상 없음', 'info')
+      if (ev.strike) sfx('torpedo')
+      await this.w.animateHelo(ev)
+      if (ev.strike) sfx(ev.strike.killed ? 'kill' : 'hit')
+      if (!ev.affected.length) this.w.floatText(this.w.worldPos(u.id, 2), '4칸 안에 잠수함 없음', 'info')
+      this.busy = false
+      if (this.state.over) return this.finish()
     }
     if (ev.skill === 'silent') this.w.floatText(this.w.worldPos(u.id, 2), '무음 항주', 'info')
     if (ev.skill === 'drone') {
@@ -1428,7 +1440,7 @@ class Battle {
     if (this.pending && sel) {
       const t = this.unit(this.pending)
       const p = previewAttack(st, sel, t)
-      return `예상 피해 ${p.dmg}${p.kill ? ' · 무력화 판정!' : ` (남은 내구 ${t.hp - p.dmg})`}${p.reveal ? ' · 쏘면 위치가 드러나요' : ''}. 한 번 더 누르면 발사.`
+      return `${p.depth ? '폭뢰 투하! ' : ''}예상 피해 ${p.dmg}${p.kill ? ' · 무력화 판정!' : ` (남은 내구 ${t.hp - p.dmg})`}${p.reveal ? ' · 쏘면 위치가 드러나요' : ''}. 한 번 더 누르면 발사.`
     }
     if (this.mission.base && (sel?.hull === 'ddg' || !sel)) {
       const next = (this.mission.events ?? []).find((e) => e.type === 'ballistic' && e.round >= st.round)
@@ -1528,6 +1540,8 @@ function result(st, g, rec, mission) {
     ['조용한 추진으로 안 들킨 횟수', t.quietSaves, 'CODLOG·CODLAG·IEP: 전동기 저속 항주가 소음을 줄여요'],
     ['전속 항주(연비)', t.dashes, '연비 좋은 추진 방식일수록 전속을 더 자주 써요'],
     ...(t.resupplied ? [['해상 보급', `${t.resupplied}회`, '군수지원함이 옆 아군의 유도탄·연료를 다시 채움']] : []),
+    ...(t.depthHits ? [['폭뢰 명중', `${t.depthHits}회`, '바로 옆까지 다가가 폭뢰를 떨어뜨린 횟수']] : []),
+    ...(t.heloHits ? [['대잠헬기 경어뢰 명중', `${t.heloHits}회`, '디핑 소나로 찾고 경어뢰로 공격']] : []),
     ...(t.mineHits ? [['기뢰로 멈춘 적', `${t.mineHits}척`, '기뢰부설함이 깐 기뢰에 걸린 대항군']] : []),
     ...(t.repaired ? [['구조·응급 수리', `내구 ${t.repaired}`, '해양경찰 경비함·상륙함·훈련함이 다친 아군을 회복시킴']] : []),
   ]

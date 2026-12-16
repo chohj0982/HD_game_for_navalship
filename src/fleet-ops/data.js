@@ -122,6 +122,12 @@ export const HULLS = {
     kit: { fuel: 1, dash: 1, defense: { layers: [], gun: { name: '근접 방어포', pk: 0.35 } } },
     look: { length: 17.2, beam: 2.3 },
   },
+  ss18: {
+    id: 'ss18', kind: 'sub', name: '잠수함 HDS-1800급', short: 'HDS-1800', role: '연안 매복', cost: 18, subClass: 'k1800',
+    blurb: '작고 조용한 연안용 잠수함. 공기불요추진(AIP) 개념으로 오래 숨어 있다가 가까이서 어뢰를 쏴요.',
+    base: { hp: 5, move: 2, radar: 0, sonar: 3, stealth: 2, atkS: 3, atkU: 3, range: 2, rangeU: 2, def: 0 },
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#8fe3a8', tails: true, group: 'sub',
+  },
   ss: {
     id: 'ss', kind: 'sub', name: '잠수함 HDS-3000급', short: 'HDS-3000', role: '은밀 타격', cost: 26, subClass: 'k3000',
     blurb: '보이지 않는 곳에서 다가가 어뢰로 방어를 무시하고 때려요. 쏘면 위치가 드러나요.',
@@ -129,10 +135,16 @@ export const HULLS = {
     slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#ffd166', tails: true, group: 'sub',
   },
   ssn: {
-    id: 'ssn', kind: 'sub', name: '차세대 잠수함 HDS-N급', short: 'HDS-N', role: '장거리 은밀', cost: 34, subClass: 'n',
+    id: 'ssn', kind: 'sub', name: '차세대 원자력 잠수함 HDS-N급', short: 'HDS-N', role: '장거리 은밀', cost: 34, subClass: 'n',
     blurb: '더 큰 선체에 더 좋은 소나와 기동력. 차세대 개념을 가정한 가상 함이에요.',
     base: { hp: 8, move: 3, radar: 0, sonar: 5, stealth: 1, atkS: 5, atkU: 4, range: 2, rangeU: 2, def: 0 },
     slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#c59bff', tails: true, group: 'sub',
+  },
+  ssx: {
+    id: 'ssx', kind: 'sub', name: '첨단 잠수함 HDS-X급', short: 'HDS-X', role: '미래 개념', cost: 38, subClass: 'x',
+    blurb: '낮은 세일과 각진 선체로 소리와 반사를 줄인 미래 개념 가상 함. 제원은 모두 가정이에요.',
+    base: { hp: 8, move: 3, radar: 0, sonar: 5, stealth: 2, atkS: 5, atkU: 4, range: 3, rangeU: 2, def: 0 },
+    slots: ['tiles', 'bowSonar', 'torpedo', 'battery'], tint: '#7fd0ff', tails: true, group: 'sub',
   },
 }
 

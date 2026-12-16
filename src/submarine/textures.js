@@ -30,22 +30,24 @@ export function tileTextures(tilesX = 16, tilesY = 16, size = 1024) {
   const bc = bump.getContext('2d')
   const tw = size / tilesX
   const th = size / tilesY
-  cc.fillStyle = '#3a3e42'
+  // 줄눈은 타일과 거의 같은 색으로: 가까이서만 보이고 멀리선 한 장으로 이어진다
+  cc.fillStyle = '#3d4145'
   cc.fillRect(0, 0, size, size)
   rc.fillStyle = '#d0d0d0'
   rc.fillRect(0, 0, size, size)
-  bc.fillStyle = '#6a6a6a'
+  bc.fillStyle = '#8c8c8c'
   bc.fillRect(0, 0, size, size)
-  const gap = Math.max(1.5, size / 512)
+  const gap = Math.max(1, size / 900)
   for (let y = 0; y < tilesY; y += 1) {
     const offset = (y % 2) * tw * 0.5
     for (let x = -1; x < tilesX; x += 1) {
       const px = x * tw + offset
       const py = y * th
-      const v = 64 + rand() * 1.2
+      // 실제 흡음 타일처럼 장마다 미세하게 다른 색·광택(교체한 타일이 얼룩덜룩 보이는 느낌)
+      const v = 62 + rand() * 5 + (rand() < 0.06 ? 5 : 0)
       cc.fillStyle = `rgb(${v},${v + 3},${v + 6})`
       cc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
-      const r = 214 + rand() * 8
+      const r = 200 + rand() * 30
       rc.fillStyle = `rgb(${r},${r},${r})`
       rc.fillRect(px + gap, py + gap, tw - gap * 2, th - gap * 2)
       const grad = bc.createLinearGradient(px, py, px + tw, py + th)
