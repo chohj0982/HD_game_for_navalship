@@ -959,27 +959,37 @@ export function railPoly(group, poly, y, h = 1.0, skip = []) {
 // ── 장비 ─────────────────────────────────────────────
 /** 스텔스형 함포(각진 포탑 + 긴 포신 + 포구) */
 export function navalGun(grey, scale = 1) {
+  // 127mm급 스텔스 포탑 일반형(공개 사진): 낮은 원형 받침 → 앞이 쐐기처럼 깎인 다면 차폐판 → 포구 쪽 고무 덮개(부트) → 긴 포신(62구경)
   const g = new THREE.Group()
   const p = paint(grey)
   const s = scale
-  put(g, cyl(2.5 * s, 2.7 * s, 0.6 * s, 24), p, 0, 0.3 * s, 0)
+  put(g, cyl(2.55 * s, 2.75 * s, 0.55 * s, 28), p, 0, 0.27 * s, 0)
+  put(g, cyl(2.6 * s, 2.6 * s, 0.08 * s, 28), M.dark(), 0, 0.57 * s, 0)
   const base = [
-    [-3.2 * s, -2.2 * s], [1.0 * s, -2.2 * s], [3.0 * s, -1.0 * s], [3.0 * s, 1.0 * s], [1.0 * s, 2.2 * s], [-3.2 * s, 2.2 * s], [-3.6 * s, 1.4 * s], [-3.6 * s, -1.4 * s],
+    [-3.3 * s, -2.1 * s], [0.6 * s, -2.1 * s], [3.2 * s, -0.8 * s], [3.2 * s, 0.8 * s], [0.6 * s, 2.1 * s], [-3.3 * s, 2.1 * s], [-3.7 * s, 1.5 * s], [-3.7 * s, -1.5 * s],
   ]
   const top = [
-    [-2.6 * s, -1.3 * s], [0.6 * s, -1.3 * s], [1.6 * s, -0.7 * s], [1.6 * s, 0.7 * s], [0.6 * s, 1.3 * s], [-2.6 * s, 1.3 * s], [-3.0 * s, 0.9 * s], [-3.0 * s, -0.9 * s],
+    [-2.9 * s, -1.25 * s], [0.0 * s, -1.25 * s], [1.3 * s, -0.55 * s], [1.3 * s, 0.55 * s], [0.0 * s, 1.25 * s], [-2.9 * s, 1.25 * s], [-3.3 * s, 0.85 * s], [-3.3 * s, -0.85 * s],
   ]
-  put(g, frustum(base, top, 0.6 * s, 2.5 * s, { ao: false }), p)
-  // 포신: 포구 쪽으로 가늘어지고 끝에 포구 제퇴기 대신 굵은 링
+  put(g, frustum(base, top, 0.6 * s, 2.45 * s, { ao: false }), p)
+  put(g, fillet(base, 0.6 * s, 0, 0.12 * s), p, 0, 0, 0, false)
+  // 차폐판 이음 띠·윗면 해치·환기구·뒤 출입문
+  put(g, frustum(top.map(([x, z]) => [x * 1.01, z * 1.02]), top, 2.45 * s, 2.52 * s, { ao: false }), p)
+  put(g, box(1.1 * s, 0.12 * s, 0.9 * s), M.dark(), -1.6 * s, 2.55 * s, 0.4 * s)
+  put(g, box(0.5 * s, 0.18 * s, 0.4 * s), M.dark(), -2.5 * s, 2.58 * s, -0.5 * s)
+  const door = put(g, box(0.06 * s, 1.1 * s, 0.7 * s), M.dark(), -3.52 * s, 1.35 * s, 0)
+  door.rotation.z = 0.05
+  // 포 부트(포구 덮개, 짙은 고무)
+  const boot = put(g, lathe([[0.62 * s, 0], [0.58 * s, 0.25 * s], [0.45 * s, 0.6 * s], [0.34 * s, 0.85 * s]], 16), M.rubber(), 2.45 * s, 1.55 * s, 0)
+  boot.rotation.z = -Math.PI / 2 + 0.07
   const barrel = new THREE.Group()
-  put(barrel, cyl(0.42 * s, 0.6 * s, 1.0 * s, 16), p, 0, 0.5 * s, 0).rotation.z = 0
-  put(barrel, cyl(0.17 * s, 0.24 * s, 7.6 * s, 14), M.steel(), 0, 4.6 * s, 0)
-  put(barrel, cyl(0.21 * s, 0.21 * s, 0.6 * s, 14), M.steel(), 0, 8.1 * s, 0)
+  put(barrel, cyl(0.3 * s, 0.34 * s, 1.6 * s, 16), M.steel(), 0, 0.8 * s, 0)
+  put(barrel, cyl(0.16 * s, 0.22 * s, 6.6 * s, 16), M.steel(), 0, 4.9 * s, 0)
+  put(barrel, cyl(0.19 * s, 0.17 * s, 0.7 * s, 16), M.steel(), 0, 8.5 * s, 0)
+  put(barrel, cyl(0.1 * s, 0.1 * s, 0.05 * s, 12), M.black(), 0, 8.86 * s, 0)
   barrel.rotation.z = -Math.PI / 2 + 0.07
-  barrel.position.set(1.4 * s, 1.55 * s, 0)
+  barrel.position.set(2.9 * s, 1.52 * s, 0)
   g.add(barrel)
-  // 포탑 위 작은 환기구
-  put(g, box(0.8 * s, 0.25 * s, 0.6 * s), M.dark(), -1.8 * s, 2.62 * s, 0)
   return g
 }
 
@@ -999,21 +1009,27 @@ export function vls(cols, rows, cell = 1.0) {
 
 /** 근접 방어 유도탄 발사기(상자형 21셀, 일반형) */
 export function ramLauncher() {
+  // RAM 21셀형(공개 사진 일반형): 원통 받침 → 고각 받침대 → 앞이 둥근 21관 발사기 상자(앞면 3줄×7) + 양옆 유도 안테나
   const g = new THREE.Group()
   const w = M.white()
-  put(g, cyl(1.4, 1.7, 0.9, 20), w, 0, 0.45, 0)
-  put(g, box(1.3, 1.9, 2.3), w, 0, 1.6, 0)
+  put(g, cyl(1.4, 1.7, 0.9, 24), w, 0, 0.45, 0)
+  put(g, cyl(1.2, 1.3, 0.5, 24), w, 0, 1.15, 0)
+  for (const z of [-1.0, 1.0]) put(g, box(1.2, 1.6, 0.25), w, 0, 2.0, z)
   const head = new THREE.Group()
-  put(head, box(3.1, 1.6, 2.4), w)
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.17, 12), M.black())
+  put(head, box(3.0, 1.55, 1.75), w)
+  // 앞면(오목하게 들어간 관 입구판)
+  put(head, box(0.12, 1.35, 1.55), M.dark(), 1.52, 0, 0)
+  const face = new THREE.CircleGeometry(0.095, 12)
   for (let r = 0; r < 3; r += 1) for (let c = 0; c < 7; c += 1) {
-    const f = face.clone()
-    f.position.set(1.56, -0.45 + r * 0.45, -0.95 + c * 0.32)
+    const f = put(head, face, M.black(), 1.59, -0.42 + r * 0.42, -0.6 + c * 0.2, false)
     f.rotation.y = Math.PI / 2
-    head.add(f)
   }
-  // 위 센서 함
-  put(head, box(0.9, 0.5, 0.6), w, -0.6, 1.05, 0.9)
+  // 옆 유도 안테나(작은 원뿔)
+  for (const z of [-1, 1]) {
+    const a = put(head, lathe([[0.18, 0], [0.12, 0.5], [0.02, 0.6]], 10), w, 1.3, 0.55, z * 0.95)
+    a.rotation.z = -Math.PI / 2
+  }
+  put(head, box(0.9, 0.4, 0.5), w, -0.7, 0.95, 0.55)
   head.position.set(0.1, 2.75, 0)
   head.rotation.z = 0.28
   g.add(head)
@@ -1022,27 +1038,58 @@ export function ramLauncher() {
 
 /** 근접 방어 기관포(흰 레이더 돔 + 회전 포신, 일반형) */
 export function ciwsGun() {
+  // 팰렁스형(공개 사진 일반형): 원통 받침 → 양옆 고각 받침대(요크) → 위 흰 원통 레이더 돔(둥근 머리) → 앞 6연장 포신 덮개 + 아래 탄창 원통 + 옆 광학 센서
   const g = new THREE.Group()
   const w = M.white()
-  put(g, cyl(1.0, 1.25, 1.2, 20), w, 0, 0.6, 0)
-  put(g, box(1.6, 1.4, 1.7), w, 0, 1.8, 0)
-  put(g, lathe([[0.0, 0], [0.8, 0.0], [0.82, 1.2], [0.6, 2.2], [0.0, 2.5]], 20), w, -0.2, 2.5, 0)
-  const barrel = put(g, cyl(0.2, 0.22, 2.6, 10), M.dark(), 1.6, 1.8, 0)
-  barrel.rotation.z = Math.PI / 2 - 0.05
-  put(g, box(0.5, 0.9, 1.9), M.dark(), 0.2, 1.2, 0)
+  put(g, cyl(1.05, 1.2, 0.9, 24), w, 0, 0.45, 0)
+  put(g, cyl(0.95, 1.0, 0.5, 24), w, 0, 1.15, 0)
+  for (const z of [-0.75, 0.75]) put(g, box(1.1, 1.1, 0.22), w, 0.1, 1.9, z)
+  const head = new THREE.Group()
+  // 레이더 돔: 원통 + 반구 머리(뒤쪽으로 살짝 치우침)
+  put(head, cyl(0.72, 0.72, 1.3, 24), w, -0.35, 1.35, 0)
+  put(head, new THREE.SphereGeometry(0.72, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), w, -0.35, 2.0, 0)
+  put(head, box(1.3, 0.75, 1.15), w, 0.05, 0.4, 0)
+  // 탄창(포신 아래 큰 원통)
+  const drum = put(head, cyl(0.42, 0.42, 1.6, 18), w, 0.0, -0.15, 0)
+  drum.rotation.z = Math.PI / 2
+  // 포신 덮개(구멍 뚫린 원통) + 포구
+  const sh = put(head, cyl(0.24, 0.26, 1.9, 16), w, 1.45, 0.45, 0)
+  sh.rotation.z = Math.PI / 2
+  for (const x of [1.0, 1.4, 1.8]) {
+    const v = put(head, cyl(0.265, 0.265, 0.06, 16), M.dark(), x, 0.45, 0)
+    v.rotation.z = Math.PI / 2
+  }
+  const mz = put(head, cyl(0.2, 0.2, 0.35, 14), M.dark(), 2.55, 0.45, 0)
+  mz.rotation.z = Math.PI / 2
+  // 옆 적외선 센서 상자
+  put(head, box(0.5, 0.35, 0.3), M.dark(), 0.35, 0.95, 0.72)
+  head.position.set(0.1, 1.85, 0)
+  g.add(head)
   return g
 }
 
 /** 골키퍼형 대형 근접 방어(낮고 넓은 포탑 + 위 레이더) */
 export function ciwsHeavy() {
+  // 골키퍼형(공개 사진 일반형): 넓고 낮은 포탑 + 앞 7연장 포신 + 위 앞쪽 추적 레이더(원통 접시) + 뒤 기둥 위 회전 탐색 레이더
   const g = new THREE.Group()
   const w = M.white()
-  put(g, cyl(1.8, 2.0, 1.0, 22), w, 0, 0.5, 0)
-  put(g, frustum(chamferRect(-1.8, 1.6, 1.4, 0.6, 0.3), chamferRect(-1.5, 1.2, 1.1, 0.5, 0.2), 1.0, 2.4, { ao: false }), w)
-  const b = put(g, cyl(0.28, 0.3, 3.0, 12), M.dark(), 2.4, 1.7, 0)
-  b.rotation.z = Math.PI / 2 - 0.08
-  put(g, box(0.6, 1.2, 2.4), w, -0.6, 3.0, 0)
-  put(g, box(0.3, 0.9, 1.6), M.dark(), -0.2, 3.1, 0)
+  put(g, cyl(1.9, 2.05, 0.9, 28), w, 0, 0.45, 0)
+  put(g, frustum(chamferRect(-2.0, 1.5, 1.45, 0.7, 0.4), chamferRect(-1.8, 1.1, 1.15, 0.5, 0.3), 0.9, 2.5, { ao: false }), w)
+  put(g, box(0.9, 1.0, 2.0), w, 1.45, 1.5, 0)
+  const sh = put(g, cyl(0.36, 0.4, 2.8, 16), M.dark(), 3.1, 1.55, 0)
+  sh.rotation.z = Math.PI / 2 - 0.06
+  for (const x of [2.3, 2.9, 3.5]) {
+    const r = put(g, cyl(0.42, 0.42, 0.08, 16), w, x, 1.53 + (x - 3.1) * 0.06, 0)
+    r.rotation.z = Math.PI / 2 - 0.06
+  }
+  // 추적 레이더(앞 위, 짧은 원통 + 앞 접시면)
+  const tr = put(g, cyl(0.55, 0.6, 0.9, 20), w, 0.4, 3.0, 0)
+  tr.rotation.z = Math.PI / 2
+  put(g, cyl(0.2, 0.3, 0.6, 12), w, 0.3, 2.6, 0)
+  // 탐색 레이더(뒤 기둥 위 가로 막대)
+  put(g, cyl(0.16, 0.2, 1.0, 10), w, -1.2, 3.0, 0)
+  put(g, box(0.35, 0.55, 2.6), w, -1.2, 3.65, 0)
+  put(g, box(0.1, 0.35, 2.4), M.dark(), -1.0, 3.65, 0)
   return g
 }
 
@@ -1133,17 +1180,28 @@ export function decoy() {
 
 /** 함대함 유도탄 4연장 경사 발사통 */
 export function ssmQuad(len = 5.2) {
+  // 4연장 경사 발사관(원통 캐니스터 2×2 + 띠 + 받침 틀) — 공개 사진의 일반형
   const g = new THREE.Group()
-  const c = solid('#8a949a', { roughness: 0.55 })
-  const frame = M.dark()
-  for (const sx of [-1, 1]) put(g, box(0.25, 1.4, 2.6), frame, sx * len * 0.3, 0.7, 0)
+  const c = solid('#8a949a', { roughness: 0.5 })
+  const frame = solid('#6c757b', { roughness: 0.6 })
+  for (const sx of [-1, 1]) {
+    put(g, box(0.3, 1.2 + sx * 0.45, 1.9), frame, sx * len * 0.3, (1.2 + sx * 0.45) / 2, 0)
+    put(g, box(0.5, 0.12, 2.4), frame, sx * len * 0.3, 0.06, 0)
+  }
+  put(g, box(len * 0.66, 0.1, 0.18), frame, 0, 0.5, -1.0)
+  put(g, box(len * 0.66, 0.1, 0.18), frame, 0, 0.5, 1.0)
   const pack = new THREE.Group()
   for (let r = 0; r < 2; r += 1) for (let k = 0; k < 2; k += 1) {
-    put(pack, box(len, 0.62, 0.62), c, 0, r * 0.66, -0.33 + k * 0.66)
-    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.24, 12), M.dark())
+    const y = r * 0.7
+    const z = -0.36 + k * 0.72
+    const can = put(pack, cyl(0.32, 0.32, len, 16), c, 0, y, z)
+    can.rotation.z = Math.PI / 2
+    for (const x of [-len * 0.42, -len * 0.15, len * 0.15, len * 0.42]) {
+      const b = put(pack, cyl(0.345, 0.345, 0.12, 16), c, x, y, z)
+      b.rotation.z = Math.PI / 2
+    }
+    const cap = put(pack, new THREE.CircleGeometry(0.3, 16), M.dark(), len / 2 + 0.01, y, z, false)
     cap.rotation.y = Math.PI / 2
-    cap.position.set(len / 2 + 0.01, r * 0.66, -0.33 + k * 0.66)
-    pack.add(cap)
   }
   pack.position.y = 1.2
   pack.rotation.z = 0.16
@@ -1269,18 +1327,40 @@ export function yardArm(group, y, span, dark, white) {
 
 /** 해상 헬기(일반형): 몸통·꼬리·주회전익(이름 rotor) */
 export function helo(color = '#6a737a') {
+  // 함載 헬기 일반형: 유선형 동체 + 앞 유리창 + 엔진 덮개 + 꼬리 붐·수직핀·수평안정판·꼬리 로터 + 바퀴 3개
   const g = new THREE.Group()
   const c = solid(color, { roughness: 0.55 })
-  const body = lathe([[0.01, 0], [0.8, 0.6], [1.15, 2.0], [1.2, 4.2], [0.9, 6.0], [0.35, 7.0], [0.2, 7.2]], 16)
+  const body = lathe([[0.01, 0], [0.7, 0.4], [1.1, 1.5], [1.25, 3.2], [1.2, 4.6], [0.95, 6.0], [0.5, 6.9], [0.25, 7.25]], 20)
   body.rotateZ(Math.PI / 2)
-  body.scale(1, 1.05, 0.9)
-  put(g, body, c, 3.6, 1.35, 0)
-  put(g, cyl(0.25, 0.4, 7.5, 10), c, -6.2, 1.9, 0).rotation.z = Math.PI / 2 - 0.04
-  put(g, box(1.4, 2.0, 0.15), c, -9.8, 2.8, 0).rotation.z = -0.3
-  put(g, box(1.2, 0.08, 2.8), c, -9.5, 1.95, 0)
-  put(g, box(1.6, 0.9, 1.4), c, 0.5, 2.6, 0)
-  put(g, box(1.0, 0.5, 0.9), M.glass(), 3.3, 2.0, 0)
-  for (const s of [-1, 1]) put(g, cyl(0.25, 0.25, 0.2, 10), M.rubber(), 1.2, 0.25, s * 1.3).rotation.x = Math.PI / 2
+  body.scale(1, 1.08, 0.88)
+  put(g, body, c, 3.6, 1.4, 0)
+  // 앞 유리(감싸는 짙은 유리 두 장)
+  for (const z of [-1, 1]) {
+    const gl = put(g, box(1.2, 0.75, 0.05), M.glass(), 2.7, 2.0, z * 0.62)
+    gl.rotation.y = z * 0.35
+  }
+  put(g, box(0.06, 0.7, 1.0), M.glass(), 3.35, 1.95, 0).rotation.z = 0.5
+  // 엔진 덮개 + 배기구
+  put(g, lathe([[0.01, 0], [0.55, 0.3], [0.6, 1.8], [0.4, 2.6]], 14), c, 1.6, 2.65, 0).rotation.z = Math.PI / 2
+  for (const z of [-1, 1]) put(g, cyl(0.16, 0.18, 0.4, 10), M.dark(), -0.6, 2.7, z * 0.35).rotation.z = Math.PI / 2
+  // 꼬리 붐·핀·안정판
+  put(g, cyl(0.22, 0.45, 7.0, 12), c, -6.0, 1.95, 0).rotation.z = Math.PI / 2 - 0.05
+  const fin = put(g, box(1.5, 2.2, 0.14), c, -9.6, 2.9, 0)
+  fin.rotation.z = -0.35
+  put(g, box(1.1, 0.08, 2.6), c, -8.7, 2.05, 0)
+  const tr = new THREE.Group()
+  for (let i = 0; i < 4; i += 1) {
+    const b = put(tr, box(0.12, 1.5, 0.04), M.dark(), 0, 0, 0, false)
+    b.rotation.x = (i * Math.PI) / 4
+  }
+  tr.position.set(-10.0, 3.4, 0.25)
+  g.add(tr)
+  // 바퀴: 앞 1 + 옆 스폰슨 2
+  put(g, cyl(0.22, 0.22, 0.18, 12), M.rubber(), 3.0, 0.22, 0).rotation.x = Math.PI / 2
+  for (const z of [-1, 1]) {
+    put(g, box(1.4, 0.35, 0.5), c, 0.6, 0.75, z * 1.15)
+    put(g, cyl(0.28, 0.28, 0.22, 12), M.rubber(), 0.6, 0.28, z * 1.25).rotation.x = Math.PI / 2
+  }
   const rotor = new THREE.Group()
   for (let i = 0; i < 4; i += 1) {
     const b = put(rotor, box(7.6, 0.06, 0.5), M.dark(), 3.8, 0, 0, false)
@@ -1290,7 +1370,8 @@ export function helo(color = '#6a737a') {
     rotor.add(hold)
   }
   put(rotor, cyl(0.35, 0.35, 0.4, 10), M.dark(), 0, 0, 0)
-  rotor.position.set(0.6, 3.3, 0)
+  put(rotor, cyl(0.12, 0.12, 0.6, 8), M.dark(), 0, -0.4, 0)
+  rotor.position.set(0.6, 3.4, 0)
   rotor.name = 'rotor'
   g.add(rotor)
   return g
