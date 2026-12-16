@@ -195,6 +195,8 @@ function sectionLoop(count, t) {
 }
 
 export const NACA_0018 = 0.18
+/** X타 단면(사용자 지정): 최대 두께 20% */
+export const NACA_0020 = 0.2
 
 /** NACA 4자리 대칭 익형 단면 중 시위 u0~u1 구간만 닫힌 다각형으로 돌려준다(타판 분할용). */
 function sectionPart(count, t, u0, u1) {
@@ -218,7 +220,7 @@ function sectionPart(count, t, u0, u1) {
  * 국부 좌표: 시위는 -X(앞전 x=0), 두께는 Z, 스팬은 +Y. 끝단은 평평하게 막는다.
  * u0~u1로 시위 일부만 만들면 고정 안정판과 움직이는 타판을 나눠 그릴 수 있다.
  */
-export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0.16, tipBulb = 0 }) {
+export function finGeometry({ root, tip, span, sweep = 0, thick = NACA_0018, rootDepth = 0.6, chordSeg = 32, spanSeg = 22, u0 = 0, u1 = 1, rootFillet = 0, tipBulb = 0 }) {
   const loop = sectionPart(chordSeg, thick, u0, u1)
   const n = loop.length
   const positions = []
