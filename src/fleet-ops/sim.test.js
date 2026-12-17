@@ -3,7 +3,7 @@ import test from 'node:test'
 import { BUDGET, DEFAULT_FLEET, HULLS, MISSIONS, fleetCost, shipStats } from './data.js'
 import { distance, neighbors } from './hex.js'
 import * as sim from './sim.js'
-import { attack, autoSide, damage, endTurn, grade, newBattle, reachable, threatCells, unitById, useSkill, visibleTo } from './sim.js'
+import { isLand, attack, autoSide, damage, endTurn, grade, newBattle, reachable, threatCells, unitById, useSkill, visibleTo } from './sim.js'
 
 const mission = (id) => MISSIONS.find((m) => m.id === id)
 
@@ -384,4 +384,30 @@ test('잠수함 심도 4단계와 배터리: 깊은 심도는 은밀 +1·수상�
   assert.equal(s2.battery, 40)
   const n = newBattle(mission('hunt'), [{ hull: 'ssn', up: {}, tail: 'x', name: '원자력' }])
   assert.equal(unitById(n, 'b0').battery, undefined)
+})
+
+test('모든 작전은 넓은 25×17 바다', () => {
+  for (const m of MISSIONS) { assert.equal(m.cols, 25); assert.equal(m.rows, 17) }
+})
+
+test('대항군 진영: 함종이 바뀌고 모든 적함이 바다 칸에 겹치지 않게 선다', async () => {
+  const { FACTIONS } = await import('./data.js')
+  for (const id of Object.keys(FACTIONS)) {
+    for (const m of MISSIONS) {
+      const st = newBattle(m, structuredClone(DEFAULT_FLEET), { faction: id })
+      assert.equal(st.faction, id)
+      const seen = new Set()
+      for (const u of st.units) {
+        const k = `${u.pos.c},${u.pos.r}`
+        assert.ok(!seen.has(k), `${id}/${m.id} 겹침 ${k}`)
+        seen.add(k)
+        assert.ok(u.pos.c >= 0 && u.pos.c < m.cols && u.pos.r >= 0 && u.pos.r < m.rows)
+        assert.ok(!isLand(m, u.pos), `${id}/${m.id} 섬 위 ${k}`)
+      }
+    }
+  }
+  const storm = newBattle(MISSIONS[0], structuredClone(DEFAULT_FLEET), { faction: 'storm' })
+  assert.ok(storm.units.filter((u) => u.type === 'rfac').length >= 2)
+  const dragon = newBattle(MISSIONS[3], structuredClone(DEFAULT_FLEET), { faction: 'dragon' })
+  assert.ok(dragon.units.some((u) => u.type === 'rssn'))
 })

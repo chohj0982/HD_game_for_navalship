@@ -332,50 +332,112 @@ MISSIONS.push(
 )
 
 // ── 지도 확장 + 가상 해군기지 ─────────────────────────────
-// 원래 13×9 작전 구역 서쪽에 4열(모항 해역), 위아래에 1행씩 넓혀 17×11로 만든다.
+// 원래 13×9 작전 구역을 서쪽 모항 해역 4열·동쪽 외해 8열·위아래 4행씩 넓혀 25×17로 만든다.
 // 서쪽 끝에는 가상의 '청해 해군기지'(부두·방파제·등대)가 있고, 우리 함대는 기지 안 정박지에서 출항한다.
-// 실제 기지의 배치와 무관한 게임용 가상 시설이다.
-export const MAP_SHIFT = { c: 4, r: 2 } // 행은 짝수만큼 밀어야 육각 격자 모양이 그대로 유지된다
+// 실제 기지의 배치와 무관한 게임용 가상 시설이다. 행은 짝수만큼 밀어야 육각 격자 모양이 그대로 유지된다.
+export const MAP_SHIFT = { c: 4, r: 4 }
+const EAST = 8 // 동쪽 외해(대항군 출발 해역)
+const RED_PUSH = 6 // 대항군은 원래 자리보다 동쪽으로 더 멀리서 출발
+const ROWS = 9 + MAP_SHIFT.r * 2
+const H = 2 // 기지 칸을 지도 가운데로 내리는 행 이동(짝수)
+const hk = (list) => list.map((k) => {
+  const [c, r] = k.split(',').map(Number)
+  return `${c},${r + H}`
+})
+const hc = (list) => list.map((x) => ({ ...x, r: x.r + H }))
+const QUAY = hk(['0,4', '0,5', '0,6', '0,7', '0,8'])
 export const HARBOR = {
   name: '청해 해군기지',
-  quay: ['0,4', '0,5', '0,6', '0,7', '0,8'],
-  coast: ['0,0', '0,1', '0,2', '0,3', '0,9', '0,10', '0,11', '0,12', '1,0', '1,12', '1,11', '2,12'],
-  north: ['1,4', '2,4', '3,4', '3,5'],
-  south: ['1,8', '2,8', '3,8', '3,7'],
+  quay: QUAY,
+  coast: [
+    ...Array.from({ length: ROWS }, (_, r) => `0,${r}`).filter((k) => !QUAY.includes(k)),
+    '1,0', '1,1', '2,0', `1,${ROWS - 1}`, `1,${ROWS - 2}`, `2,${ROWS - 1}`,
+  ],
+  north: hk(['1,4', '2,4', '3,4', '3,5']),
+  south: hk(['1,8', '2,8', '3,8', '3,7']),
   // 정박지(출항 위치). 이 칸에서 턴을 마치면 기지 정비로 내구 +1
-  berths: [{ c: 2, r: 6 }, { c: 2, r: 5 }, { c: 2, r: 7 }, { c: 1, r: 6 }, { c: 1, r: 5 }, { c: 1, r: 7 }],
-  mouth: [{ c: 3, r: 6 }],
+  berths: hc([{ c: 2, r: 6 }, { c: 2, r: 5 }, { c: 2, r: 7 }, { c: 1, r: 6 }, { c: 1, r: 5 }, { c: 1, r: 7 }]),
+  mouth: hc([{ c: 3, r: 6 }]),
 }
 HARBOR.breakwater = [...HARBOR.north, ...HARBOR.south]
 export const HARBOR_REPAIR = 1
-const EXTRA_ISLANDS = ['8,0', '13,1', '16,0', '7,12', '12,11', '16,12']
-const ROUND_BONUS = 2
+const ROUND_BONUS = 4
 
-function expandMission(m) {
-  const sh = (v) => ({ ...v, c: v.c + MAP_SHIFT.c, r: v.r + MAP_SHIFT.r })
+function seeded(a, b, seed) {
+  const x = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453
+  return x - Math.floor(x)
+}
+const nbrs = ({ c, r }) => {
+  const q = c - (r - (r & 1)) / 2
+  return [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([dq, dr]) => {
+    const rr = r + dr
+    return { c: q + dq + (rr - (rr & 1)) / 2, r: rr }
+  })
+}
+
+/** 넓어진 바다에 섬을 흩뿌린다. 목표·출발 칸 둘레는 비우고, 모든 목표에 갈 수 있을 때만 섬을 둔다. */
+function scatterIslands(m, keep, seed) {
+  const land = new Set(m.land)
+  const ok = (c) => c.c >= 0 && c.r >= 0 && c.c < m.cols && c.r < m.rows && !land.has(`${c.c},${c.r}`)
+  const reachAll = () => {
+    const seen = new Set([`${keep[0].c},${keep[0].r}`])
+    const q = [keep[0]]
+    while (q.length) {
+      const c = q.pop()
+      for (const n of nbrs(c)) if (ok(n) && !seen.has(`${n.c},${n.r}`)) { seen.add(`${n.c},${n.r}`); q.push(n) }
+    }
+    return keep.every((k) => seen.has(`${k.c},${k.r}`))
+  }
+  const near = new Set()
+  for (const k of keep) for (const n of [k, ...nbrs(k)]) near.add(`${n.c},${n.r}`)
+  const oldC0 = MAP_SHIFT.c
+  const oldC1 = MAP_SHIFT.c + 13
+  for (let r = 0; r < m.rows; r += 1) for (let c = 4; c < m.cols; c += 1) {
+    const inside = c >= oldC0 && c < oldC1 && r >= MAP_SHIFT.r && r < MAP_SHIFT.r + 9
+    const k = `${c},${r}`
+    if (inside || land.has(k) || near.has(k)) continue
+    // 작은 섬 무리: 씨앗 칸에 이웃 하나를 붙여 두 칸짜리 섬도 생긴다
+    if (seeded(c, r, seed) > 0.085) continue
+    const group = [{ c, r }]
+    if (seeded(r, c, seed) < 0.5) group.push(nbrs({ c, r })[Math.floor(seeded(c + 9, r, seed) * 6)])
+    const add = group.filter((g) => ok(g) && !near.has(`${g.c},${g.r}`))
+    for (const g of add) land.add(`${g.c},${g.r}`)
+    if (!reachAll()) for (const g of add) land.delete(`${g.c},${g.r}`)
+  }
+  m.land = [...land]
+}
+
+function expandMission(m, idx) {
+  const sh = (v, dc = 0) => ({ ...v, c: v.c + MAP_SHIFT.c + dc, r: v.r + MAP_SHIFT.r })
   const shKey = (k) => {
     const [c, r] = k.split(',').map(Number)
     return `${c + MAP_SHIFT.c},${r + MAP_SHIFT.r}`
   }
   const oldRounds = m.rounds
-  m.cols += MAP_SHIFT.c
+  m.cols += MAP_SHIFT.c + EAST
   m.rows += MAP_SHIFT.r * 2
   m.rounds += ROUND_BONUS
   m.brief = m.brief.replaceAll(`${oldRounds}턴`, `${m.rounds}턴`) + ' 함대는 서쪽 해군기지에서 출항해요(정박지에서 턴을 마치면 내구 +1).'
-  m.land = [...m.land.map(shKey), ...HARBOR.quay, ...HARBOR.coast, ...HARBOR.breakwater, ...EXTRA_ISLANDS]
+  m.land = [...m.land.map(shKey), ...HARBOR.quay, ...HARBOR.coast, ...HARBOR.breakwater]
   m.harbor = HARBOR
-  m.buoys = (m.buoys ?? []).map(sh)
-  if (m.port) m.port = sh(m.port)
+  m.buoys = (m.buoys ?? []).map((v) => sh(v))
+  // 호송 목적지 항구는 넓어진 지도의 동쪽 끝으로
+  if (m.port) m.port = sh(m.port, EAST)
   // 화물선은 기지 어귀를 막지 않게 한 칸 더 바깥에서 출발
-  if (m.convoy) m.convoy = m.convoy.map((x) => ({ ...x, at: { ...sh(x.at), c: x.at.c + MAP_SHIFT.c + 1 } }))
-  if (m.rescue) m.rescue = m.rescue.map(sh)
+  if (m.convoy) m.convoy = m.convoy.map((x) => ({ ...x, at: sh(x.at, 1) }))
+  if (m.rescue) m.rescue = m.rescue.map((v) => sh(v, v.c > 8 ? 4 : 0))
   if (m.base) m.base = { ...m.base, at: sh(m.base.at) }
   m.spawns = HARBOR.berths.slice(0, 4)
-  m.red = m.red.map((x) => ({ ...x, at: sh(x.at) }))
+  m.red = m.red.map((x) => ({ ...x, at: sh(x.at, x.at.c >= 7 ? RED_PUSH : 2) }))
   m.events = (m.events ?? []).map((e) => {
     if (e.type !== 'reinforce') return e
-    return { ...e, at: e.side === 'blue' ? { ...HARBOR.berths[4] } : sh(e.at) }
+    return { ...e, at: e.side === 'blue' ? { ...HARBOR.berths[4] } : sh(e.at, RED_PUSH) }
   })
+  const keep = [HARBOR.berths[0], ...m.red.map((x) => x.at), ...m.buoys, ...(m.convoy ?? []).map((x) => x.at), ...(m.rescue ?? []), ...(m.port ? [m.port] : []), ...(m.base ? [m.base.at] : []),
+    ...m.events.filter((e) => e.at).map((e) => e.at)]
+  // 겹치는 출발 칸은 비우고(섬과 같은 칸이면 섬을 치움)
+  m.land = m.land.filter((k) => !keep.some((x) => `${x.c},${x.r}` === k))
+  scatterIslands(m, keep, idx + 1)
   return m
 }
 MISSIONS.forEach(expandMission)
@@ -447,6 +509,63 @@ export const SPEAKERS = {
 }
 
 export const RED_TYPES = RED
+
+// 대항군 함종 추가(게임용 능력치, 실제 성능과 무관)
+Object.assign(RED_TYPES, {
+  rcg: { hull: 'dda', name: '대항 대형 구축함', stats: { quiet: 0, hp: 12, move: 2, radar: 6, sonar: 3, stealth: 0, atkS: 7, atkU: 3, range: 5, rangeU: 2, def: 2 } },
+  rddh: { hull: 'lst', name: '대항 헬기 탑재함', stats: { quiet: 0, hp: 13, move: 2, radar: 5, sonar: 4, stealth: 0, atkS: 2, atkU: 5, range: 3, rangeU: 4, def: 2 } },
+  rcl: { hull: 'ffe', name: '대항 미사일 호위함', stats: { quiet: 0, hp: 8, move: 3, radar: 4, sonar: 3, stealth: 0, atkS: 6, atkU: 2, range: 4, rangeU: 2, def: 1 } },
+  rfac: { hull: 'opv', name: '대항 미사일 고속정', lookLen: 5.2, stats: { quiet: 0, hp: 4, move: 4, radar: 3, sonar: 0, stealth: 1, atkS: 3, atkU: 0, range: 3, rangeU: 0, def: 0 } },
+  rssn: { hull: 'ssn', name: '대항 원자력 잠수함', stats: { quiet: 0, hp: 9, move: 3, radar: 0, sonar: 5, stealth: 2, atkS: 5, atkU: 4, range: 3, rangeU: 3, def: 0 } },
+  raip: { hull: 'ss', name: '대항 AIP 잠수함', stats: { quiet: 0, hp: 7, move: 2, radar: 0, sonar: 5, stealth: 3, atkS: 4, atkU: 4, range: 2, rangeU: 2, def: 0 } },
+  rssk: { hull: 'ss18', name: '대항 소형 잠수함', stats: { quiet: 0, hp: 5, move: 2, radar: 0, sonar: 3, stealth: 3, atkS: 3, atkU: 2, range: 2, rangeU: 2, def: 0 } },
+})
+
+// ── 대항군 함대 5종 ────────────────────────────────────
+// 각 함대는 공개 보도·백과사전 수준으로 알려진 주변 해군의 '편성 특성'(방공 중심, 대형함·물량, 대함미사일·재래식 잠수함,
+// 고속정 물량·연안 잠수함)을 게임용으로 본뜬 가상 함대다. 화면 이름은 가상이며,
+// 실제 국가·함급 이름은 홍보팀 확인 전까지 SHOW_REAL_FORCES=false로 감춘다.
+export const SHOW_REAL_FORCES = false
+export const FACTIONS = {
+  black: { name: '흑조 함대', short: '흑조', note: '균형 잡힌 기본 대항군', map: {}, extra: [] },
+  cloud: {
+    name: '백운 함대', short: '백운', note: '방공이 강한 구축함 + 아주 조용한 AIP 잠수함 + 헬기 탑재함(대잠)',
+    map: { rdd: 'rdd', rff: 'rddh', rpc: 'rff', rss: 'raip' }, extra: [], airDefense: 1,
+    real: '일본 해상자위대', realClasses: { rdd: '이지스 구축함(공고·아타고·마야급 계열)', rddh: '헬기 탑재 호위함(이즈모급 계열)', raip: '잠수함(소류·다이게이급 계열)' },
+  },
+  dragon: {
+    name: '황룡 함대', short: '황룡', note: '대형 구축함과 많은 호위함·초계함, 원자력 잠수함',
+    map: { rdd: 'rcg', rff: 'rff', rpc: 'rpc', rss: 'rssn' }, extra: ['rpc'],
+    real: '중국 인민해방군 해군', realClasses: { rcg: '대형 구축함(055형 계열)', rff: '호위함(054A형 계열)', rpc: '초계함(056형 계열)', rssn: '원자력 잠수함(093형 계열)' },
+  },
+  polar: {
+    name: '북극성 함대', short: '북극성', note: '강한 대함미사일을 단 호위함 + 조용한 재래식 잠수함',
+    map: { rdd: 'rdd', rff: 'rcl', rpc: 'rcl', rss: 'raip' }, extra: [],
+    real: '러시아 해군 태평양함대', realClasses: { rdd: '대잠 구축함(우달로이급 계열)', rcl: '호위함·초계함(고르시코프·스테레구시치급 계열)', raip: '잠수함(636.3 킬로급 계열)' },
+  },
+  storm: {
+    name: '흑풍 함대', short: '흑풍', note: '미사일 고속정 물량 + 연안 소형 잠수함 + 신형 구축함 1척',
+    map: { rdd: 'rcl', rff: 'rfac', rpc: 'rfac', rss: 'rssk' }, extra: ['rfac', 'rfac', 'rssk'],
+    real: '북한 조선인민군 해군', realClasses: { rcl: '구축함(최현급 계열, 2025년 진수)', rfac: '미사일 고속정', rssk: '소형 잠수함(상어급 계열)' },
+  },
+}
+// 공개 출처(국가명 표시 시 참고): https://en.wikipedia.org/wiki/Type_055_destroyer ,
+// https://www.navalnews.com/naval-news/2025/04/heavily-armed-missile-destroyer-joins-north-korean-navy/
+export const factionName = (id) => {
+  const f = FACTIONS[id] ?? FACTIONS.black
+  return SHOW_REAL_FORCES && f.real ? `${f.name}(${f.real})` : f.name
+}
+
+/** 작전의 대항군 편성을 함대 특성대로 바꾼다(추가 함은 원래 대항군 근처 빈 바다에). */
+export function factionRed(mission, id) {
+  const f = FACTIONS[id] ?? FACTIONS.black
+  const list = mission.red.map((x) => ({ ...x, type: f.map[x.type] ?? x.type }))
+  f.extra.forEach((type, i) => {
+    const anchor = mission.red[i % mission.red.length].at
+    list.push({ type, at: { c: anchor.c - 1 - Math.floor(i / mission.red.length), r: anchor.r + (i % 2 ? 2 : -2) }, extra: true })
+  })
+  return list
+}
 
 export const BASE_STATS = { quiet: 0, hp: 12, move: 0, radar: 4, sonar: 2, stealth: 0, atkS: 0, atkU: 0, range: 0, rangeU: 0, def: 1 }
 

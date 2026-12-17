@@ -1,6 +1,6 @@
 // 오션 커맨드: 함대 설계 → 작전 선택 → 육각 격자 턴제 해전 → 결과(훈장·계급·순위).
 import './styles.css'
-import { BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MPA_TYPES, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
+import { FACTIONS, factionName, BUDGET, CAMPAIGN, SPEAKERS, DEFAULT_FLEET, HULLS, MAX_SHIPS, MPA_TYPES, MISSIONS, SHIP_NAMES, STAT_INFO, TAILS, UPGRADES, UPGRADE_COST, fleetCost, shipCost, shipStats, sysOf } from './data.js'
 import { HULL_GROUPS, SPEC_SOURCES } from './specs.js'
 import { SHOW_REAL_CLASS_NAMES, COMBAT_SYSTEMS, DEFAULT_SYSTEMS, GUNS, POWER_NEED, PRESETS, PROPULSION, SOURCES, TURBINES, WEAPONS, WEAPON_SLOTS, powerMove, powerOf, presetLabel, weaponAllowed } from './systems.js'
 import { key, parseKey as parseKeyCell, same } from './hex.js'
@@ -531,6 +531,10 @@ function missionSelect() {
         <button class="ghost small" data-mode="turn" aria-pressed="${!meta.realtime}">턴제 <small>한 턴씩 생각하며</small></button>
         <button class="ghost small" data-mode="rt" aria-pressed="${Boolean(meta.realtime)}">실시간(RTS) <small>${RT_SECONDS}초마다 시간이 흘러요</small></button>
       </div>
+      <div class="mode-pick faction-pick" role="group" aria-label="대항군">
+        <span>대항군 <small>(자유 작전)</small></span>
+        ${Object.keys(FACTIONS).map((id) => `<button class="ghost small" data-faction="${id}" aria-pressed="${(meta.faction ?? 'black') === id}">${esc(factionName(id))} <small>${esc(FACTIONS[id].note ?? '')}</small></button>`).join('')}
+      </div>
       <div class="mission-grid">
         ${MISSIONS.map((m) => `<button class="mission-card" data-mission="${m.id}">
           <span class="rank">${m.rank}</span>
@@ -557,6 +561,12 @@ function missionSelect() {
     meta.realtime = b.dataset.mode === 'rt'
     saveMeta(meta)
     ui.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+  }))
+  ui.querySelectorAll('[data-faction]').forEach((b) => (b.onclick = () => {
+    sfx('ui')
+    meta.faction = b.dataset.faction
+    saveMeta(meta)
+    ui.querySelectorAll('[data-faction]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
   }))
   ui.querySelectorAll('[data-mission]').forEach((b) => (b.onclick = () => { sfx('launch'); startBattle(MISSIONS.find((m) => m.id === b.dataset.mission)) }))
 }
@@ -585,7 +595,7 @@ class Battle {
   constructor(mission, w) {
     this.mission = mission
     this.w = w
-    this.state = newBattle(mission, structuredClone(fleet))
+    this.state = newBattle(mission, structuredClone(fleet), { faction: campaign != null ? 'black' : (meta.faction ?? 'black') })
     this.state.mpa = MPA_TYPES[meta.mpa] ? meta.mpa : 'p3'
     this.realtime = Boolean(meta.realtime)
     this.rtLeft = RT_SECONDS
@@ -609,7 +619,7 @@ class Battle {
         if (w.camMode === 'intro') w.setCamMode('normal')
         return this.banner(`${mission.title}`, '1턴 · 우리 턴')
       }).then(() => this.playStory(this.state.opening ?? []))
-    } else this.banner(`${mission.title}`, '1턴 · 우리 턴').then(() => this.playStory(this.state.opening ?? []))
+    } else this.banner(`${mission.title}`, `1턴 · 우리 턴 · 대항군 ${factionName(this.state.faction ?? 'black')}`).then(() => this.playStory(this.state.opening ?? []))
     const first = combatants(this.state, 'blue')[0]
     if (first) this.select(first.id, false)
     if (innerWidth <= 760 && first) {
@@ -632,7 +642,7 @@ class Battle {
       <section class="battle-ui">
         <header class="hud">
           <button class="ghost small" data-act="menu" aria-label="메뉴">☰</button>
-          <div class="hud-title"><small>${this.mission.title}</small><b class="round"></b></div>
+          <div class="hud-title"><small>${this.mission.title}${this.state.faction && this.state.faction !== 'black' ? ` · 대항 ${esc(factionName(this.state.faction))}` : ''}</small><b class="round"></b></div>
           <div class="hud-score"></div>
           <button class="ult" data-act="ult" title="궁극기: 대잠초계기 호출 (U). 턴마다·명중·격침으로 게이지가 차요"><span class="ult-fill"></span><b>✈ 대잠초계기</b><small class="ult-pct"></small></button>
           ${this.realtime ? `<div class="rt-clock" title="실시간 모드: 시간이 다 되면 손 안 댄 함은 사거리 안 적을 스스로 공격하고, 대항군이 움직여요 (P 일시정지)"><i></i><b></b><button class="ghost small" data-act="pause">⏸</button></div>` : ''}
@@ -1452,6 +1462,12 @@ class Battle {
     this.nextUnit()
   }
 
+  /** 자유 작전에서 다른 대항군을 고르면 대사 속 '흑조'를 그 진영 이름으로 */
+  foeText(text) {
+    const f = this.state.faction && this.state.faction !== 'black' ? FACTIONS[this.state.faction] : null
+    return f && text ? text.replaceAll('흑조', f.short) : text
+  }
+
   async playStory(events) {
     for (const ev of events) {
       if (ev.type === 'story') {
@@ -1460,7 +1476,7 @@ class Battle {
           sfx('hit')
         }
         if (ev.kind === 'radio' && this.state.round > 1 && this.w.stormOn && !this.state.storm) this.w.setStorm(false)
-        await this.radio(ev.who, ev.text)
+        await this.radio(ev.who, this.foeText(ev.text))
       } else if (ev.type === 'spawn') {
         const u = this.unit(ev.id)
         this.refresh()
@@ -1675,7 +1691,7 @@ class Battle {
       ultBtn.querySelector('.ult-pct').textContent = this.ultAim ? '구역 선택' : pct >= 100 ? '호출 가능 (U)' : `${pct}%`
     }
     this.w.setSonobuoys((st.sonobuoys ?? []).map((f) => ({ cells: ultBuoyCells(st, f.cell) })))
-    this.el.log.innerHTML = st.log.slice(-3).reverse().map((l) => `<li data-side="${l.side}">${l.round}턴 · ${esc(l.text)}</li>`).join('')
+    this.el.log.innerHTML = st.log.slice(-3).reverse().map((l) => `<li data-side="${l.side}">${l.round}턴 · ${esc(this.foeText(l.text))}</li>`).join('')
   }
 
   hintText(sel) {

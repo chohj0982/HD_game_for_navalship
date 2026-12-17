@@ -389,6 +389,13 @@ export class World {
     const max = cellCenter({ c: mission.cols - 1, r: mission.rows - 1 }, HEX)
     this.bounds = { minX: -HEX, maxX: max.x + HEX * 1.8, minZ: -HEX, maxZ: max.z + HEX }
     this.center = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
+    // 넓은 지도 전체에 그림자가 닿게 해 그림자 범위를 지도 크기에 맞춘다
+    const hw = (this.bounds.maxX - this.bounds.minX) / 2 + 30
+    const hh = (this.bounds.maxZ - this.bounds.minZ) / 2 + 30
+    Object.assign(this.sun.shadow.camera, { left: -hw, right: hw, top: hh, bottom: -hh })
+    this.sun.shadow.camera.updateProjectionMatrix()
+    this.sun.target.position.copy(this.center)
+    this.sun.position.copy(this.center).add(new THREE.Vector3(160, 260, 120))
     this.target.copy(this.center)
     this.target.z += HEX * 1.4
     this.sun.target.position.copy(this.center)
@@ -439,7 +446,7 @@ export class World {
     }
     // 하이라이트 계층
     this.layers = {}
-    const makeLayer = (name, geo, opacity, max = 140) => {
+    const makeLayer = (name, geo, opacity, max = Math.max(140, mission.cols * mission.rows)) => {
       const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false }), max)
       mesh.count = 0
       mesh.renderOrder = 5
@@ -447,8 +454,8 @@ export class World {
       this.mapGroup.add(mesh)
       this.layers[name] = mesh
     }
-    makeLayer('fog', new THREE.CircleGeometry(HEX * 0.995, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.26, 200)
-    makeLayer('threat', new THREE.CircleGeometry(HEX * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.2, 200)
+    makeLayer('fog', new THREE.CircleGeometry(HEX * 0.995, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.26, mission.cols * mission.rows)
+    makeLayer('threat', new THREE.CircleGeometry(HEX * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.2, mission.cols * mission.rows)
     makeLayer('fill', new THREE.CircleGeometry(HEX * 0.9, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.3)
     makeLayer('ring', hexRing(0.8, 0.96), 0.95)
     this.fit()
@@ -661,7 +668,7 @@ export class World {
         clone.userData.rotor = counterpart(clone, t, t.userData.rotor)
         clone.userData.spin = counterpart(clone, t, t.userData.spin)
       })
-      scale = look.length / model.userData.length
+      scale = (unit.lookLen ?? look.length) / model.userData.length
     }
     model.scale.setScalar(scale)
     model.position.y = y

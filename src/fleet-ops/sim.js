@@ -1,6 +1,6 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
-import { BASE_STATS, CONVOY_STATS, HARBOR_REPAIR, HULLS, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
+import { BASE_STATS, CONVOY_STATS, FACTIONS, HARBOR_REPAIR, HULLS, factionRed, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
 import { distance, fromAxial, key, neighbors, same, toAxial } from './hex.js'
 import { RED_DEFENSE, defenseProfile } from './systems.js'
 
@@ -44,24 +44,31 @@ function surfaceKit(ship) {
   return { defense: copyDefense(prof), fuel: prof.fuel, dashMove: prof.dash }
 }
 
-function redUnit(typeId, id, n, pos) {
+function redUnit(typeId, id, n, pos, faction = null) {
   const type = RED_TYPES[typeId]
+  const f = faction && faction !== 'black' ? FACTIONS[faction] : null
+  const cls = f ? type.name.replace('대항', f.short) : type.name
   return {
-    id, side: 'red', hull: type.hull, kind: HULLS[type.hull].kind, name: `${type.name} ${n}`, cls: type.name,
+    id, type: typeId, side: 'red', hull: type.hull, kind: HULLS[type.hull].kind, name: `${cls} ${n}`, cls, lookLen: type.lookLen, faction: faction ?? 'black',
     stats: { ...type.stats }, base: { ...type.stats }, hp: type.stats.hp, pos: { ...pos },
     moved: false, acted: false, revealed: 0, disabled: false,
     defense: copyDefense(RED_DEFENSE[typeId]), fuel: 0, dashMove: 0,
   }
 }
 
-export function newBattle(mission, fleet) {
+export function newBattle(mission, fleet, { faction = 'black' } = {}) {
   const units = []
   fleet.forEach((ship, i) => units.push(blueUnit(ship, `b${i}`, mission.spawns[i])))
   for (const u of units) if (u.kind === 'sub') {
     u.depth = 'shallow'
     if (usesBattery(u) && u.side === 'blue') u.battery = 100
   }
-  mission.red.forEach((entry, i) => units.push(redUnit(entry.type, `r${i}`, i + 1, entry.at)))
+  const isFree = (c) => !isLand(mission, c) && !units.some((u) => u.pos.c === c.c && u.pos.r === c.r)
+  factionRed(mission, faction).forEach((entry, i) => {
+    let at = entry.at
+    if (!isFree(at)) at = [...neighbors(at), ...neighbors(at).flatMap((n) => neighbors(n))].find(isFree) ?? null
+    if (at) units.push(redUnit(entry.type, `r${i}`, i + 1, at, faction))
+  })
   for (const [i, ship] of (mission.convoy ?? []).entries()) {
     units.push({
       id: `c${i}`, side: 'blue', convoy: true, hull: 'cargo', kind: 'surface', name: ship.name, cls: '화물선',
@@ -77,7 +84,7 @@ export function newBattle(mission, fleet) {
     })
   }
   const state = {
-    mission, round: 1, phase: 'blue', units, score: { blue: 0, red: 0 }, over: false, result: null,
+    mission, faction, round: 1, phase: 'blue', units, score: { blue: 0, red: 0 }, over: false, result: null,
     owner: Object.fromEntries((mission.buoys ?? []).map((b) => [b.label, null])),
     rescued: {}, storm: null,
     reverts: [], skillsUsed: {}, ult: ULT_START, sonobuoys: [],
@@ -116,7 +123,8 @@ export function runEvents(state) {
       const spot = freeNear(state, ev.at)
       if (spot) {
         const n = state.units.length
-        const unit = ev.side === 'blue' ? blueUnit(ev.ship, `b${n}`, spot) : redUnit(ev.type2, `r${n}`, n, spot)
+        const t2 = ev.side === 'blue' ? null : (FACTIONS[state.faction]?.map[ev.type2] ?? ev.type2)
+        const unit = ev.side === 'blue' ? blueUnit(ev.ship, `b${n}`, spot) : redUnit(t2, `r${n}`, n, spot, state.faction)
         state.units.push(unit)
         out.push({ type: 'spawn', id: unit.id })
       }

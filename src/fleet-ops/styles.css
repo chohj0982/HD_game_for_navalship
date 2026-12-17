@@ -495,3 +495,5 @@ button.wpn-row:hover, button.wpn-row[aria-pressed="true"] { background: rgba(255
 .battery[data-nuke="true"] i { background: linear-gradient(90deg, #f2c84b, #ffe08a); opacity: .4; }
 .battery b { position: relative; font-size: .74rem; }
 @media (max-width: 760px) { .depth-title small { display: none; } .battery { min-width: 6.5rem; } }
+.faction-pick button { max-width: 220px; }
+.faction-pick button small { white-space: normal; line-height: 1.3; }
