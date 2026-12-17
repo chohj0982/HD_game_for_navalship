@@ -996,6 +996,9 @@ export function navalGun(grey, scale = 1) {
 /** 수직발사관 묶음(갑판에 묻힘): cols × rows 셀 */
 export function vls(cols, rows, cell = 1.0) {
   const g = new THREE.Group()
+  // 전투 지도에서 발사 덮개를 열 수 있게 위치·크기를 남긴다(world.js가 병합 전에 읽음)
+  g.name = 'vls'
+  g.userData.vls = { cols, rows, cell }
   const w = cols * cell
   const d = rows * cell
   put(g, box(w + 0.6, 0.35, d + 0.6), solid('#4a5157', { roughness: 0.7 }), 0, 0.17, 0)

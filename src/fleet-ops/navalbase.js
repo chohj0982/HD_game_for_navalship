@@ -164,8 +164,8 @@ export function buildNavalBase(harbor, HEX) {
 export function waveFlag(flag, time) {
   const p = flag.geometry.attributes.position
   for (let i = 0; i < p.count; i += 1) {
-    const x = p.getX(i)
-    p.setZ(i, Math.sin(time * 5 + x * 1.6) * 0.25 * (x / 3))
+    const x = Math.abs(p.getX(i))
+    p.setZ(i, Math.sin(time * 5 + x * 1.6) * 0.25 * Math.min(1, x / 3))
   }
   p.needsUpdate = true
 }
