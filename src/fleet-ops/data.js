@@ -525,7 +525,7 @@ Object.assign(RED_TYPES, {
 // 각 함대는 공개 보도·백과사전 수준으로 알려진 주변 해군의 '편성 특성'(방공 중심, 대형함·물량, 대함미사일·재래식 잠수함,
 // 고속정 물량·연안 잠수함)을 게임용으로 본뜬 가상 함대다. 화면 이름은 가상이며,
 // 실제 국가·함급 이름은 홍보팀 확인 전까지 SHOW_REAL_FORCES=false로 감춘다.
-export const SHOW_REAL_FORCES = false
+export const SHOW_REAL_FORCES = true
 export const FACTIONS = {
   black: { name: '흑조 함대', short: '흑조', note: '균형 잡힌 기본 대항군', map: {}, extra: [] },
   cloud: {
