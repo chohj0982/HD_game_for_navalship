@@ -8,6 +8,7 @@ import { Bag, S } from './kit.js'
 import { store } from './air.js'
 import { HALF } from './terrain.js'
 import { TICK } from './sim.js'
+import { ARMIES } from './data.js'
 import { assembleShip } from './ships.js'
 import { shotAt, COLD } from './naval.js'
 import { cfg } from './settings.js'
@@ -105,6 +106,8 @@ export class World {
   project(x, y, z) { const v = (this._v ??= V()).set(x, y, z).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 && v.z > -1 } }
 
   // ---- 부대 ----
+  /** 총력전에서는 그 나라가 실제로 쓰는 장비면 그 나라 표식을, 연합 지원 장비면 제작국 표식을 단다 */
+  flagOf(u) { const n = this.nations?.[u.side]; return n && ARMIES[n]?.ids.includes(u.type) ? n : undefined }
   sync() {
     const { sim } = this
     const live = new Set()
@@ -113,7 +116,7 @@ export class World {
       live.add(u.id)
       let v = this.units.get(u.id)
       if (!v) {
-        const m = u.sea ? assembleShip(u.type, { hi: false }) : assemble(u.type, { hi: false, quality: this.high ? 1 : 0 })
+        const m = u.sea ? assembleShip(u.type, { hi: false }) : assemble(u.type, { hi: false, quality: this.high ? 1 : 0, nation: this.flagOf(u) })
         const hiM = null
         m.root.scale.setScalar(u.sea ? 1 : UNIT_SCALE)
         if (m.mat && m.mat.envMap !== this.scene.environment) { m.mat.envMap = this.scene.environment; m.mat.envMapIntensity = this.scenery.sky.env * 1.75; m.mat.needsUpdate = true }

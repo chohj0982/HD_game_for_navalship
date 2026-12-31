@@ -243,7 +243,17 @@ export const UNITS = {
   f15: air({ name: 'F-15E 스트라이크 이글', nation: 'us', cls: 'strike', camo: jetCamo(0x5b6268, 0x545b61, 0x5f666c), cost: 18, hp: 130, speed: 126, alt: 230, turn: 0.44, view: 540, radar: 1000, stealth: 1.1,
     weapons: [w('유도폭탄', 'bomb', 'G', 280, 160, 95, 2.2, { acc: 0.86, ammo: 6, splash: 30 }), w('AIM-120 공대공미사일', 'aam', 'A', 860, 108, 50, 7, { acc: 0.8, ammo: 2, speed: 400 })], src: `${W}McDonnell_Douglas_F-15E_Strike_Eagle`,
     spec: [['전장', '19.45 m'], ['날개폭', '13.05 m'], ['높이', '5.64 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F100 터보팬 2기'], ['최고속도', '마하 2.5'], ['전투행동반경', '1,272 km']],
-    note: '폭탄을 많이 싣는 두 명 타는 전폭기. 한국의 F-15K가 이 기체를 바탕으로 해요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['i', '기울어지는 흡입구', [3.4, 2.2, 1.6]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
+    note: '폭탄을 많이 싣는 두 명 타는 전폭기. 한국의 F-15K가 이 기체를 바탕으로 만들어졌어요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['i', '기울어지는 흡입구', [3.4, 2.2, 1.6]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
+  // 한국 공군 F-15K: 2005~2012년 59대 도입, 엔진은 F110-GE-129(1차)와 F100-PW-229(2차), 타우러스·SLAM-ER 운용. en.wikipedia.org/wiki/McDonnell_Douglas_F-15E_Strike_Eagle (F-15K 항목)
+  f15k: air({ name: 'F-15K 슬램 이글', nation: 'kr', cls: 'strike', camo: jetCamo(0x5b6268, 0x545b61, 0x5f666c), cost: 19, hp: 132, speed: 128, alt: 230, turn: 0.45, view: 560, radar: 1050, stealth: 1.1,
+    weapons: [w('유도폭탄', 'bomb', 'G', 280, 160, 95, 2.2, { acc: 0.86, ammo: 6, splash: 30 }), w('AIM-120 공대공미사일', 'aam', 'A', 860, 108, 50, 7, { acc: 0.8, ammo: 2, speed: 400 })], src: `${W}McDonnell_Douglas_F-15E_Strike_Eagle`,
+    spec: [['전장', '19.43 m'], ['날개폭', '13.05 m'], ['높이', '5.64 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F110 / F100 터보팬 2기'], ['최고속도', '마하 2.3'], ['도입', '2005~2012년']],
+    note: '한국 공군이 운용하는 두 명 타는 전폭기. 적외선 추적기를 달고 멀리 나는 공대지 미사일도 실어요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['s', '적외선 추적기', [3.1, 1.3, -1.3]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
+  // F-15J: 일본이 면허 생산한 1인승 제공 전투기. en.wikipedia.org/wiki/Mitsubishi_F-15J
+  f15j: air({ name: 'F-15J 이글', nation: 'jp', cls: 'fighter', camo: jetCamo(0x808a92, 0x737d85, 0x8d969d), cost: 17, hp: 118, speed: 134, alt: 245, turn: 0.5, view: 550, radar: 1050, stealth: 1.05,
+    weapons: [aam('AAM-4 공대공미사일', 860, { dmg: 108, reload: 6, ammo: 4, ref: 'amraam' }), gunAir('20mm JM61A1 기관포', 500)], src: `${W}Mitsubishi_F-15J`,
+    spec: [['전장', '19.43 m'], ['날개폭', '13.05 m'], ['높이', '5.63 m'], ['최대이륙중량', '30.8 t'], ['엔진', 'F100 터보팬 2기'], ['최고속도', '마하 2.5'], ['도입', '1981년~']],
+    note: '일본이 면허를 받아 만든 1인승 제공 전투기. 밀착형 연료탱크가 없어 몸매가 날렵해요.', parts: [['c', '1인승 조종석', [4.6, 3.2, 0]], ['i', '기울어지는 흡입구', [3.4, 2.2, 1.6]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
   f15ex: air({ name: 'F-15EX 이글 II', nation: 'us', cls: 'fighter', camo: jetCamo(0x6b737a, 0x5b636a, 0x80888f), cost: 20, hp: 130, speed: 134, alt: 250, turn: 0.47, view: 560, radar: 1200, stealth: 1.1,
     weapons: [aam('AIM-120 공대공미사일 12발', 900, { dmg: 112, reload: 3.2, ammo: 12, speed: 420, ref: 'amraam' }), gunAir('20mm M61A1 기관포', 500)], src: `${W}Boeing_F-15EX_Eagle_II`,
     spec: [['전장', '19.43 m'], ['날개폭', '13.06 m'], ['높이', '5.69 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F110-GE-129 터보팬 2기'], ['최고속도', '마하 2.5'], ['전투행동반경', '1,272 km'], ['무장', '최대 13.4 t, 20mm 기관포 500발']],
@@ -301,7 +311,7 @@ export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
 export const DECK_MAX = 10
 export const PRESETS = {
-  kor: { name: '한국군 합동전력', ids: ['k2', 'k21', 'k9', 'chunmoo', 'msam', 'kf21', 'f15', 'ah64', 'mq9', 'f35'] },
+  kor: { name: '한국군 합동전력', ids: ['k2', 'k21', 'k9', 'chunmoo', 'msam', 'kf21', 'f15k', 'ah64', 'f16', 'f35'] },
   west: { name: '서방 연합', ids: ['m1', 'leo2', 'bradley', 'pzh', 'himars', 'patriot', 'f22', 'typhoon', 'a10', 'ah64'] },
   east: { name: '유라시아 전력', ids: ['t90m', 't99a', 'k21', 'k9', 'chunmoo', 'pantsir', 'su57', 'j20', 'ka52', 'mq9'] },
 }
@@ -314,12 +324,12 @@ export const FOE_DECKS = {
 // ---- 나라별 전력 ----
 // 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
 const FULL = {
-  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
-  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'wasp', 'virginia'],
+  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
+  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'wasp', 'virginia'],
   de: ['leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
   fr: ['leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
   il: ['merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
-  jp: ['type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15', 'ah64', 'maya', 'osumi', 'taigei'],
+  jp: ['type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15j', 'ah64', 'maya', 'osumi', 'taigei'],
   ru: ['t90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'gren', 'kilo'],
   cn: ['t99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan'],
 }

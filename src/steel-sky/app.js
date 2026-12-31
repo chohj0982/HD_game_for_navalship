@@ -265,6 +265,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   await new Promise((ok) => setTimeout(ok, 60))
   hud?.dispose(); hud = null
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
+  world.nations = op.nations ? [save.mine, save.rival] : null
   sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }

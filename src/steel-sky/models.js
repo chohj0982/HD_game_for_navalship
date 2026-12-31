@@ -5,6 +5,7 @@ import { GROUND as G1 } from './ground.js'
 import { GROUND2 } from './ground2.js'
 import { AIR } from './air.js'
 import { UNITS } from './data.js'
+import { markGeometry, markMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
 
 const GROUND = { ...G1, ...GROUND2 }
@@ -51,7 +52,7 @@ export const flameTick = (t) => { flameMat.uniforms.uT.value = t }
 const flameGeo = (() => { const g = new THREE.CylinderGeometry(0.04, 1, 1, 24, 12, true); g.rotateZ(Math.PI / 2); g.translate(-0.5, 0, 0); return g })()
 
 /** def id로 한 대를 조립. 반환: { root, turret, gun, setTravel, setFlame, tick, radius, midY } */
-export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
+export function assemble(id, { hi = true, quality = 1, studio = false, nation } = {}) {
   if (isShip(id)) return assembleShip(id, { hi, studio })
   const m = modelOf(id, hi)
   const mat = matOf(id, quality)
@@ -68,6 +69,7 @@ export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
   }
   const out = { root, body, model: m, mat, spin: [], flames: [] }
   mesh(m.hull, body)
+  if (m.marks?.length) { m.markGeo ??= markGeometry(m.marks); const o = new THREE.Mesh(m.markGeo, markMaterial(nation ?? (UNITS[id].nation === 'eu' ? 'de' : UNITS[id].nation))); o.renderOrder = 1; o.receiveShadow = true; body.add(o) }
   const hiG = m.glass
   if (hiG) { out.glass = new THREE.Mesh(hiG, glassOf()); out.glass.renderOrder = 3; body.add(out.glass) }
   if (m.stores) {
