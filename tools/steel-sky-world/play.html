@@ -1,0 +1,7 @@
+<!doctype html><html lang="ko"><meta charset="UTF-8"><title>세계 전면전 시험</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<body><main id="ui"></main><script type="module">
+import '/src/steel-sky/styles.css'
+import { startCampaign } from '/src/steel-sky/campaign/index.js'
+const fake = new URLSearchParams(location.search).get('fake')
+window.game = startCampaign({ ui: document.querySelector('#ui'), onExit: () => location.reload(), onBattle: fake ? async (req) => { window.req = req; return { win: fake === 'win', stars: 2 } } : null })
+</script></body></html>
