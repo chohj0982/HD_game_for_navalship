@@ -135,7 +135,8 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
     const Y = (t) => -t * arc // t: -1 배, 0 옆, 1 등
     g.fillStyle = liv.base; g.fillRect(0, -arc, L, arc * 2)
     if (liv.top) { g.fillStyle = liv.top; g.fillRect(0, -arc, L, arc + Y(liv.topY)) }
-    g.fillStyle = liv.belly; g.fillRect(0, Y(liv.bellyY ?? -0.62), L, arc * 2)
+    const aft = (y) => { const d = R * 1.6; g.beginPath(); g.moveTo(X(d), Y(-1)); g.lineTo(X(d + R * 3), Y(y)); g.lineTo(X(L), Y(y)); g.lineTo(X(L), Y(-1)); g.fill() } // 코끝에 띠가 모이지 않게 배 색은 코 뒤부터
+    g.fillStyle = liv.belly; if (liv.line) g.fillRect(0, Y(liv.bellyY ?? -0.62), L, arc * 2); else aft(liv.bellyY ?? -0.62)
     for (const l of [liv.line, liv.line2]) if (l) { g.fillStyle = l[0]; g.fillRect(0, Y(l[2]), L, Y(l[1]) - Y(l[2])) }
     const poly = (col, pts) => { g.fillStyle = col; g.beginPath(); pts.forEach(([d, t], i) => (i ? g.lineTo(X(d), Y(t)) : g.moveTo(X(d), Y(t)))); g.fill() }
     if (liv.swoop) { g.strokeStyle = liv.swoop; g.lineWidth = arc * 0.12; g.beginPath(); g.moveTo(X(0), Y(-0.55)); g.bezierCurveTo(X(L * 0.4), Y(-0.75), X(L * 0.65), Y(-0.3), X(L), Y(0.75)); g.stroke() }
@@ -180,7 +181,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
     if (liv.kr) roundelKr(g, X(L * 0.66), Y(0.1), R * 0.36)
     else if (craft.cls === 'mil') star(g, X(L * 0.68), Y(0.05), R * 0.42)
     // 배기 그을음과 배 쪽 때
-    const grd = g.createLinearGradient(0, Y(-0.5), 0, Y(-1)); grd.addColorStop(0, 'rgba(60,60,55,0)'); grd.addColorStop(1, 'rgba(60,60,55,.2)'); g.fillStyle = grd; g.fillRect(0, Y(-0.5), L, arc)
+    const grd = g.createLinearGradient(0, Y(-0.5), 0, Y(-1)); grd.addColorStop(0, 'rgba(60,60,55,0)'); grd.addColorStop(1, 'rgba(60,60,55,.2)'); g.fillStyle = grd; aft(-0.5)
     g.restore(); n.restore()
     // 조종석 유리: 실제 곡면 위 높이로 판정해 한 점씩 칠한다
     const pxw = Math.min(width, Math.ceil(fus.nose * 1.5 / M * width)), img = g.getImageData(side > 0 ? width - pxw : 0, y0, pxw, half)
@@ -190,6 +191,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       if (a < -0.5 && !Dm) continue
       const y = N1[i].c + (a > 0 ? N1[i].t - N1[i].c : N1[i].c - N1[i].b) * Math.sin(a), z = N1[i].w * Math.cos(a), q = (j * pxw + i) * 4
       const mix = (r, v, b, k) => { if (k <= 0) return; if (k > 1) k = 1; img.data[q] += (r - img.data[q]) * k; img.data[q + 1] += (v - img.data[q + 1]) * k; img.data[q + 2] += (b - img.data[q + 2]) * k }
+      if (N0.black && d < Dm[0] + y * Dm[1]) mix(N0.black >> 16, N0.black >> 8 & 255, N0.black & 255, 1) // 검은 레이돔
       // 레이돔 이음매
       if (Dm) mix(58, 66, 74, (1 - Math.abs(d - Dm[0] - y * Dm[1]) / 0.02) * 0.5)
       const k = d < N0.ax + 3 ? ck(d, y, z) : 9
