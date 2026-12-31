@@ -1,17 +1,15 @@
 // 항공사 도장: 색·글자·꼬리 그림을 모두 코드로 직접 그린다(로고 파일을 가져다 쓰지 않음).
 // USE_REAL을 false로 바꾸거나 화면의 도장 설정을 바꾸면 실제 항공사 대신 가상 항공사 도장이 나온다.
+import { taeguk, taegukgi } from '../insignia.js'
 export const USE_REAL = true
 
 const TAU = Math.PI * 2
 const path = (g, pts, close = true) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath() }
 const fill = (g, c, pts) => { g.fillStyle = c; path(g, pts); g.fill() }
-/** 태극 */
-export function taegeuk(g, x, y, r, red = '#cd2e3a', blue = '#0f4c9c', { tilt = -0.55, ring = 0, ringCol = '#fff' } = {}) {
-  g.save(); g.translate(x, y); g.rotate(tilt)
-  if (ring) { g.fillStyle = ringCol; g.beginPath(); g.arc(0, 0, r * (1 + ring), 0, TAU); g.fill() }
-  g.fillStyle = blue; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill()
-  g.fillStyle = red; g.beginPath(); g.arc(0, 0, r, Math.PI, TAU); g.arc(r / 2, 0, r / 2, 0, Math.PI, false); g.arc(-r / 2, 0, r / 2, 0, Math.PI, true); g.fill()
-  g.restore()
+/** 태극. 모양과 방향은 insignia.js의 taeguk 하나만 쓴다 */
+export function taegeuk(g, x, y, r, red = '#cd2e3a', blue = '#0f4c9c', { ring = 0, ringCol = '#fff' } = {}) {
+  if (ring) { g.fillStyle = ringCol; g.beginPath(); g.arc(x, y, r * (1 + ring), 0, TAU); g.fill() }
+  taeguk(g, x, y, r, undefined, red, blue)
 }
 /** 대한항공 태극(2025년 이전 도장). 빨강 쉼표를 그리고 180도 돌려 파랑을 그린다. 두 색 사이는 흰 물결 */
 export const kalMark = (g, x, y, r, { ring = 0, gap = '#fff' } = {}) => {
@@ -249,9 +247,12 @@ export function paintFin(craft, liv, px = 512, S = { asp: 1, cx: () => 0.6, ch: 
       if (side > 0 && !text) { g.translate(1, 0); g.scale(-1, 1); g.translate(0.11, 0) } else g.translate(side > 0 ? -0.11 : 0.11, 0)
       liv.fin(g, { num }); g.restore()
       if (liv.over) { mark(0.72); liv.over(g, { num }) }
-    } else if (liv.num) { g.translate(side > 0 ? -0.11 : 0.11, 0); g.fillStyle = '#33393e'; g.font = `700 0.15px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0.55, 0.72); if (liv.kr) flag(g, 0.55, 0.42) }
+    } else if (liv.num) { // 국기와 기체 번호: 꼬리 시위 가운데에, 가장자리에 잘리거나 찌그러지지 않는 크기로
+      const put = (u, fn) => { g.save(); g.translate(side > 0 ? 1 - S.cx(u) : S.cx(u), 1 - u); g.scale(1 / S.asp, 1); fn(S.ch(u)); g.restore() }
+      put(0.3, (ch) => { g.fillStyle = '#33393e'; g.font = `700 ${Math.min(0.13, ch * 0.21)}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0, 0.04) })
+      if (liv.kr) put(0.55, (ch) => { const w = Math.min(0.3, ch * 0.52); g.translate(-w / 2, -w / 3); taegukgi(g, w, w / 1.5) })
+    }
     g.restore()
   }
   return c
 }
-function flag(g, x, y) { g.fillStyle = '#fff'; g.fillRect(x - 0.17, y - 0.115, 0.34, 0.23); taegeuk(g, x, y, 0.058); g.fillStyle = '#1c1c1c'; for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) { g.save(); g.translate(x + a * 0.115, y + b * 0.07); g.rotate(a * b * 0.6 + Math.PI / 2 * 0 + (a * b > 0 ? 0.95 : -0.95)); for (let i = -1; i < 2; i += 1) g.fillRect(-0.024, i * 0.014 - 0.005, 0.048, 0.009); g.restore() } }
