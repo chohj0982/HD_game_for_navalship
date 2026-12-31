@@ -5,7 +5,7 @@ import { Bag, S, both, paintMaterial } from '../kit.js'
 import { markGeometry, markMaterial } from '../insignia.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
-const PANE = [0x151d22, 0.05, 0.5, 0, 0], RIM = [0x24272a, 0.6, 0.2, 0, 0], BLADE = [0x202224, 0.62, 0.1, 0, 0]
+export const PANE = [0x151d22, 0.05, 0.5, 0, 0], RIM = [0x24272a, 0.6, 0.2, 0, 0], BLADE = [0x202224, 0.62, 0.1, 0, 0]
 export const HELI_CAMO = {
   ch47: { mode: 'twotone', c: [0x4d5140, 0x474b3b, 0x4f5342], scale: 0.2, dust: 0.05, panel: 0.8 },
   uh60: { mode: 'twotone', c: [0x3f443a, 0x3a3f35, 0x42473d], scale: 0.2, dust: 0.04, panel: 0.8 },
@@ -13,7 +13,7 @@ export const HELI_CAMO = {
 }
 
 /** 단면 목록 [d, 반폭, 위, 폭이 가장 넓은 높이, 아래, 위 지수, 아래 지수, z] → 단면을 돌려주는 함수 */
-function hullOf(L, st) {
+export function hullOf(L, st) {
   const at = (d) => {
     let i = 0; while (i < st.length - 2 && d > st[i + 1][0]) i += 1
     const a = st[i], b = st[i + 1], h = b[0] - a[0], t = Math.max(0, Math.min(1, (d - a[0]) / h)), v = (r, k) => r[k] ?? (k > 6 ? 0 : 2.2)
@@ -32,7 +32,7 @@ function hullOf(L, st) {
   const top = (d, z) => { const s = at(d); return s.c + (s.t - s.c) * (1 - Math.min(1, Math.abs(z) / s.w) ** s.nt) ** (1 / s.nt) }
   return { at, point, side, top, st }
 }
-function skin(b, H, d0, d1, surf, n = 36, m = 48, caps = true) { const N = b.hi ? n : 14, K = b.hi ? m : 16, R = []; for (let i = 0; i <= N; i += 1) { const d = lerp(d0, d1, (i / N) ** (d0 < 0.02 ? 1.45 : 1)), r = []; for (let j = 0; j < K; j += 1) r.push(H.point(d, j / K * Math.PI * 2)); R.push(r) } b.loft(R, surf, { caps }) }
+export function skin(b, H, d0, d1, surf, n = 36, m = 48, caps = true) { const N = b.hi ? n : 14, K = b.hi ? m : 16, R = []; for (let i = 0; i <= N; i += 1) { const d = lerp(d0, d1, (i / N) ** (d0 < 0.02 ? 1.45 : 1)), r = []; for (let j = 0; j < K; j += 1) r.push(H.point(d, j / K * Math.PI * 2)); R.push(r) } b.loft(R, surf, { caps }) }
 /** 동체 표면에 붙는 네모 판. q: 네 점 [d, y](옆면) 또는 [d, z](윗면), 표면에서 off만큼 띄운다 */
 function patch(b, H, L, q, surf, { s = 1, up = false, off = 0.012, n = 6, m = 5, round = 0.12 } = {}) {
   if (!b.hi) { n = 2; m = 2 }
@@ -46,13 +46,13 @@ function patch(b, H, L, q, surf, { s = 1, up = false, off = 0.012, n = 6, m = 5,
   b.push(g, surf)
 }
 const grow = (q, e) => { const c = [0, 1].map((k) => q.reduce((a, p) => a + p[k], 0) / 4); return q.map((p) => p.map((v, k) => v + Math.sign(v - c[k]) * e)) }
-const pane = (b, H, L, q, o = {}) => { patch(b, H, L, grow(q, 0.045), RIM, { ...o, off: (o.off ?? 0.012) - 0.006 }); patch(b, H, L, q, PANE, o) }
-const rect = (d0, d1, y0, y1) => [[d0, y0], [d1, y0], [d1, y1], [d0, y1]]
+export const pane = (b, H, L, q, o = {}) => { patch(b, H, L, grow(q, 0.045), RIM, { ...o, off: (o.off ?? 0.012) - 0.006 }); patch(b, H, L, q, PANE, o) }
+export const rect = (d0, d1, y0, y1) => [[d0, y0], [d1, y0], [d1, y1], [d0, y1]]
 /** 문틈·점검창 선 */
-const seam = (b, H, L, d0, d1, y0, y1, s) => { if (!b.hi) return; for (const [p, q] of [[[d0, y0], [d1, y0]], [[d1, y0], [d1, y1]], [[d1, y1], [d0, y1]], [[d0, y1], [d0, y0]]]) { const P = []; for (let i = 0; i <= 5; i += 1) { const d = lerp(p[0], q[0], i / 5), y = lerp(p[1], q[1], i / 5); P.push([L / 2 - d, y, s * (H.side(d, y) + 0.004)]) } b.tube(P, 0.012, RIM, 8) } }
+export const seam = (b, H, L, d0, d1, y0, y1, s) => { if (!b.hi) return; for (const [p, q] of [[[d0, y0], [d1, y0]], [[d1, y0], [d1, y1]], [[d1, y1], [d0, y1]], [[d0, y1], [d0, y0]]]) { const P = []; for (let i = 0; i <= 5; i += 1) { const d = lerp(p[0], q[0], i / 5), y = lerp(p[1], q[1], i / 5); P.push([L / 2 - d, y, s * (H.side(d, y) + 0.004)]) } b.tube(P, 0.012, RIM, 8) } }
 
 /** 날개깃 n개짜리 회전날개. 축은 y */
-function rotor(hi, R, n, chord, { sweep = 0, hub = 0.35, droop = 0.02, tipBand } = {}) {
+export function rotor(hi, R, n, chord, { sweep = 0, hub = 0.35, droop = 0.02, tipBand } = {}) {
   const b = new Bag(hi)
   b.cyl(0, 0, 0, hub * 0.75, 0.2, 'y', S.dark, { seg: 20 }); b.cyl(0, 0.16, 0, hub * 0.42, 0.18, 'y', S.steel, { seg: 16 }); b.cyl(0, -0.2, 0, hub * 0.5, 0.12, 'y', S.steel, { seg: 16 })
   for (let i = 0; i < n; i += 1) {
@@ -66,10 +66,10 @@ function rotor(hi, R, n, chord, { sweep = 0, hub = 0.35, droop = 0.02, tipBand }
   return b.build()
 }
 function tailRotor(hi, R, n, chord) { const b = new Bag(hi); for (let i = 0; i < n; i += 1) { const a = i / n * Math.PI * 2; b.box(Math.cos(a) * R * 0.56, Math.sin(a) * R * 0.56, 0, R * 0.88, chord, 0.035, BLADE, { c: 0.01, rot: [0.16, 0, a] }); b.box(Math.cos(a) * R * 0.95, Math.sin(a) * R * 0.95, 0, R * 0.09, chord, 0.037, S.white, { c: 0, rot: [0.16, 0, a] }) } b.cyl(0, 0, 0, 0.14, 0.24, 'z', S.steel, { seg: 16 }); b.cyl(0, 0, 0.12, 0.08, 0.14, 'z', S.dark, { seg: 12 }); return b.build() }
-const wheel = (b, x, y, z, r, w) => { b.cyl(x, y, z, r, w, 'z', S.rubber, { seg: 28 }); b.torus(x, y, z, r * 0.86, r * 0.16, 'z', S.rubber); b.cyl(x, y, z, r * 0.52, w * 1.06, 'z', S.paintDark, { seg: 20 }); b.cyl(x, y, z, r * 0.16, w * 1.2, 'z', S.steel, { seg: 12 }) }
+export const wheel = (b, x, y, z, r, w) => { b.cyl(x, y, z, r, w, 'z', S.rubber, { seg: 28 }); b.torus(x, y, z, r * 0.86, r * 0.16, 'z', S.rubber); b.cyl(x, y, z, r * 0.52, w * 1.06, 'z', S.paintDark, { seg: 20 }); b.cyl(x, y, z, r * 0.16, w * 1.2, 'z', S.steel, { seg: 12 }) }
 /** 판 모양 꼬리날개: 뿌리와 끝의 네 점 */
-const slab = (b, r0, r1, t0, t1, th, surf = S.skin) => { const P = []; for (const [a, c, k] of [[r0, r1, 1], [t0, t1, 0.7]]) for (const f of [0, 0.3, 1]) for (const s of [-1, 1]) P.push([lerp(a[0], c[0], f), lerp(a[1], c[1], f), lerp(a[2], c[2], f)].map((v, i) => v + (Math.abs(r0[2] - t0[2]) > 0.5 ? [0, 1, 0] : [0, 0, 1])[i] * s * th * k * [0.35, 1, 0.12][[0, 0.3, 1].indexOf(f)])); b.poly(P, surf, { c: 0.008 }) }
-const lamp = (b, x, y, z, c) => b.sphere(x, y, z, 0.05, [c, 0.2, 0, 0, 0], { seg: 10 })
+export const slab = (b, r0, r1, t0, t1, th, surf = S.skin) => { const P = []; for (const [a, c, k] of [[r0, r1, 1], [t0, t1, 0.7]]) for (const f of [0, 0.3, 1]) for (const s of [-1, 1]) P.push([lerp(a[0], c[0], f), lerp(a[1], c[1], f), lerp(a[2], c[2], f)].map((v, i) => v + (Math.abs(r0[2] - t0[2]) > 0.5 ? [0, 1, 0] : [0, 0, 1])[i] * s * th * k * [0.35, 1, 0.12][[0, 0.3, 1].indexOf(f)])); b.poly(P, surf, { c: 0.008 }) }
+export const lamp = (b, x, y, z, c) => b.sphere(x, y, z, 0.05, [c, 0.2, 0, 0, 0], { seg: 10 })
 
 /** CH-47F: 앞뒤로 나란한 회전날개, 옆구리 연료 볼, 뒤 경사문 */
 function ch47(hi) {

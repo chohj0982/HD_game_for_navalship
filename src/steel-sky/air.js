@@ -2,6 +2,8 @@
 // 기수 +x, 위 +y. 설정에서 d는 기수 끝에서 뒤로 잰 거리(m).
 import * as THREE from 'three'
 import { Bag, S, both } from './kit.js'
+import { ah64, ka52 } from './attack.js'
+import { HELIS } from './flight/helis.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
 const G = {
@@ -279,7 +281,7 @@ function dress(b, L, cfg) {
   }
 }
 /** 기체 아래 매단 무장을 한 덩어리로: ends[i]까지 그리면 i+1발 남은 모습 */
-function stores(b) {
+export function stores(b) {
   const list = b.rails ?? []; if (!list.length) return {}
   b.rails = null
   const all = new Bag(b.hi), ends = []
@@ -614,88 +616,4 @@ function mq9(hi) {
   return m
 }
 
-/** 회전날개 묶음 */
-function rotor(hi, R, n, chord, { cone = 0.03, sweep = false, hub = 0.35 } = {}) {
-  const b = new Bag(hi)
-  b.cyl(0, 0, 0, hub * 0.7, 0.24, 'y', S.dark, { seg: 18 }); b.cyl(0, 0.18, 0, hub * 0.35, 0.2, 'y', S.steel, { seg: 14 })
-  for (let i = 0; i < n; i += 1) {
-    const a = i / n * Math.PI * 2
-    const c = Math.cos(a), s = Math.sin(a)
-    const pt = (r, w, y) => [c * r - s * w, y, s * r + c * w]
-    const sec = (r, k = 1, off = 0) => { const y = cone * r; return [pt(r, chord * 0.3 * k - off, y + 0.03 * k), pt(r, chord * 0.5 * k - off, y), pt(r, chord * 0.3 * k - off, y - 0.03 * k), pt(r, -chord * 0.5 * k - off, y - 0.012)] }
-    b.loft([sec(0.35, 0.35), sec(1.1, 0.45), sec(1.5), sec(R * 0.93), sec(R, sweep ? 0.55 : 0.95, sweep ? chord * 0.45 : 0)], S.dark)
-    if (hi) b.push(new THREE.CylinderGeometry(0.06, 0.06, 0.7, 10).rotateZ(Math.PI / 2).rotateY(-a), S.steel, [c * 0.6, 0.02, s * 0.6])
-  }
-  return b.build()
-}
-
-function ah64(hi) {
-  const b = new Bag(hi); b.rails = []
-  const L = 15.06, x = (d) => L / 2 - d
-  body(b, L, [[0.7, 0.28, -0.2, -0.4, -0.66, 3, 3], [1.5, 0.42, 0.05, -0.35, -0.72, 3, 3], [2.8, 0.5, 0.2, -0.3, -0.74, 4, 4], [5.0, 0.56, 0.62, -0.1, -0.74, 4, 4], [7.4, 0.6, 0.75, 0, -0.68, 3, 4], [9.2, 0.36, 0.55, 0.05, -0.36, 3, 3], [13.8, 0.17, 0.42, 0.16, -0.06, 3, 3], [14.6, 0.12, 0.4, 0.2, 0.02, 3, 3]], S.paint, 28, 36)
-  // 앞뒤로 계단진 각진 조종석
-  const cock = (d0, d1, d2, d3, y0, y1) => { b.sym([[x(d0), y0, 0.38], [x(d1), y1, 0.3], [x(d2), y1 + 0.02, 0.3], [x(d3), y0 + 0.1, 0.42], [x((d0 + d3) / 2), y0 + 0.2, 0.47]], G.tint, { c: 0.02 }); if (hi) both((s) => { b.tube([[x(d0), y0, s * 0.39], [x(d1), y1 + 0.02, s * 0.31], [x(d2), y1 + 0.03, s * 0.31], [x(d3), y0 + 0.1, s * 0.43]], 0.026, S.paint, 16); b.tube([[x((d0 + d3) / 2), y0, s * 0.48], [x((d1 + d2) / 2), y1 + 0.03, s * 0.31]], 0.022, S.paint, 3) }) }
-  cock(1.6, 2.35, 3.0, 3.6, 0.0, 0.66); cock(3.2, 3.75, 4.6, 5.3, 0.4, 1.16)
-  // 기수 감시 장치 + 아래 30mm 기관포
-  b.cyl(x(0.62), -0.28, 0, 0.27, 0.5, 'y', S.paint, { seg: 22 }); b.box(x(0.36), -0.24, 0.02, 0.06, 0.26, 0.3, S.lens, { c: 0.02 }); b.box(x(0.62), 0.08, 0.12, 0.42, 0.26, 0.3, S.paint, { c: 0.05 }); b.cyl(x(0.38), 0.1, 0.12, 0.09, 0.05, 'x', S.lens, { seg: 14 })
-  // 엔진과 배기 억제기
-  both((s) => {
-    body(b, L, [[5.3, 0.3, 0.75, 0.45, 0.12, 3, 3, s * 0.95], [6.0, 0.36, 0.84, 0.45, 0.06, 3, 3, s * 0.98], [7.6, 0.36, 0.8, 0.45, 0.1, 3, 3, s * 0.98], [8.5, 0.28, 0.72, 0.45, 0.2, 3, 3, s * 1.0]], S.paint, 22, 12)
-    b.cyl(x(5.28), 0.44, s * 0.95, 0.22, 0.05, 'x', S.black, { seg: 20 }); b.box(x(8.6), 0.5, s * 1.08, 0.5, 0.4, 0.36, S.dark, { c: 0.06 })
-    // 옆 전자장비 볼
-    body(b, L, [[1.9, 0.08, -0.25, -0.45, -0.62, 3, 3, s * 0.52], [2.8, 0.2, -0.1, -0.42, -0.72, 3, 3, s * 0.6], [5.6, 0.2, -0.05, -0.4, -0.72, 3, 3, s * 0.66], [6.6, 0.08, -0.2, -0.4, -0.6, 3, 3, s * 0.6]], S.paint, 18, 12)
-    // 짧은 날개와 무장
-    foil(b, [{ p: [x(5.6), 0.0, s * 0.5], c: 1.15, t: 0.16 }, { p: [x(5.75), -0.08, s * 2.6], c: 0.85, t: 0.14 }], [0, 1, 0], S.paint)
-    pylon(b, x(6.15), -0.08, s * 1.35, 0.8, 0.22); b.cyl(x(6.1), -0.52, s * 1.35, 0.21, 1.55, 'x', S.paint, { seg: 22 }); b.cyl(x(5.31), -0.52, s * 1.35, 0.19, 0.02, 'x', S.black, { seg: 20 })
-    if (hi) for (let i = 0; i < 12; i += 1) { const a = i / 12 * 6.283; b.cyl(x(5.3), -0.52 + Math.sin(a) * 0.14, s * 1.35 + Math.cos(a) * 0.14, 0.03, 0.03, 'x', S.steel, { seg: 8 }) }
-    pylon(b, x(6.15), -0.1, s * 2.25, 0.8, 0.22); for (const [oy, oz] of [[-0.42, -0.17], [-0.42, 0.17], [-0.76, -0.17], [-0.76, 0.17]]) store(b, x(6.1), oy, s * 2.25 + oz, 1.63, 0.089, { surf: S.dark, fins: 0.75 })
-    // 고정식 바퀴다리
-    b.tube([[x(4.3), -0.6, s * 0.55], [x(4.9), -1.35, s * 1.0]], 0.09, S.paint, 3); b.cyl(x(4.95), -1.45, s * 1.08, 0.34, 0.24, 'z', S.rubber, { seg: 26 }); b.cyl(x(4.95), -1.45, s * 1.08, 0.18, 0.26, 'z', S.paintDark, { seg: 18 })
-  })
-  body(b, L, [[5.2, 0.2, 1.1, 0.8, 0.5], [6.1, 0.42, 1.28, 0.8, 0.5], [8.2, 0.34, 1.1, 0.7, 0.4], [9.6, 0.1, 0.6, 0.5, 0.4]], S.paint, 20, 12)
-  b.cyl(x(6.55), 1.55, 0, 0.16, 0.75, 'y', S.paintDark, { seg: 18 })
-  fin(b, L, { r: [13.3, 14.8], t: [14.5, 15.3], y: 0.2, h: 2.1, th: 0.12, twin: false, cap: false, surf: S.paint })
-  foil(b, [{ p: [x(14.2), 0.25, -1.7], c: 0.75, t: 0.1 }, { p: [x(14.2), 0.25, 1.7], c: 0.75, t: 0.1 }], [0, 1, 0], S.paint)
-  b.tube([[x(13.9), 0.0, 0], [x(14.2), -0.95, 0]], 0.05, S.paint, 2); b.cyl(x(14.25), -1.2, 0, 0.18, 0.12, 'z', S.rubber, { seg: 20 })
-  const mast = rotor(hi, 7.32, 4, 0.53, { sweep: true })
-  const top = new Bag(hi)
-  top.lathe([[0.3, 0], [0.29, 0.15], [0.25, 0.3], [0.17, 0.43], [0.06, 0.51], [-0.05, 0.51], [-0.13, 0.42], [-0.2, 0.26], [-0.4, 0.13]], S.paint, { rot: [0, 0, Math.PI / 2], pos: [x(6.55), 2.5, 0], seg: 30 })
-  b.push(top.list[0][0], S.paint)
-  const tail = new Bag(hi)
-  for (const a of [0.48, -0.48, Math.PI + 0.48, Math.PI - 0.48]) tail.box(Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0, 1.4, 0.24, 0.03, S.dark, { c: 0.008, rot: [0.15, 0, a] })
-  tail.cyl(0, 0, 0, 0.13, 0.25, 'z', S.steel, { seg: 14 })
-  const g = new Bag(hi)
-  g.box(0, 0, 0, 0.5, 0.2, 0.22, S.dark); g.cyl(0.95, 0, 0, 0.04, 1.5, 'x', S.steel, { seg: 12 }); g.cyl(1.7, 0, 0, 0.055, 0.2, 'x', S.steel, { seg: 12 })
-  return { ...stores(b), hull: b.build(), gun: g.build(), gpos: [x(2.35), -0.98, 0], rotors: [{ geo: mast, pos: [x(6.55), 1.95, 0], axis: 'y', v: 30 }, { geo: tail.build(), pos: [x(15.0), 2.05, 0.28], axis: 'z', v: 50 }], stand: 1.79, muzzle: 2.0, heli: true }
-}
-
-function ka52(hi) {
-  const b = new Bag(hi)
-  const L = 14.2, x = (d) => L / 2 - d
-  body(b, L, [[0.1, 0.2, -0.15, -0.35, -0.55, 2.4, 2.4], [0.9, 0.62, 0.15, -0.28, -0.72, 2.6, 2.8], [2.2, 0.88, 0.36, -0.2, -0.8, 3, 3.2], [4.2, 0.92, 0.72, -0.1, -0.82, 3, 3.4], [7.2, 0.82, 0.8, 0, -0.72, 2.6, 3], [9.2, 0.42, 0.62, 0.08, -0.32, 2.4, 2.4], [12.6, 0.22, 0.46, 0.16, -0.1], [14.0, 0.12, 0.36, 0.2, 0.02]], S.paint, 32, 36)
-  // 나란히 앉는 넓은 조종석
-  b.sym([[x(1.5), 0.2, 0.34], [x(1.9), 0.22, 0.72], [x(2.45), 0.98, 0.3], [x(2.6), 0.94, 0.62], [x(3.9), 1.02, 0.6], [x(3.9), 0.4, 0.94], [x(2.3), 0.3, 0.86]], G.tint, { c: 0.02 })
-  if (hi) both((s) => { b.tube([[x(1.5), 0.21, s * 0.35], [x(2.45), 1.0, s * 0.31], [x(3.9), 1.05, s * 0.31]], 0.03, S.paint, 12); b.tube([[x(1.9), 0.22, s * 0.74], [x(2.6), 0.96, s * 0.64], [x(3.9), 1.04, s * 0.62]], 0.03, S.paint, 12); b.tube([[x(2.95), 0.35, s * 0.92], [x(3.0), 1.02, s * 0.63]], 0.028, S.paint, 3) })
-  b.sphere(x(0.85), -0.72, 0, 0.32, S.dark, { seg: 22 }); b.cyl(x(0.56), -0.74, 0.05, 0.13, 0.06, 'x', S.lens, { seg: 16 }); b.sphere(x(1.35), 0.42, 0, 0.18, S.dark, { seg: 16 })
-  body(b, L, [[3.8, 0.4, 1.1, 0.7, 0.4], [5.0, 0.56, 1.36, 0.8, 0.4], [7.4, 0.46, 1.2, 0.7, 0.4], [9.4, 0.14, 0.68, 0.5, 0.4]], S.paint, 20, 12)
-  both((s) => {
-    body(b, L, [[4.4, 0.3, 1.1, 0.8, 0.46, 2.4, 2.4, s * 0.82], [5.2, 0.35, 1.18, 0.8, 0.42, 2.4, 2.4, s * 0.86], [7.2, 0.33, 1.12, 0.78, 0.44, 2.4, 2.4, s * 0.9]], S.paint, 20, 10)
-    b.sphere(x(4.4), 0.79, s * 0.82, 0.29, S.dark, { seg: 18 }); b.box(x(7.4), 0.8, s * 1.05, 0.55, 0.42, 0.42, S.dark, { c: 0.08 })
-    foil(b, [{ p: [x(5.4), 0.12, s * 0.7], c: 1.3, t: 0.14 }, { p: [x(5.6), 0.0, s * 3.4], c: 1.0, t: 0.12 }], [0, 1, 0], S.paint)
-    b.cyl(x(6.0), 0.0, s * 3.45, 0.1, 1.2, 'x', S.paintDark, { seg: 14 })
-    pylon(b, x(6.0), 0.02, s * 1.7, 0.8, 0.22); b.cyl(x(5.9), -0.42, s * 1.7, 0.21, 1.6, 'x', S.paintDark, { seg: 20 }); b.cyl(x(5.09), -0.42, s * 1.7, 0.19, 0.02, 'x', S.black, { seg: 18 })
-    pylon(b, x(6.0), 0.0, s * 2.7, 0.8, 0.22); for (let i = 0; i < 3; i += 1) for (let j = 0; j < 2; j += 1) b.cyl(x(5.9), -0.34 - j * 0.2, s * 2.7 + (i - 1) * 0.2, 0.085, 2.4, 'x', S.paint, { seg: 14 })
-    b.tube([[x(6.6), -0.6, s * 0.7], [x(6.7), -1.25, s * 1.15]], 0.08, S.paint, 3); b.cyl(x(6.7), -1.38, s * 1.22, 0.36, 0.26, 'z', S.rubber, { seg: 26 }); b.cyl(x(6.7), -1.38, s * 1.22, 0.18, 0.28, 'z', S.paintDark, { seg: 16 })
-    // 끝판 꼬리
-    fin(b, L, { r: [11.8, 13.1], t: [12.3, 13.2], z: 2.3, y: -0.3, h: 1.3, th: 0.1, cap: false, surf: S.paint })
-  })
-  b.tube([[x(1.9), -0.7, 0], [x(1.85), -1.3, 0]], 0.07, S.paint, 2); both((s) => b.cyl(x(1.85), -1.48, s * 0.13, 0.25, 0.14, 'z', S.rubber, { seg: 22 }))
-  foil(b, [{ p: [x(11.9), 0.25, -2.35], c: 0.9, t: 0.1 }, { p: [x(11.9), 0.25, 2.35], c: 0.9, t: 0.1 }], [0, 1, 0], S.paint)
-  fin(b, L, { r: [11.4, 13.7], t: [13.3, 14.3], y: 0.3, h: 1.75, th: 0.09, twin: false, cap: false, surf: S.paint })
-  // 오른쪽 옆구리 30mm 기관포
-  b.box(x(4.6), -0.5, 1.12, 1.0, 0.34, 0.34, S.paintDark, { c: 0.04 }); b.cyl(x(3.0), -0.5, 1.12, 0.05, 2.4, 'x', S.steel, { seg: 14 }); b.cyl(x(1.8), -0.5, 1.12, 0.075, 0.25, 'x', S.steel, { seg: 12 })
-  b.cyl(x(5.6), 2.1, 0, 0.17, 1.9, 'y', S.paintDark, { seg: 18 })
-  return { hull: b.build(), tubes: [-1, 1].flatMap((s) => [0, 1, 2].flatMap((i) => [0, 1].map((j) => [x(4.6), -0.34 - j * 0.2, s * 2.7 + (i - 1) * 0.2]))), gunAt: [x(1.6), -0.5, 1.12], rotors: [{ geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 1.85, 0], axis: 'y', v: 27 }, { geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 3.0, 0], axis: 'y', v: -27 }], stand: 1.74, muzzle: 5.4, heli: true }
-}
-
-export const AIR = { f15k, f15j, kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, b2, mq9, ah64, ka52 }
+export const AIR = { f15k, f15j, kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, b2, mq9, ah64, ka52, ...HELIS }
