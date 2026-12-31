@@ -162,6 +162,7 @@ div.card{cursor:default}.card small{display:block;color:var(--dim);font-size:12p
 @media(max-width:860px){
 .title{width:100%;justify-content:flex-end;background:linear-gradient(transparent 22%,rgba(17,20,14,.9) 62%);padding-bottom:calc(28px + var(--sb));gap:16px}
 .title h1{font-size:clamp(48px,15vw,76px)}
+.title{gap:12px}.title .go{display:grid;grid-template-columns:1fr 1fr;gap:8px}.title .go button{min-height:50px;padding-inline:10px;font-size:17px}
 .armory header{left:12px;right:12px;gap:8px}.armory header h2{font-size:22px;text-align:center}.armory header button{font-size:14px;padding-inline:10px}
 .sheet{top:auto;left:0;width:auto;height:calc(48% - 96px);bottom:calc(96px + var(--sb));padding:14px 16px;gap:10px}
 .sheet h3{font-size:25px}
