@@ -18,8 +18,8 @@ import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
 import { armLook, launch, tracer, ease, fly, hit as strike, collide, underwater } from './arms.js'
 
-const MAN_SCALE = 1.75
-export const UNIT_SCALE = 1.55 // 전장에서 잘 보이도록 차량과 기체를 조금 키운다
+const MAN_SCALE = 1.35
+export const UNIT_SCALE = 1.15 // 전장에서 보기 쉽게 차량과 기체를 조금 키운다. 함정은 1배라 이보다 키우면 비행기와 배의 비율이 어긋난다
 const SIDE = [new THREE.Color(0x3aa0ff), new THREE.Color(0xff4b3a), new THREE.Color(0xe8e2d0)]
 const V = () => new THREE.Vector3()
 const mix = (a, b, t) => a + (b - a) * t
@@ -65,7 +65,7 @@ export class World {
     this.makePools()
     this.ready = true
     const b = sim.map.ports && sim.map.bases[0].sea ? { x: sim.map.ports[0].x + 120, z: sim.map.ports[0].z } : sim.map.bases[0]
-    Object.assign(this.cam, { x: b.x + 190, z: b.z, yaw: 0, pitch: 0.42, d: 330 })
+    Object.assign(this.cam, { x: b.x + 190, z: b.z, yaw: 0, pitch: 0.42, d: 250 })
     Object.assign(this.cur, this.cam); this.cur.y = sim.map.surf(b.x, b.z)
   }
 

@@ -11,10 +11,12 @@ const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r,
 //  근거: 대한민국국기법 시행령의 제작 기준(국가기록원 theme.archives.go.kr/next/symbolKorea/makeNationalFlag.do).
 //  왼쪽 위에서 오른쪽 아래로 그은 대각선을 따라 지름을 나누고, 왼쪽 반원은 대각선 아래, 오른쪽 반원은 위에 둔다. 빨강이 위, 파랑이 아래.
 export const TILT = Math.atan(2 / 3)
-export function taeguk(g, x, y, r, tilt = TILT, red = '#cd2e3a', blue = '#0047a0') {
+export function taeguk(g, x, y, r, tilt = TILT, red = '#cd2e3a', blue = '#0047a0', bare = false) {
+  // bare: 아래쪽을 칠하지 않고 비워 기체 색이 보이게 한다(헬기 표식)
+  const low = bare ? 'destination-out' : 'source-over'
   g.save(); g.translate(x, y); g.rotate(tilt)
-  g.fillStyle = red; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill(); g.fillStyle = blue; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill()
-  disc(g, -r / 2, 0, r / 2, red); disc(g, r / 2, 0, r / 2, blue); g.restore()
+  g.fillStyle = red; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill(); g.globalCompositeOperation = low; g.fillStyle = blue; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill()
+  g.globalCompositeOperation = 'source-over'; disc(g, -r / 2, 0, r / 2, red); g.globalCompositeOperation = low; disc(g, r / 2, 0, r / 2, blue); g.restore()
 }
 /** 저시인성 표식의 가는 태극 선. 위와 같은 모양의 경계만 긋는다 */
 export function taegukLine(g, x, y, r) {
@@ -80,8 +82,8 @@ export const MARK = {
     g.strokeStyle = D; g.lineWidth = r * 0.05; taegukLine(g, x, y, r)
     g.fillStyle = W; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.13 : x - r * 2.13, y + r * (k * 0.31 - 0.1), r, r * 0.2)
   },
-  // 우리 군 헬기: 짙은 위쪽과 밝은 아래쪽 태극, 양옆 세 줄(수리온 실기 영상)
-  krheli: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36, D = '#23271f'; disc(g, x, y, r * 1.07, D); taeguk(g, x, y, r, TILT, D, '#8d8a68'); g.fillStyle = D; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.18 : x - r * 2.13, y + r * (k * 0.31 - 0.095), r * 0.95, r * 0.19) },
+  // 우리 군 헬기: 검은 위쪽과 테두리, 아래쪽은 기체 색 그대로, 양옆 세 줄(KAI 수리온 공식 사진 koreaaero.com/KO/images/business/kuh1/slide_img02.jpg)
+  krheli: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36, D = '#23271f'; disc(g, x, y, r * 1.07, D); taeguk(g, x, y, r, TILT, D, '#8d8a68', true); g.fillStyle = D; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.18 : x - r * 2.13, y + r * (k * 0.31 - 0.095), r * 0.95, r * 0.19) },
   us: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.38; g.fillStyle = LOW; g.fillRect(x - r * 2.05, y - r * 0.34, r * 4.1, r * 0.68); disc(g, x, y, r * 1.08, LOW); g.fillStyle = '#a3a9ad'; g.fillRect(x - r * 1.95, y - r * 0.22, r * 0.9, r * 0.44); g.fillRect(x + r * 1.05, y - r * 0.22, r * 0.9, r * 0.44); star(g, x, y, r) },
   jp: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.4, '#e9ebea'], [h * 0.36, '#b3202c']),
   cn: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#f0c419'; g.fillRect(x - r * 2.2, y - r * 0.3, r * 4.4, r * 0.6); star(g, x, y, r * 1.14); g.fillStyle = '#c8202a'; g.fillRect(x - r * 2.12, y - r * 0.22, r * 1.4, r * 0.44); g.fillRect(x + r * 0.72, y - r * 0.22, r * 1.4, r * 0.44); star(g, x, y, r) },
