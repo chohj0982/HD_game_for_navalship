@@ -314,7 +314,7 @@ export const FOE_DECKS = {
 // ---- 나라별 전력 ----
 // 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
 const FULL = {
-  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15', 'f35', 'ah64', 'sejong', 'jeongjo', 'dokdo', 'cheonwangbong', 'dosan'],
+  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
   us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'wasp', 'virginia'],
   de: ['leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
   fr: ['leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],

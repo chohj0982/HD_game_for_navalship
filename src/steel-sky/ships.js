@@ -8,6 +8,9 @@ import { buildSubLite } from '../fleet-ops/subLite.js'
 import { buildSubmarine } from '../submarine/build.js'
 import { SUB_CLASSES as SUBS } from '../submarine/classes.js'
 import { buildNavy, lcac } from './navy.js'
+import { flag } from './insignia.js'
+import { SHIPS } from './ships-data.js'
+import { buildWar, WAR_IDS } from './warbuild.js'
 
 const KR = {
   sejong: () => buildWarship({ type: 'ddg', up: { batch: 1 } }), jeongjo: () => buildWarship({ type: 'ddg', up: { batch: 2 } }), chungmugong: () => buildWarship({ type: 'dda' }), chungnam: () => buildWarship({ type: 'ffg', up: { asw: 1 } }),
@@ -32,7 +35,8 @@ function template(id, hi) {
     const c = SUBMARINES[id]()
     if (c.id && hi) { const b = buildSubmarine(c, { uniforms: { uTime: { value: 0 }, uCaustic: { value: 0 } } }); b.bubbles.visible = false; g = b.group; spinner = b.spinner } else { g = buildSubLite(c); spinner = g.userData.spinner }
     g.userData.length = c.length; g.userData.beam = c.beam; g.userData.sub = true
-  } else g = id === 'lcac' ? lcac() : KR[id]?.() ?? buildNavy(id)
+  } else g = id === 'lcac' ? lcac() : buildWar(id) ?? KR[id]?.() ?? buildNavy(id)
+  if (!SUBMARINES[id] && id !== 'lcac') { const n = SHIPS[id]?.nation ?? 'us', L = g.userData.length; for (const [x, y, w, pole] of g.userData.flags ?? [[-L / 2 + 0.7, (g.userData.deckY ?? 7) + 4, 3, 0]]) { const m = flag(n, w); m.position.set(x, y, 0); g.add(m); void pole } }
   { const off = []; g.traverse((n) => { if (!n.visible) off.push(n) }); for (const n of off) n.removeFromParent() }
   g.updateMatrixWorld(true)
   // 발사 위치: 묶기 전에 배 좌표로 적어 둔다
@@ -74,7 +78,7 @@ export function assembleShip(id, { hi = true, studio = false } = {}) {
   out.midY = (studio ? body.position.y : 0) + (u.sub ? 0 : box.max.y * 0.25)
   return out
 }
-export const isShip = (id) => !!(KR[id] || SUBMARINES[id] || id === 'lcac') || !!buildable(id)
+export const isShip = (id) => !!(KR[id] || WAR_IDS().includes(id) || SUBMARINES[id] || id === 'lcac') || !!buildable(id)
 import { NAVY_IDS } from './navy.js'
 const buildable = (id) => NAVY_IDS.includes(id)
-export const SHIP_IDS = [...Object.keys(KR), ...NAVY_IDS, ...Object.keys(SUBMARINES), 'lcac']
+export const SHIP_IDS = [...new Set([...Object.keys(KR), ...WAR_IDS(), ...NAVY_IDS, ...Object.keys(SUBMARINES), 'lcac'])]

@@ -1,5 +1,6 @@
 // 외국 함정 3D: 오션 커맨드의 선체 곡면·부품 키트로 각 함급의 공개 사진에서 보이는 겉모습 특징만 단순화해 세운다.
 // 좌표: 함수 +X, 위 +Y, 우현 +Z, 수선 y=0, 단위 m. 치수는 data.js spec의 공개 제원.
+import { island } from './warbuild.js'
 import * as THREE from 'three'
 import { hullForm, deckMesh, deckEdge } from '../fleet-ops/hullForm.js'
 import { M, paint, solid, put, box, cyl, lathe, block, fillet, chamferRect, offsetPoly, navalGun, vls, ciwsGun, ciwsHeavy, ramLauncher, ssmQuad, octArray, flatArray, satDome, eoTracker, whip, decoy, rhib, liferafts, helo, railing, railPoly, yardArm, whiteColors, deckMat } from '../fleet-ops/shipKit.js'
@@ -167,14 +168,7 @@ function flatTop(o, team) {
   // 함교탑
   const I = o.island, z0 = b - I.w - 0.6
   const shift = (poly, z) => poly.map(([x, y]) => [x, y + z])
-  const p1 = shift(chamferRect(I.x0, I.x1, I.w, 1.2, 1.2), z0); put(group, block(p1, D, I.h, 0.05), P); wallTrim(group, p1, D, I.h, 0.05, grey, { seed: 7 })
-  const p2 = shift(chamferRect(I.b0, I.x1 - 0.6, I.w + 0.3, 1.6, 0.8), z0); put(group, block(p2, D + I.h, 3.2, -0.05), P)
-  for (const i of [0, 1, 2, 3, 4]) { const e = edgeNormal(p2, i); group.add(mountOnWall(windowStrip(e.len * 0.92, 1.05, { trim: false }), p2, i, D + I.h, 3.2, -0.05, 0.6, 0.05)) }
-  for (let k = 1; k < Math.floor(I.h / 2.8); k += 1) for (const i of [0, 4]) { const e = edgeNormal(p1, i); if (k % 2) group.add(mountOnWall(paneRow(e.len * 0.7, Math.round(e.len / 4), 0.5, 0.6), p1, i, D, I.h, 0.05, k * 2.8 / I.h, 0.02)) }
-  railPoly(group, p1, D + I.h, 1, []); railPoly(group, p2, D + I.h + 3.2, 1, [])
-  for (const [x, l, h] of I.funnels) { const q = shift(chamferRect(x - l / 2, x + l / 2, I.w * 0.7, 1, 1), z0); put(group, block(q, D + I.h, h, 0.09), P); put(group, block(offsetPoly(q, 0.09 * h), D + I.h + h, 0.8, 0.05), solid('#2b2f33')); for (const k of [-0.25, 0.25]) put(group, cyl(0.6, 0.7, 1.4, 14), M.black(), x + k * l, D + I.h + h + 1.1, z0) }
-  const sub = new THREE.Group(); sub.position.z = z0; group.add(sub)
-  for (const m of I.masts) mast(sub, m, D + I.h + (m.x > I.b0 ? 3.2 : 0), P, grey)
+  void shift; const isl = island(group, I, { z0, D, grey, num: o.numIsland })
   for (const [x, z, k] of o.close) { const c = k === 'ram' ? ramLauncher() : ciwsGun(); const sp = Math.abs(z) > b - 1; if (sp) put(group, cyl(2.4, 1.6, 2.4, 16), P, x, D - 1.7, z); c.position.set(x, sp ? D - 0.5 : D + (Math.abs(z - z0) < 1 ? I.h : 0), z); if (x < 0) c.rotation.y = Math.PI; group.add(c) }
   if (o.vls) { const v = vls(o.vls[1], o.vls[2]); v.position.set(o.vls[0], D - 0.1, 0); group.add(v) }
   // 갑판 위 헬기
@@ -183,7 +177,7 @@ function flatTop(o, team) {
   const pts = (s) => deck.filter(([, z]) => z * s > 0).map(([x, z]) => new THREE.Vector3(x, D - 1.3, z + s * 1.4))
   void pts
   whip(group, -L / 2 + 1, D, 0, 5, 0.12)
-  group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin'), deckY: D }
+  group.userData = { length: L, beam: B, rotor, spin: group.getObjectByName('spin'), deckY: D, flags: [[-L / 2 + 1, D + 4, 3], [isl.x - 3, isl.y + 7, 5]] }
   return group
 }
 function deckTexture(o, L, B) {
@@ -200,7 +194,7 @@ function deckTexture(o, L, B) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
 const FLAT = {
-  dokdo: { num: '6111', hull: { L: 199, B: 31, Bwl: 29, T: 6.8, D: 17 }, ports: 6, dock: 16, lifts: [[-34, 1, 11]], spots: [-78, -48, -18, 14, 46], helos: [[-48, -3.7], [14, -3.7]], close: [[84, 6, 'gun'], [-2, 11.6, 'ram']], island: { x0: -30, x1: 26, b0: 6, w: 3.4, h: 9.5, funnels: [[-20, 9, 5], [-2, 7, 5]], masts: [{ k: 'int', x: 12, tiers: [[2.4, 2.2, 7, 0], [1.5, 1.4, 4, 0]], bar: 5, pole: 5 }, { k: 'int', x: -10, tiers: [[1.6, 1.5, 6, 0]], bar: 6, pole: 4 }] } },
+  dokdo: { num: '6111', numIsland: '6111', deckCol: '#584f52', hull: { L: 199, B: 31, Bwl: 29, T: 6.8, D: 17 }, ports: 6, dock: 16, lifts: [[-34, 1, 11]], spots: [-78, -48, -18, 14, 46], helos: [[-48, -3.7], [14, -3.7]], close: [[84, 6, 'gun'], [-2, 11.6, 'ram']], island: { x0: -30, x1: 26, b0: 6, w: 3.4, h: 9.5, funnels: [[-20, 9, 5], [-2, 7, 5]], masts: [{ k: 'int', x: 12, tiers: [[2.4, 2.2, 7, 0], [1.5, 1.4, 4, 0]], bar: 5, pole: 5 }, { k: 'int', x: -11, tiers: [[1.6, 1.5, 6, 0]], bar: 6, pole: 4 }] } },
   wasp: { num: '1', deckCol: '#454a4d', hull: { L: 257, B: 31.8, Bwl: 32, T: 8.1, D: 20 }, nose: 0.78, ports: 7, dock: 17, lifts: [[-10, -1, 14], [-70, 1, 14]], spots: [-108, -78, -48, -18, 12, 42, 72, 100], helos: [[-78, -3.8], [-18, -3.8], [42, -3.8]], close: [[118, 8, 'ram'], [-124, 0, 'ram'], [-120, 15.4, 'gun']], island: { x0: -40, x1: 32, b0: 12, w: 4.2, h: 12, funnels: [[-26, 10, 5.5], [4, 9, 5.5]], masts: [{ k: 'int', x: 20, tiers: [[2, 1.9, 9, 0]], bar: 6, pole: 7, yard: 11 }, { k: 'int', x: -12, tiers: [[1.8, 1.7, 9, 0]], bar: 5, pole: 6 }] } },
   mistral: { num: 'L9013', hull: { L: 199, B: 32, Bwl: 30, T: 6.3, D: 19.5 }, nose: 0.7, ports: 5, dock: 15.4, lifts: [[-92, 1, 9]], spots: [-80, -50, -20, 10, 42, 74], helos: [[-50, -3.8], [42, -3.8]], close: [], island: { x0: -30, x1: 30, b0: 12, w: 4.6, h: 9, funnels: [[-20, 8, 6]], masts: [{ k: 'int', x: 18, tiers: [[2.4, 2.3, 7, 0], [1.4, 1.3, 4, 0]], bar: 4.4, pole: 6 }, { k: 'int', x: -4, tiers: [[1.5, 1.4, 7, 0]], pole: 6 }] } },
   type075: { num: '31', hull: { L: 232, B: 36.8, Bwl: 32, T: 7.9, D: 20 }, nose: 0.74, ports: 7, dock: 17, lifts: [[-112, -1, 9], [-14, 1, 12]], spots: [-94, -62, -30, 2, 34, 66, 94], helos: [[-62, -4.4], [34, -4.4]], close: [[106, 11, 'gun'], [-110, 10, 'gun'], [108, -11, 'ram'], [-32, 13.8, 'ram']], island: { x0: -40, x1: 28, b0: 10, w: 4.2, h: 11, funnels: [[-24, 9, 5.5], [0, 8, 5.5]], masts: [{ k: 'int', x: 18, tiers: [[3, 2.8, 7, 2.2], [1.8, 1.7, 4, 0]], bar: 4, pole: 6 }, { k: 'int', x: -12, tiers: [[1.8, 1.7, 7, 0]], bar: 6, pole: 4 }] } },
