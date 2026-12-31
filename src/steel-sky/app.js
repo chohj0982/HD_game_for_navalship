@@ -1,4 +1,5 @@
 // 강철과 하늘: 화면 전환, 도감, 부대 편성, 작전 진행
+import { LINE, openLegal } from './legal/index.js'
 import './styles.css'
 import * as THREE from 'three'
 import { Studio } from './studio.js'
@@ -172,7 +173,7 @@ const screens = {
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
       <div class="go">${save.seen ? '' : '<button class="main" id="learn">2분 만에 배우기</button>'}<button ${save.seen ? 'class="main"' : ''} id="play">작전 고르기</button><button id="war">세계 전면전</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="orb">우주 정찰</button><button id="set">설정</button></div>
       ${save.xp ? `<p class="rank"><b>${rk.name}</b><span class="hp"><i style="width:${rk.k * 100}%"></i></span><em>${rk.next ? `${rk.next}까지 ${rk.left}점` : '최고 계급'} · 훈장 ${save.medals.length}/${Object.keys(MEDALS).length}</em></p>` : ''}
-      <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
+      <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.<button class="law" id="law">${LINE} · 저작권과 출처</button></small>
     </section>`
     if ($('#learn')) $('#learn').onclick = () => { sfx('call'); save.op = 'first'; battle() }
     $('#play').onclick = () => { sfx('ui'); go('plan') }
@@ -181,6 +182,7 @@ const screens = {
     $('#fly').onclick = () => { sfx('ui'); fly() }
     $('#orb').onclick = () => { sfx('ui'); orbit() }
     $('#set').onclick = () => setup()
+    $('#law').onclick = () => { sfx('ui'); openLegal() }
   },
 
   armory() {

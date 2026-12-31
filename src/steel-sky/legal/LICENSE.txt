@@ -1,0 +1,9 @@
+© 2026 ShipMaker-Pro. All rights reserved.
+
+워제니스 WARZENITH(이전 이름 '강철과 하늘')의 코드, 3D 모델, 그림, 글, 화면 구성 가운데
+권리자가 권리를 가진 부분은 권리자의 허락 없이 복제, 수정, 배포, 판매할 수 없습니다.
+공식 주소에서 게임을 실행하는 것은 누구나 할 수 있습니다.
+
+범위: src/steel-sky/, steel-sky.html, tools/steel-sky*, docs/warzenith/, 그리고 이들로 만든 빌드 파일.
+같은 저장소의 다른 게임과 공동개발자가 만든 부분에는 적용되지 않습니다.
+NOTICE.txt에 적힌 외부 자료에는 그 자료의 이용 조건이 우선합니다.

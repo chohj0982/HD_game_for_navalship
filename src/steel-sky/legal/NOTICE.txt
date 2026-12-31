@@ -1,0 +1,163 @@
+워제니스 WARZENITH: 외부 자료와 이용 조건
+
+이 게임에는 아래 자료가 들어 있습니다. 각 자료의 권리는 원래 권리자에게 있습니다.
+
+[프로그램]
+three.js r187, MIT License (전문은 아래)
+
+[글꼴]
+Black Han Sans, Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
+IBM Plex Sans KR, Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+두 글꼴 모두 SIL Open Font License 1.1 (전문은 아래)
+
+[하늘 사진과 질감]
+Poly Haven (https://polyhaven.com), CC0 1.0
+
+[지도와 지형]
+Natural Earth, 퍼블릭 도메인
+AWS Terrain Tiles (Mapzen: SRTM, GMTED2010, ETOPO1 등)
+Contains modified Copernicus Sentinel data 2021
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). 잘라 내고 색과 해상도를 바꾸었습니다.
+OurAirports, 퍼블릭 도메인
+© OpenStreetMap contributors, Overture Maps Foundation, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). 공항 활주로, 유도로, 건물 자료(flight/airports-data.js)는 이 자료를 가공한 것이라 같은 ODbL 1.0으로 제공합니다.
+
+[소리]
+아래 녹음은 모두 freesound.org에 CC0 1.0으로 공개된 것입니다. 나머지 소리는 계산으로 만들었습니다.
+20120202 Bangkok Thunderstorm, kijjaz, https://freesound.org/people/kijjaz/sounds/144891/
+20120720Thunder.wav, daveincamas, https://freesound.org/people/daveincamas/sounds/161519/
+8am.wav, jareilly, https://freesound.org/people/jareilly/sounds/204618/
+Airliner Flyby.wav, mffm, https://freesound.org/people/mffm/sounds/235956/
+CFX-20130331-UK-DorsetSeaBeach02.wav, Carlvus, https://freesound.org/people/Carlvus/sounds/182613/
+Diesel-drive.wav, fastson, https://freesound.org/people/fastson/sounds/243783/
+Diesel-drive2.wav, fastson, https://freesound.org/people/fastson/sounds/243773/
+Fire Crackling 01.wav, kingsrow, https://freesound.org/people/kingsrow/sounds/181563/
+Fireworks - explode and fizz.wav, soundmary, https://freesound.org/people/soundmary/sounds/117615/
+Helicopter - inside - Takeoff, senorstudy, https://freesound.org/people/senorstudy/sounds/177957/
+Lightening.wav, chrscrwfrd18, https://freesound.org/people/chrscrwfrd18/sounds/156999/
+Small Helicopter Takes Off, senorstudy, https://freesound.org/people/senorstudy/sounds/172649/
+VHCL_S_Airplane_Prop_001.wav, conleec, https://freesound.org/people/conleec/sounds/193767/
+burning-fire-steam.wav, laribum, https://freesound.org/people/laribum/sounds/213802/
+engine2_idle_loop2.wav, ReadeOnly, https://freesound.org/people/ReadeOnly/sounds/186936/
+fireworks exploding 1.wav, soundmary, https://freesound.org/people/soundmary/sounds/117616/
+rain.wav, schafferdavid, https://freesound.org/people/schafferdavid/sounds/198321/
+rain_session_27sec_2006.wav, vibe_crc, https://freesound.org/people/vibe_crc/sounds/50060/
+roaring wind.aiff, klangfabrik, https://freesound.org/people/klangfabrik/sounds/117773/
+sea waves atmo.wav, monotraum, https://freesound.org/people/monotraum/sounds/208810/
+winter wind 01a.aiff, klangfabrik, https://freesound.org/people/klangfabrik/sounds/117504/
+
+[이름과 상표]
+무기, 항공기, 함정, 제작사, 항공사의 이름과 표식은 각 권리자의 것입니다. 알아보기 위해 적었을 뿐이며, 이 게임은 해당 회사, 군, 정부와 제휴하거나 승인받은 관계가 아닙니다.
+
+========================================
+three.js
+========================================
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+========================================
+Black Han Sans, IBM Plex Sans KR
+========================================
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.

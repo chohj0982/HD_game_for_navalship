@@ -1,0 +1,6 @@
+.legal { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; border: 1px solid #ffffff2e; border-radius: 10px; background: #171b13; color: #eef0e6; }
+.legal[open] { display: flex; flex-direction: column; gap: 12px; }
+.legal::backdrop { background: #000a; }
+.legal h2, .legal p { margin: 0; }
+.legal pre { flex: 1; min-height: 0; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 13px; line-height: 1.6; user-select: text; -webkit-user-select: text; }
+.title small .law { display: block; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
