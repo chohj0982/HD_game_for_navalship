@@ -12,7 +12,7 @@ const GFX = [
   { id: 'side', name: '편 구분 색', type: 'select', def: 'red', options: [['red', '파랑과 빨강'], ['yellow', '파랑과 노랑 (색약용)']] },
   pct('ui', '글자와 단추 크기', 100, 80, 140, 10),
 ]
-const SND = [pct('master', '전체 음량', 80, 0, 100), pct('fight', '전투 소리', 100, 0, 100), pct('menu', '알림과 단추 소리', 100, 0, 100)]
+const SND = [pct('master', '전체 음량', 80, 0, 100), pct('fight', '전투 소리', 100, 0, 100), pct('amb', '엔진과 배경 소리', 100, 0, 100), pct('menu', '알림과 단추 소리', 100, 0, 100), flag('lag', '먼 소리 늦게 들리기', true, '실제처럼 340 m마다 1초씩 늦게 들려요.')]
 const CTL = [
   pct('pan', '화면 이동 속도', 100, 30, 250, 10), pct('rot', '화면 회전 감도', 100, 30, 250, 10), pct('zoom', '확대 속도', 100, 30, 250, 10),
   flag('invert', '위아래 시점 뒤집기', false), flag('edge', '마우스를 화면 끝에 대면 이동', false),
