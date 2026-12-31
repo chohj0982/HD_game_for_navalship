@@ -236,10 +236,10 @@ export class World {
         if (m.turret && !mdl.noTraverse) m.turret.rotation.y = -(v.pt + wrap(u.tur - v.pt) * alpha)
         if (m.gun) {
           let e = mdl.rest ?? 0
-          const t = u.aim && (this.sim.byId?.get(u.aim.id))
+          const t = u.man ? u.man.at : u.aim && (this.sim.byId?.get(u.aim.id))
           if (mdl.vertical) e = u.moving ? 0.0 : Math.PI / 2
-          else if (u.cls === 'mlrs') e = u.aim && !u.moving ? 0.85 : 0
-          else if (u.cls === 'spg') e = u.aim && !u.moving ? 0.72 : 0.06
+          else if (u.cls === 'mlrs') e = u.aim && (!u.man || !u.man.why) && !u.moving ? 0.85 : 0
+          else if (u.cls === 'spg') e = u.aim && (!u.man || !u.man.why) && !u.moving ? 0.72 : 0.06
           else if (t) e = Math.max(-0.12, Math.min(1.1, Math.atan2(t.y - u.y - (t.air ? 0 : 0), Math.hypot(t.x - u.x, t.z - u.z)) + (t.air ? 0 : 0.01)))
           m.gun.rotation.z += (e - m.gun.rotation.z) * Math.min(1, dt * (mdl.vertical ? 1.1 : 2.5))
           v.rec *= Math.exp(-dt * 5)
@@ -572,7 +572,7 @@ export class World {
     this.camera.position.set(x + (Math.random() - 0.5) * q, y + (Math.random() - 0.5) * q, z + (Math.random() - 0.5) * q)
     this.focus = (this._fo ??= V()).set(k.x, k.y, k.z)
     this.camera.lookAt(this.focus)
-    this.camera.near = Math.max(0.6, k.d * 0.02); this.camera.updateProjectionMatrix()
+    this.camera.near = Math.max(0.6, k.d * 0.02); this.man?.view(this.camera); this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     // 그림자 범위는 보는 거리에 맞춘다
     const R = Math.max(48, Math.min(700, k.d * 0.95)), sh = this.sun.shadow

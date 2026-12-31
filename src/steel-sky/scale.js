@@ -10,7 +10,7 @@ export function fit(id, m, nose) {
     const a = g.attributes.position; for (let i = 0; i < a.count; i += 1) { a.setX(i, X(a.getX(i))); if (ky !== 1 && g !== m.legs) a.setY(i, a.getY(i) * ky); a.setZ(i, a.getZ(i) * kz) }
     a.needsUpdate = true; g.boundingBox = null; g.boundingSphere = null; g.computeBoundingSphere()
   }
-  for (const q of [...(m.marks ?? []), ...(m.decals ?? []).flatMap((d) => d.at)]) P(q.p)
+  for (const q of [...(m.marks ?? []), ...(m.decals ?? []).flatMap((d) => d.at)]) { P(q.p); q.skin?.flat().forEach(P) }
   for (const q of m.nozzles ?? []) P(q); for (const q of m.rails ?? []) P(q); for (const q of m.rotors ?? []) P(q.pos)
   P(m.gunAt); return m
 }

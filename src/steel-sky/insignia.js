@@ -132,8 +132,14 @@ export function decalMaterial(k) {
 export function markGeometry(list) {
   const pos = [], uv = [], nor = [], idx = []
   // a: 가로 반폭(r 배), bend: 동체 옆면이 위아래로 굽은 반지름(m)
-  for (const { p, u, v, r, a: wide = 2.5, h: tall = 1.25, bend } of list) {
+  for (const { p, u, v, r, a: wide = 2.5, h: tall = 1.25, bend, skin } of list) {
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], rows = bend ? 6 : 1
+    if (skin) { // 동체 겉면에서 뽑은 격자점이 있으면 그대로 감는다
+      const o = pos.length / 3, R = skin.length - 1, C = skin[0].length - 1
+      skin.forEach((row, k) => row.forEach((q, i) => { pos.push(...q); nor.push(...n); uv.push(i / C, k / R) }))
+      for (let k = 0; k < R; k += 1) for (let i = 0; i < C; i += 1) { const e = o + k * (C + 1) + i; idx.push(e, e + 1, e + C + 2, e, e + C + 2, e + C + 1) }
+      continue
+    }
     for (let i = 0; i < rows; i += 1) {
       const o = pos.length / 3
       for (const [a, k] of [[-1, i], [1, i], [1, i + 1], [-1, i + 1]]) { const b = (k / rows) * 2 - 1, d = bend ? -((b * r * tall) ** 2) / (2 * bend) : 0; pos.push(...[0, 1, 2].map((j) => p[j] + u[j] * a * r * wide + v[j] * b * r * tall + n[j] * d)); nor.push(...n); uv.push((a + 1) / 2, (b + 1) / 2) }

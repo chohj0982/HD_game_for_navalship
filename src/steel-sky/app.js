@@ -120,7 +120,7 @@ function loop(now) {
     battleSound(world, dt, { paused: paused || sim.over, speed })
     world.frame(paused ? 0 : dt * (sim.over ? 0.5 : speed), Math.min(1, acc / TICK), hud.sel, dt)
     hud.frame(dt)
-    if (sim.over && !ended) finish()
+    if (sim.over && !ended) { hud.driveStop(); finish() }
   }
 }
 
