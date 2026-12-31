@@ -195,7 +195,7 @@ export function assembleHeli(id, { hi = true, quality = 1, nation = 'kr' } = {})
   const m = cache.get(key), mk = `${id}:${quality}`; if (!mats.has(mk)) mats.set(mk, paintMaterial(HELI_CAMO[id], { quality: Math.floor(quality) }))
   const mat = mats.get(mk), root = new THREE.Group(), body = new THREE.Group(); root.add(body)
   const mesh = (g) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; body.add(o); return o }
-  mesh(m.hull); m.markGeo ??= markGeometry(m.marks); const q = new THREE.Mesh(m.markGeo, markMaterial(nation)); q.renderOrder = 1; body.add(q)
+  mesh(m.hull); m.markGeo ??= markGeometry(m.marks); const q = new THREE.Mesh(m.markGeo, markMaterial(nation === 'kr' ? 'krheli' : nation)); q.renderOrder = 1; body.add(q)
   const spin = m.rotors.map((r) => { const h = new THREE.Group(); h.position.set(...r.pos); if (r.tilt) h.rotation.set(...r.tilt); const o = mesh(r.geo); h.add(o); body.add(h); return { o, axis: r.axis, v: r.v } })
   return { root, body, model: m, mat, spin, flames: [], flame() {}, tick(dt) { for (const s of spin) s.o.rotation[s.axis] += s.v * dt }, dispose() {} }
 }

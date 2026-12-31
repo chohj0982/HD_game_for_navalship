@@ -38,7 +38,10 @@ test('태극은 빨강이 위, 파랑이 아래이고 규격대로 기운다', (
   upright((g) => taeguk(g, 100, 100, 50), 100, 100, 50, 'taeguk')
   upright((g) => MARK.kr(g, 512, 256), 256, 128, 256 * 0.36, '공군 표식')
   upright((g) => FLAG.kr(g, 384, 256), 192, 128, 64, '태극기')
-  if (LIV.roundelKr) upright((g) => LIV.roundelKr(g, 100, 100, 50), 100, 100, 50, '수송기 표식')
+  upright((g) => LIV.flag(g, 200, 200, 200), 200, 200, 50, '수송기 태극기')
+  // 저시인성 두 색 표식은 색을 빨강과 파랑으로 바꿔 같은 규격으로 본다
+  upright((g) => LIV.roundelKr(g, 100, 100, 50, '#cd2e3a', '#0047a0'), 100, 100, 50, '수송기 표식')
+  const heli = (x, y) => { const g = probe(128 * 2 + x * 92, 128 + y * 92); MARK.krheli(g, 512, 256); return g.color }; assert.equal(heli(0.05, -0.85), '#23271f'); assert.equal(heli(-0.05, 0.85), '#8d8a68'); assert.equal(heli(-0.42 - 0.22, -0.28 + 0.33), '#23271f')
 })
 test('저시인성 표식의 태극 선도 같은 방향이다', () => {
   for (const draw of [(g) => taegukLine(g, 0, 0, 1), (g) => { g.scale(1 / (256 * 0.4), 1 / (256 * 0.4)); g.translate(-256, -128); MARK.krlo(g, 512, 256) }]) {

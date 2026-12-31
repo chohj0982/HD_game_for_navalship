@@ -80,6 +80,8 @@ export const MARK = {
     g.strokeStyle = D; g.lineWidth = r * 0.05; taegukLine(g, x, y, r)
     g.fillStyle = W; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.13 : x - r * 2.13, y + r * (k * 0.31 - 0.1), r, r * 0.2)
   },
+  // 우리 군 헬기: 짙은 위쪽과 밝은 아래쪽 태극, 양옆 세 줄(수리온 실기 영상)
+  krheli: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36, D = '#23271f'; disc(g, x, y, r * 1.07, D); taeguk(g, x, y, r, TILT, D, '#8d8a68'); g.fillStyle = D; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.18 : x - r * 2.13, y + r * (k * 0.31 - 0.095), r * 0.95, r * 0.19) },
   us: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.38; g.fillStyle = LOW; g.fillRect(x - r * 2.05, y - r * 0.34, r * 4.1, r * 0.68); disc(g, x, y, r * 1.08, LOW); g.fillStyle = '#a3a9ad'; g.fillRect(x - r * 1.95, y - r * 0.22, r * 0.9, r * 0.44); g.fillRect(x + r * 1.05, y - r * 0.22, r * 0.9, r * 0.44); star(g, x, y, r) },
   jp: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.4, '#e9ebea'], [h * 0.36, '#b3202c']),
   cn: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#f0c419'; g.fillRect(x - r * 2.2, y - r * 0.3, r * 4.4, r * 0.6); star(g, x, y, r * 1.14); g.fillStyle = '#c8202a'; g.fillRect(x - r * 2.12, y - r * 0.22, r * 1.4, r * 0.44); g.fillRect(x + r * 0.72, y - r * 0.22, r * 1.4, r * 0.44); star(g, x, y, r) },

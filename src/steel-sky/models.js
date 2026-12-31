@@ -77,7 +77,7 @@ export function assemble(id, { hi = true, quality = 1, studio = false, nation } 
   const flagOf = nation ?? (UNITS[id].nation === 'eu' ? 'de' : UNITS[id].nation)
   const stick = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.renderOrder = 1; o.receiveShadow = true; body.add(o) }
   // 태극 표식은 옆면에만 붙인다. 날개 위에 붙이면 옆에서 볼 때 누워 보이고, 실제 F-15K 영상에서도 날개 위 표식은 확인되지 않았다
-  if (m.marks?.length) { const kr = flagOf === 'kr', key = kr ? 'markGeoKr' : 'markGeo', list = kr ? m.marks.filter((q) => Math.abs(q.u[0]) > 0.7) : m.marks; if (list.length) stick(m[key] ??= markGeometry(list), markMaterial(flagOf)) }
+  if (m.marks?.length) { const kr = flagOf === 'kr', key = kr ? 'markGeoKr' : 'markGeo', list = kr ? m.marks.filter((q) => Math.abs(q.u[0]) > 0.7) : m.marks; if (list.length) stick(m[key] ??= markGeometry(list), markMaterial(kr && UNITS[id].cls === 'heli' ? 'krheli' : flagOf)) }
   if (hi) for (const d of m.decals ?? []) stick(d.geo ??= markGeometry(d.at), decalMaterial(d.k))
   const hiG = m.glass
   if (hiG) { out.glass = new THREE.Mesh(hiG, glassOf()); out.glass.renderOrder = 3; body.add(out.glass) }
