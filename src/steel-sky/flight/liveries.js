@@ -1,18 +1,12 @@
 // 항공사 도장: 색·글자·꼬리 그림을 모두 코드로 직접 그린다(로고 파일을 가져다 쓰지 않음).
 // USE_REAL을 false로 바꾸거나 화면의 도장 설정을 바꾸면 실제 항공사 대신 가상 항공사 도장이 나온다.
+import { flagKr, markKr } from './kr.js'
+
 export const USE_REAL = true
 
 const TAU = Math.PI * 2
 const path = (g, pts, close = true) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (close) g.closePath() }
 const fill = (g, c, pts) => { g.fillStyle = c; path(g, pts); g.fill() }
-/** 태극 */
-export function taegeuk(g, x, y, r, red = '#cd2e3a', blue = '#0f4c9c', { tilt = -0.55, ring = 0, ringCol = '#fff' } = {}) {
-  g.save(); g.translate(x, y); g.rotate(tilt)
-  if (ring) { g.fillStyle = ringCol; g.beginPath(); g.arc(0, 0, r * (1 + ring), 0, TAU); g.fill() }
-  g.fillStyle = blue; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill()
-  g.fillStyle = red; g.beginPath(); g.arc(0, 0, r, Math.PI, TAU); g.arc(r / 2, 0, r / 2, 0, Math.PI, false); g.arc(-r / 2, 0, r / 2, 0, Math.PI, true); g.fill()
-  g.restore()
-}
 /** 대한항공 태극(2025년 이전 도장). 빨강 쉼표를 그리고 180도 돌려 파랑을 그린다. 두 색 사이는 흰 물결 */
 export const kalMark = (g, x, y, r, { ring = 0, gap = '#fff' } = {}) => {
   g.save(); g.translate(x, y); g.scale(r, r)
@@ -81,7 +75,7 @@ const trinity = (g, [a, b, c]) => {
  * k = { L, R(동체 반지름), w, h, X(d) } — 단위 m, 꼬리 캔버스는 0~1 사각형에 앞이 왼쪽(k.f=1)이 되도록 뒤집혀 들어온다.
  */
 export const AIRLINES = {
-  ke: { name: '대한항공', top: '#5fb4e2', topY: 0.02, line: ['#c3c8cc', -0.16, 0.02], base: '#f2f3f2', belly: '#e3e6e8', eng: 0xd7dcdf, title: { t: 'KOREAN AIR', c: '#174a92', s: 1.05, w: 700, kal: true }, sub: ['대한항공', '#174a92'], finBase: '#5fb4e2', emb: 0.66, fin: (g) => kalMark(g, 0.52, 0.47, 0.27) },
+  ke: { name: '대한항공', tip: true, top: '#5fb4e2', topY: 0.02, line: ['#c3c8cc', -0.16, 0.02], base: '#f2f3f2', belly: '#e3e6e8', eng: 0xd7dcdf, title: { t: 'KOREAN AIR', c: '#174a92', s: 1.05, w: 700, kal: true }, sub: ['대한항공', '#174a92'], finBase: '#5fb4e2', emb: 0.66, fin: (g) => kalMark(g, 0.52, 0.47, 0.27) },
   ke2: { name: '대한항공 (2025년 새 도장)', top: '#4ba6dd', topY: -0.12, base: '#efece4', belly: '#efece4', eng: 0xe9e7e1, title: { t: 'KOREAN', c: '#0c2350', s: 2.3, w: 700, y: -0.02 }, finBase: '#4ba6dd', emb: 0.66, fin: (g) => kalNew(g, 0.52, 0.47, 0.27) },
   oz: { name: '아시아나항공', base: '#efece4', belly: '#dcd7ca', eng: 0xe4dfd2, title: { t: 'ASIANA AIRLINES', c: '#6b625c', s: 0.78, w: 600 }, mark: (g, x, y, s) => { fill(g, '#d2232a', [[x, y - s * 0.75], [x + s * 0.8, y - s * 0.4], [x, y - s * 0.02]]) }, finBase: '#efece4', fin: (g) => { const c = ['#8b8178', '#d2232a', '#e9a01b', '#2f6fb3', '#7cb6d9', '#8b8178', '#d2232a']; c.forEach((q, i) => fill(g, q, [[-0.1 + i * 0.17, 1.05], [0.07 + i * 0.17, 1.05], [0.42 + i * 0.17, -0.05], [0.25 + i * 0.17, -0.05]])) } },
   '7c': { name: '제주항공', emb: 0.8, base: '#f7f7f5', belly: '#f7f7f5', eng: 0xf26722, title: { t: 'JEJUair', c: '#f26722', s: 1.5, w: 800, it: true }, finBase: '#f26722', sweep: '#f26722', fin: (g) => { g.fillStyle = '#fff'; g.font = `italic 800 0.2px ${FONT}`; g.textAlign = 'center'; g.fillText('JEJU', 0.52, 0.5); g.fillText('air', 0.55, 0.68) } },
@@ -196,7 +190,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       g.restore()
     }
     if (liv.sub) { g.fillStyle = liv.sub[1]; g.font = `800 ${R * 0.2}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.sub[0], X(fus.nose * 0.98), Y(-0.2)); g.textAlign = 'left' }
-    if (liv.kr) roundelKr(g, X(L * 0.66), Y(0.1), R * 0.36)
+    if (liv.kr) markKr(g, X(L * 0.66), Y(-0.14), R * 0.34, '#4d565c', '#a4adb2')
     else if (craft.cls === 'mil') star(g, X(L * 0.68), Y(0.05), R * 0.42)
     // 배기 그을음과 배 쪽 때
     const grd = g.createLinearGradient(0, Y(-0.5), 0, Y(-1)); grd.addColorStop(0, 'rgba(60,60,55,0)'); grd.addColorStop(1, 'rgba(60,60,55,.2)'); g.fillStyle = grd; aft(-0.5)
@@ -223,10 +217,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
   return [c, e]
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r) }
-export function roundelKr(g, x, y, r) {
-  for (const s of [-1, 1]) { g.fillStyle = '#fff'; g.fillRect(s > 0 ? x : x - r * 2.5, y - r * 0.42, r * 2.5, r * 0.84); g.fillStyle = '#0f4c9c'; g.strokeStyle = '#0f4c9c'; g.lineWidth = r * 0.1; g.strokeRect(s > 0 ? x : x - r * 2.5, y - r * 0.42, r * 2.5, r * 0.84); g.fillStyle = '#cd2e3a'; g.fillRect(s > 0 ? x : x - r * 2.45, y - r * 0.1, r * 2.45, r * 0.2) }
-  taegeuk(g, x, y, r, '#cd2e3a', '#0f4c9c', { ring: 0.12, ringCol: '#0f4c9c' })
-}
+export { markKr as roundelKr, flagKr as flag } from './kr.js'
 function star(g, x, y, r) {
   const c = '#5c666d'
   g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); for (const s of [-1, 1]) { g.fillRect(s > 0 ? x : x - r * 2, y - r * 0.28, r * 2, r * 0.56) }
@@ -243,15 +234,19 @@ export function paintFin(craft, liv, px = 512, S = { asp: 1, cx: () => 0.6, ch: 
     if (liv.fin) { // 글자·상징이 거꾸로 보이지 않도록 방향성 있는 무늬만 뒤집는다
       const num = craft.name.replace(/[^0-9]/g, '').slice(0, 3) || '1'
       const mark = (e) => { const u = 0.5, cx = S.cx(u), k = e * S.ch(u) / 0.54; g.translate(side > 0 ? 1 - cx : cx, 1 - u); g.scale((liv.flip && side > 0 ? -1 : 1) * k / S.asp, k); g.translate(-0.52, -0.47) } // 상징은 꼬리날개 시위 가운데에, 찌그러지지 않게
+      if (liv.tip) { const cx = S.cx(0.92); g.save(); g.translate(side > 0 ? 1 - cx : cx, 0.08); g.scale(1 / S.asp, 1); flagKr(g, 0, 0, 0.07); g.restore() } // 꼬리 끝의 작은 태극기
       if (liv.emb) { mark(liv.emb); liv.fin(g, { num }); g.restore(); continue }
       g.save()
       const text = /fillText|kalMark|lh/.test(liv.fin.toString()) || liv === AIRLINES.ke
       if (side > 0 && !text) { g.translate(1, 0); g.scale(-1, 1); g.translate(0.11, 0) } else g.translate(side > 0 ? -0.11 : 0.11, 0)
       liv.fin(g, { num }); g.restore()
       if (liv.over) { mark(0.72); liv.over(g, { num }) }
-    } else if (liv.num) { g.translate(side > 0 ? -0.11 : 0.11, 0); g.fillStyle = '#33393e'; g.font = `700 0.15px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0.55, 0.72); if (liv.kr) flag(g, 0.55, 0.42) }
+    } else if (liv.num) { // 표식과 번호는 양쪽 면 모두 바로 보이게, 가로세로 비율도 실제대로
+      const at = (u, f) => { const cx = S.cx(u); g.save(); g.translate(side > 0 ? 1 - cx : cx, 1 - u); g.scale(1 / S.asp, 1); f(); g.restore() }
+      at(0.3, () => { g.fillStyle = '#33393e'; g.font = `700 0.13px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(liv.num, 0, 0) })
+      if (liv.kr) at(0.62, () => flagKr(g, 0, 0, 0.19))
+    }
     g.restore()
   }
   return c
 }
-function flag(g, x, y) { g.fillStyle = '#fff'; g.fillRect(x - 0.17, y - 0.115, 0.34, 0.23); taegeuk(g, x, y, 0.058); g.fillStyle = '#1c1c1c'; for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) { g.save(); g.translate(x + a * 0.115, y + b * 0.07); g.rotate(a * b * 0.6 + Math.PI / 2 * 0 + (a * b > 0 ? 0.95 : -0.95)); for (let i = -1; i < 2; i += 1) g.fillRect(-0.024, i * 0.014 - 0.005, 0.048, 0.009); g.restore() } }

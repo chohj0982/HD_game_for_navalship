@@ -4,6 +4,7 @@ import { HELI_CAMO } from './heli-camo.js'
 import * as THREE from 'three'
 import { Bag, S, both, paintMaterial } from '../kit.js'
 import { markGeometry, markMaterial } from '../insignia.js'
+import { markKr } from './kr.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
 export const PANE = [0x151d22, 0.05, 0.5, 0, 0], RIM = [0x24272a, 0.6, 0.2, 0, 0], BLADE = [0x202224, 0.62, 0.1, 0, 0]
@@ -195,7 +196,16 @@ export function assembleHeli(id, { hi = true, quality = 1, nation = 'kr' } = {})
   const m = cache.get(key), mk = `${id}:${quality}`; if (!mats.has(mk)) mats.set(mk, paintMaterial(HELI_CAMO[id], { quality: Math.floor(quality) }))
   const mat = mats.get(mk), root = new THREE.Group(), body = new THREE.Group(); root.add(body)
   const mesh = (g) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; body.add(o); return o }
-  mesh(m.hull); m.markGeo ??= markGeometry(m.marks); const q = new THREE.Mesh(m.markGeo, markMaterial(nation)); q.renderOrder = 1; body.add(q)
+  mesh(m.hull); m.markGeo ??= markGeometry(m.marks); const q = new THREE.Mesh(m.markGeo, nation === 'kr' ? krMat() : markMaterial(nation)); q.renderOrder = 1; body.add(q)
   const spin = m.rotors.map((r) => { const h = new THREE.Group(); h.position.set(...r.pos); if (r.tilt) h.rotation.set(...r.tilt); const o = mesh(r.geo); h.add(o); body.add(h); return { o, axis: r.axis, v: r.v } })
   return { root, body, model: m, mat, spin, flames: [], flame() {}, tick(dt) { for (const s of spin) s.o.rotation[s.axis] += s.v * dt }, dispose() {} }
+}
+
+/** 우리 군 헬기의 저시인성 표식: 짙은 위쪽과 밝은 아래쪽 태극, 양옆 세 줄(수리온 실기 영상) */
+let krM
+function krMat() {
+  if (krM) return krM
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; markKr(c.getContext('2d'), 256, 128, 92, '#23271f', '#8d8a68')
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
+  return (krM = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
 }
