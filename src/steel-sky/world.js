@@ -248,6 +248,14 @@ export class World {
       if (g.barrel) { const e = T ? Math.min(0.7, 0.05 + Math.hypot(T.x - x, T.z - z) / 2600 + (T.air ? 0.35 : 0)) : 0.07; g.e = mix(g.e ?? 0.07, e, Math.min(1, dt * 2)); g.barrel.rotation.z = -Math.PI / 2 + g.e; g.rec = (g.rec ?? 0) * Math.exp(-dt * 6) }
     }
     for (const g of m.close) { const T = g.at && t - g.at.t < 2.5 ? g.at : null; const want = T ? -wrap(Math.atan2(T.z - z, T.x - x) - h) : g.yaw0; g.o.rotation.y += wrap(want - g.o.rotation.y) * Math.min(1, dt * 7) }
+    // 뱃머리가 물결을 때리는 순간 양쪽으로 갈라지는 물보라
+    if (S && this.high && !m.sub && u.cls !== 'craft' && u.v > 4) {
+      const dip = pit - (m.pit ?? pit); m.pit = pit; m.hit = (m.hit ?? 0) - dt
+      if (dip < 0 && pit < 0.001 && m.hit < 0 && Math.hypot(x - this.cur.x, z - this.cur.z) < 900) {
+        m.hit = 1.1 + Math.random(); const n = 7 + Math.round(u.v * 0.7), X = m.length * 0.44
+        for (const q of [1, -1]) for (let i = 0; i < n; i += 1) { const f = i / n, a = X - f * m.length * 0.12, w = m.beam * (0.06 + f * 0.36), o = 4 + Math.random() * 5; this.fx.add(x + c * a - s * q * w, 0.3, z + s * a + c * q * w, { vx: c * u.v * 0.5 - s * q * o, vy: 3 + Math.random() * 5.5 * (1 - f * 0.6), vz: s * u.v * 0.5 + c * q * o, g: 9, drag: 0.5, s0: 2, s1: 8 + Math.random() * 4, life: 1.2 + Math.random() * 0.6, delay: f * 0.18, c: [1.25, 1.32, 1.36], a: 0.62, tile: 1 }) }
+      }
+    }
     // 물보라: 뱃머리와 상륙정 치마
     if (u.v > 3 && this.high) {
       if (u.cls === 'craft') { if (Math.random() < dt * 60) { const a = Math.random() * 6.28, wet = this.sim.map.wet(x, z); this.fx.add(x + Math.cos(a) * 11, Math.max(0.5, v.y), z + Math.sin(a) * 8, { vx: Math.cos(a) * 5, vy: 1.5, vz: Math.sin(a) * 5, drag: 1, s0: 2, s1: 8, life: 1.5, c: wet ? [0.85, 0.89, 0.92] : [0.55, 0.47, 0.34], a: 0.35, tile: 1 }) } } else if (!m.sub && Math.random() < dt * u.v * 1.3) { const q = Math.random() < 0.5 ? 1 : -1; this.fx.add(x + c * m.length * 0.47 - s * q * 2, 0.8, z + s * m.length * 0.47 + c * q * 2, { vx: c * 2 - s * q * 5, vy: 2 + Math.random() * 3, vz: s * 2 + c * q * 5, g: -5, drag: 0.6, s0: 1, s1: 4.5, life: 1.1, c: [0.9, 0.93, 0.95], a: 0.4, tile: 1 }) }

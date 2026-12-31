@@ -1,5 +1,5 @@
 // 러시아·유럽·이스라엘 수상함. 형태 근거: 위키백과 영문판 각 함급의 공개 제원과 배치 설명, 공개 영상의 외관 장면(비례만 눈으로 참고, 장면을 텍스처로 쓰지 않음)
-//  Slava-class_cruiser, Kirov-class_battlecruiser, Admiral_Gorshkov-class_frigate, FREMM_multipurpose_frigate, Baden-Württemberg-class_frigate, Sa'ar_6-class_corvette
+//  Slava-class_cruiser, Kirov-class_battlecruiser, Admiral_Gorshkov-class_frigate, FREMM_multipurpose_frigate, Baden-Württemberg-class_frigate, Sa'ar_6-class_corvette, Foudre-class_landing_platform_dock
 import * as THREE from 'three'
 import { Ship, both } from './warbuild.js'
 import { box, cyl, put, M, solid, ssmQuad, decoy, eoTracker, whip, whiteColors } from '../fleet-ops/shipKit.js'
@@ -125,5 +125,20 @@ export const W_BUILD = {
     s.vls(25.4, 4, 8, 0.86); s.gun(33, 'm76'); s.outfit({ breakwater: 0.13, rafts: [[3, 5.1, 2]], rails: [[21, 26], [-44.6, -22.4]] }); s.hangar(-22, { doors: 1, w: 8.4, h: 4.3 })
     return s.done()
   },
-}
 
+  /** 바이아(옛 시로코, 푸드르급): 앞쪽에 현측까지 꽉 찬 높은 함교, 높은 기둥 마스트, 뒤로 길게 뻗은 헬기 갑판과 열린 도크 */
+  bahia(team) {
+    const s = new Ship({ num: 'G40', col: { grey: '#a3abae', hull: '#979fa3', deck: '#5c6468', roof: '#666e72' }, hull: { L: 168, B: 23.5, Bwl: 21.6, T: 5.2, Dmid: 9.6, Dbow: 13.4, Dstern: 9, stemRake: 0.08, entryDeck: 0.24, knuckleFlare: 0.6, transomDeck: 0.98 } }, team), hb = (x) => s.f.halfBreadth(x, s.D(x)) - 0.14
+    const A = s.tier({ b: [[52, 6.4], [47, hb(47)], [30, hb(30)], [10, hb(10)]], t: [[51.4, 6.2], [46.6, hb(47) - 0.4], [30, hb(30) - 0.4], [10.3, hb(10) - 0.4]], h: 6.4, props: 1.3 })
+    const B = s.tier({ b: [[49.4, 6], [45.4, 10.4], [18, 10.6]], t: [[49, 5.9], [45, 10.1], [18.4, 10.3]], y: A.y1, h: 5.6, props: 1.3 }), C = s.tier({ b: [[47.6, 6.6], [44.4, 11.6], [33, 11.6]], t: [[47.4, 6.5], [44.2, 11.5], [33.2, 11.5]], y: B.y1, h: 3, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.58, h: 1.15 })
+    for (const v of [0.3, 0.72]) for (const k of [1, -1]) { const F = s.face(A, 3, k), L = F.len(v); for (let i = 0; i < 7; i += 1) { const o = new THREE.Group(); put(o, cyl(0.24, 0.24, 0.08, 14).rotateZ(Math.PI / 2), M.dark()); put(o, cyl(0.17, 0.17, 0.1, 14).rotateZ(Math.PI / 2), M.black(), 0.02); s.stick(F, o, (i - 3) * 2.6 / L, v, 0.04) } }
+    both((k) => { s.deck2(35, 43, 1, B.y1, k * 11.2); s.dome(29, B.y1, k * 7, 1.5); s.add(eoTracker(), 45, C.y1, k * 4); for (const z of [5.4, 8.4]) s.close(24 - z, 'gun', k * z * 0 + k * 8.6, 0.3, false); s.add(decoy(), 21, B.y1, k * 5) })
+    const m = s.tier({ b: [[41, 1.8], [39.8, 3], [35, 3], [33.6, 1.8]], t: [[39.4, 1.1], [38.6, 1.9], [36, 1.9], [35, 1.1]], y: C.y1, h: 6.4, rail: 0, props: 0.4, clutter: 0 }); s.deck2(34, 40.6, 2.8, m.y1); s.yards(37, m.y1, [[1.6, 9], [4.6, 7]], C.y1); pole(s, 36.4, m.y1, 9); s.spin(s.put(box(0.5, 1.5, 5), M.white(), 38.8, m.y1 + 1.6, 0)); s.put(cyl(0.35, 0.5, 1, 14), s.P, 38.8, m.y1 + 0.5, 0)
+    for (const k of [1, -1]) s.funnel({ x0: 11.4, x1: 17, w: 1.8, t: [0.4, 0.3], h: 6.6, y: A.y1, z: k * 8.6, pipes: 2, cap: 0.6, ch: 0.25 })
+    { const c = knuckleCrane(s.grey, { reach: 13, yaw: Math.PI }); s.add(c, 6, s.D(6), 8.2) } both((k) => s.bay(A, 3, k, 0.2, 0.42, 10, 3.2))
+    // 뒤쪽 도크: 뜬 갑판과 함미의 큰 문
+    { const x = s.f.xAft, y = s.D(x); s.put(box(0.4, 6.4, 15), s.P, x - 0.1, y - 4.2, 0); for (const z of [-5, 0, 5]) s.put(box(0.3, 6, 0.4), solid(s.dark), x - 0.4, y - 4.2, z); both((k) => s.put(box(0.6, 7.4, 1), s.P, x, y - 3.8, k * 8.2)) }
+    s.outfit({ breakwater: 0.1, rafts: [[42, 10.2, 5], [2, 10.2, 5]], rails: [[-83.6, 9]] }); s.hangar(8, { doors: 1, w: 9, h: 5.4 })
+    return s.done()
+  },
+}

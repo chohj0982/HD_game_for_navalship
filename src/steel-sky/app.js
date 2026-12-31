@@ -169,7 +169,7 @@ const screens = {
     const st = screens.armory.state ??= { cls: 'all', nation: 'all', tags: true }
     const list = () => IDS.filter((id) => (st.cls === 'all' || UNITS[id].cls === st.cls) && (st.nation === 'all' || UNITS[id].nation === st.nation))
     ui.innerHTML = `<section class="armory">
-      <header><button id="back">처음으로</button><h2>무기 도감</h2><button id="tags" aria-pressed="${st.tags}">부위 이름</button></header>
+      <header><button id="back">처음으로</button><h2>무기 도감</h2><button id="dry" aria-pressed="false" hidden>물 빼고 보기</button><button id="tags" aria-pressed="${st.tags}">부위 이름</button></header>
       <nav class="list"><div class="pick"><label>종류<select id="f-cls"><option value="all">전체</option>${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('')}</select></label>
       <label>나라<select id="f-nat"><option value="all">전체</option>${Object.entries(NATIONS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('')}</select></label></div><div class="rows"></div></nav>
       <article class="sheet"></article></section>`
@@ -180,6 +180,7 @@ const screens = {
     }
     const drawSheet = () => {
       const u = UNITS[current], c = CLASSES[u.cls]
+      $('#dry').hidden = !studio.unit?.ship; $('#dry').setAttribute('aria-pressed', Boolean(studio.dry))
       const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom !== 'air' ? '방어' : '은밀성', u.dom === 'sea' ? u.hp / 1600 : u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom !== 'air' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
       sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}</p><p>${u.note}</p>
         <dl>${u.spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -193,6 +194,7 @@ const screens = {
     $('#f-cls').onchange = (e) => { st.cls = e.target.value; drawList() }
     $('#f-nat').onchange = (e) => { st.nation = e.target.value; drawList() }
     $('#back').onclick = () => { sfx('ui'); go('title') }
+    $('#dry').onclick = () => { sfx('ui'); studio.drain(!studio.dry); $('#dry').setAttribute('aria-pressed', studio.dry) }
     $('#tags').onclick = (e) => { st.tags = !st.tags; e.currentTarget.setAttribute('aria-pressed', st.tags); drawSheet() }
     show(current); drawList(); drawSheet()
   },

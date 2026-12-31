@@ -25,6 +25,14 @@ export function sunFrom(u, el, rot = 0) {
 export const loadHdr = (url) => new Promise((ok, no) => new HDRLoader().load(url, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; ok(t) }, undefined, no))
 export const loadTex = (url, srgb = true) => new Promise((ok, no) => new THREE.TextureLoader().load(url, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; ok(t) }, undefined, no))
 
+/** 줄눈과 얼룩이 있는 콘크리트 바닥(24m 한 판) */
+function slab() {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#8d8e89'; g.fillRect(0, 0, 1024, 1024)
+  for (let i = 0; i < 1500; i += 1) { const v = Math.random(); g.fillStyle = v > 0.5 ? 'rgba(255,255,255,.02)' : 'rgba(0,0,0,.022)'; const r = 6 + Math.random() ** 3 * 34; g.beginPath(); g.arc(Math.random() * 1024, Math.random() * 1024, r, 0, 7); g.fill() }
+  g.strokeStyle = 'rgba(40,42,40,.55)'; g.lineWidth = 2.5; for (let i = 0; i < 4; i += 1) { g.beginPath(); g.moveTo(i * 256, 0); g.lineTo(i * 256, 1024); g.moveTo(0, i * 256); g.lineTo(1024, i * 256); g.stroke() }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
+}
+
 export class Studio {
   constructor(renderer, { high = true } = {}) {
     this.renderer = renderer
@@ -88,7 +96,23 @@ export class Studio {
     if (this.sea) this.sea.mesh.visible = this.dome.visible = w
     if (this.sky) this.sky.visible = !w
     this.shadow.visible = !w
-    this.camera.far = w ? 12000 : 400; this.camera.near = w ? 1 : 0.1; this.camera.updateProjectionMatrix()
+    this.camera.far = w || this.dry ? 12000 : 400; this.camera.near = w || this.dry ? 1 : 0.1; this.camera.updateProjectionMatrix()
+  }
+
+  /** 물을 빼고 건선거에 올려 선저까지 보여 준다. 받침목 배치는 겉모습용이고 실제 도면이 아니다 */
+  drain(on) {
+    const u = this.unit; this.dry = Boolean(on && u?.ship)
+    if (this.dock) { this.scene.remove(this.dock); this.dock.traverse((o) => o.geometry?.dispose()); this.dock = null; this.scene.fog = null }
+    this.atSea(Boolean(u?.ship && !this.dry))
+    if (!u?.ship) return
+    u.root.rotation.set(0, 0, 0); u.root.position.y = 0; this.controls.minPolarAngle = 0; this.controls.maxPolarAngle = this.dry ? 1.56 : (this.polar ??= this.controls.maxPolarAngle)
+    if (!this.dry) { this.controls.target.y = u.midY; return }
+    const L = u.length, B = u.beam, box = new THREE.Box3().setFromObject(u.body), y0 = u.sub ? -B / 2 : box.min.y, H = u.sub ? Math.max(1.8, y0 - box.min.y + 0.5) : 1.8, g = this.dock = new THREE.Group(), std = (c, r = 0.95) => new THREE.MeshStandardMaterial({ color: c, roughness: r })
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(6000, 48).rotateX(-Math.PI / 2), std(0xffffff)), pit = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.3, B * 3).rotateX(-Math.PI / 2), std(0x6a6b67)); floor.position.y = -0.04; floor.material.map = pit.material.map = this.slab ??= slab(); { const a = floor.geometry.attributes.position, uv = floor.geometry.attributes.uv; for (let i = 0; i < a.count; i += 1) uv.setXY(i, a.getX(i) / 24, a.getZ(i) / 24) } { const uv = pit.geometry.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, uv.getX(i) * L * 1.3 / 24, uv.getY(i) * B * 3 / 24) } pit.material.color.set(0xb9b8b2); floor.receiveShadow = pit.receiveShadow = true; g.add(floor, pit)
+    const n = Math.floor(L * 0.72 / 4.5), M = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, H, 2.2), std(0x8a7354), n * 3), m = new THREE.Matrix4(); for (let i = 0; i < n; i += 1) for (const k of [-1, 0, 1]) M.setMatrixAt(i * 3 + k + 1, m.makeTranslation((i - (n - 1) / 2) * 4.5, H / 2, k * B * 0.2)); M.castShadow = M.receiveShadow = true; g.add(M)
+    const line = std(0xd8c04a); for (const k of [-1, 1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(L * 1.3, 0.35).rotateX(-Math.PI / 2), line); q.position.set(0, 0.03, k * B * 1.5); q.receiveShadow = true; g.add(q) }
+    this.scene.add(g); u.root.position.y = H - y0; this.controls.target.y = H - y0
+    if (this.dome) { this.dome.visible = true; this.dome.position.set(0, 0, 0); if (this.sky) this.sky.visible = false } this.scene.fog = new THREE.Fog(0xa9bccb, L * 3, 3600)
   }
 
   resize(w, h, pr) {
@@ -119,6 +143,7 @@ export class Studio {
     this.holder.clear()
     const u = assemble(def, { hi: true, quality: 2, studio: true })
     this.unit = u
+    if (this.dock || this.dry) this.drain(false)
     this.atSea(Boolean(u.ship))
     this.holder.add(u.root)
     const r = u.radius

@@ -14,6 +14,7 @@ export const NATIONS = {
   jp: { name: '일본', short: 'JPN', colors: ['#f4f4f4', '#c22b3a', '#f4f4f4'] },
   ru: { name: '러시아', short: 'RUS', colors: ['#f2f2f2', '#2c50a4', '#c93636'] },
   cn: { name: '중국', short: 'CHN', colors: ['#c9302c', '#c9302c', '#eac23c'] },
+  br: { name: '브라질', short: 'BRA', colors: ['#1f9447', '#f2cf2f', '#23407f'] },
 }
 
 export const CLASSES = {
@@ -325,13 +326,13 @@ export const FOE_DECKS = {
 // 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
 const FULL = {
   kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
-  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'wasp', 'virginia'],
+  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'tico', 'wasp', 'virginia', 'ohio'],
   de: ['leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
   fr: ['leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
   il: ['merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
   jp: ['type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15j', 'ah64', 'maya', 'osumi', 'taigei'],
-  ru: ['t90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'gren', 'kilo'],
-  cn: ['t99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan'],
+  ru: ['t90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'slava', 'kirov', 'gren', 'kilo', 'borei'],
+  cn: ['t99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan', 't094'],
 }
 export const ARMIES = {
   kr: { name: '대한민국', ids: FULL.kr }, us: { name: '미국', ids: FULL.us }, jp: { name: '일본', ids: FULL.jp }, cn: { name: '중국', ids: FULL.cn }, ru: { name: '러시아', ids: FULL.ru },

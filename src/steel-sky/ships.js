@@ -11,19 +11,13 @@ import { buildNavy, lcac } from './navy.js'
 import { flag } from './insignia.js'
 import { SHIPS } from './ships-data.js'
 import { buildWar, WAR_IDS } from './warbuild.js'
+import { buildSub, SUB_IDS } from './subbuild.js'
 
 const KR = {
   sejong: () => buildWarship({ type: 'ddg', up: { batch: 1 } }), jeongjo: () => buildWarship({ type: 'ddg', up: { batch: 2 } }), chungmugong: () => buildWarship({ type: 'dda' }), chungnam: () => buildWarship({ type: 'ffg', up: { asw: 1 } }),
   cheonwangbong: () => buildAuxShip({ type: 'lst' }), nampo: () => buildAuxShip({ type: 'ml' }),
 }
-// 외국 잠수함: 공개 제원의 길이·지름과 세일 위치, 꼬리 모양만 달리한 겉모습
-const sub = (length, beam, tail, sail) => ({ ...SUBS.k3000, length, beam, tail: tail === 'x' ? 'x' : 'plus', vls: 0, hull: { ...SUBS.k3000.hull, vlsHump: 0 }, sail: { ...SUBS.k3000.sail, planes: false, ...sail } })
-const SUBMARINES = {
-  dosan: () => SUBS.k3000, sonwonil: () => SUBS.k1800,
-  virginia: () => sub(115, 10.4, '+', { at: 0.22, chord: 0.09, height: 0.52, thick: 0.34 }), t212: () => sub(57.2, 6.8, 'x', { at: 0.3, chord: 0.16, height: 0.55, thick: 0.4, planes: true }),
-  suffren: () => sub(99.5, 8.8, 'x', { at: 0.27, chord: 0.11, height: 0.5, thick: 0.34 }), taigei: () => sub(84, 9.1, 'x', { at: 0.24, chord: 0.15, height: 0.5, thick: 0.34, planes: true }),
-  dolphin: () => sub(68.6, 6.8, 'x', { at: 0.28, chord: 0.15, height: 0.55, thick: 0.4 }), kilo: () => sub(73.8, 9.9, '+', { at: 0.33, chord: 0.22, height: 0.38, thick: 0.44 }), yuan: () => sub(77.6, 8.4, '+', { at: 0.27, chord: 0.16, height: 0.52, thick: 0.38, planes: true }),
-}
+const SUBMARINES = { dosan: () => SUBS.k3000, sonwonil: () => SUBS.k1800, ...Object.fromEntries(SUB_IDS.map((k) => [k, null])) }
 
 const cache = new Map()
 const MOVE = new Set(['gun', 'ciws', 'ram', 'spin', 'spin2', 'rotor', 'fan'])
@@ -31,12 +25,12 @@ function template(id, hi) {
   const key = `${id}:${hi && SUBMARINES[id] ? 1 : 0}`
   if (cache.has(key)) return cache.get(key)
   let g, spinner = null
-  if (SUBMARINES[id]) {
+  if (SUB_IDS.includes(id)) { g = buildSub(id); spinner = g.userData.spinner } else if (SUBMARINES[id]) {
     const c = SUBMARINES[id]()
     if (c.id && hi) { const b = buildSubmarine(c, { uniforms: { uTime: { value: 0 }, uCaustic: { value: 0 } } }); b.bubbles.visible = false; g = b.group; spinner = b.spinner } else { g = buildSubLite(c); spinner = g.userData.spinner }
     g.userData.length = c.length; g.userData.beam = c.beam; g.userData.sub = true
   } else g = id === 'lcac' ? lcac() : buildWar(id) ?? KR[id]?.() ?? buildNavy(id)
-  if (!SUBMARINES[id] && id !== 'lcac') { const n = SHIPS[id]?.nation ?? 'us', L = g.userData.length; for (const [x, y, w, pole] of g.userData.flags ?? [[-L / 2 + 0.7, (g.userData.deckY ?? 7) + 4, 3, 0]]) { const m = flag(n, w); m.position.set(x, y, 0); g.add(m); void pole } }
+  if (!(id in SUBMARINES) && id !== 'lcac') { const n = SHIPS[id]?.nation ?? 'us', L = g.userData.length; for (const [x, y, w, pole] of g.userData.flags ?? [[-L / 2 + 0.7, (g.userData.deckY ?? 7) + 4, 3, 0]]) { const m = flag(n, w); m.position.set(x, y, 0); g.add(m); void pole } }
   { const off = []; g.traverse((n) => { if (!n.visible) off.push(n) }); for (const n of off) n.removeFromParent() }
   g.updateMatrixWorld(true)
   // 발사 위치: 묶기 전에 배 좌표로 적어 둔다
@@ -74,11 +68,11 @@ export function assembleShip(id, { hi = true, studio = false } = {}) {
   out.flame = () => {}; out.travel = () => {}; out.dispose = () => {}
   const box = u.box
   out.radius = u.length / 2
-  if (studio) body.position.y = u.sub ? u.beam * 0.1 : 0
+  if (studio) body.position.y = u.sub ? -u.beam * 0.16 : 0
   out.midY = (studio ? body.position.y : 0) + (u.sub ? 0 : box.max.y * 0.25)
   return out
 }
-export const isShip = (id) => !!(KR[id] || WAR_IDS().includes(id) || SUBMARINES[id] || id === 'lcac') || !!buildable(id)
+export const isShip = (id) => !!(KR[id] || WAR_IDS().includes(id) || id in SUBMARINES || id === 'lcac') || !!buildable(id)
 import { NAVY_IDS } from './navy.js'
 const buildable = (id) => NAVY_IDS.includes(id)
 export const SHIP_IDS = [...new Set([...Object.keys(KR), ...WAR_IDS(), ...NAVY_IDS, ...Object.keys(SUBMARINES), 'lcac'])]
