@@ -4,6 +4,7 @@ import { paintMaterial } from './kit.js'
 import { GROUND as G1 } from './ground.js'
 import { GROUND2 } from './ground2.js'
 import { AIR } from './air.js'
+import { squadModel } from './troops.js'
 import { UNITS } from './data.js'
 import { markGeometry, markMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
@@ -14,7 +15,7 @@ const cache = new Map()
 export function modelOf(id, hi) {
   const key = `${id}:${hi}`
   if (!cache.has(key)) {
-    const f = GROUND[id] ?? AIR[id]
+    const f = GROUND[id] ?? AIR[id] ?? squadModel(id)
     const m = f(hi)
     const box = new THREE.Box3()
     const add = (g, o = [0, 0, 0]) => { if (!g) return; g.computeBoundingBox(); box.union(g.boundingBox.clone().translate(new THREE.Vector3(...o))) }
@@ -126,7 +127,7 @@ export function assemble(id, { hi = true, quality = 1, studio = false, nation } 
   out.flame = (p) => { for (const f of out.flames) { f.visible = p > 0.05; f.scale.x = f.userData.len * (0.4 + p * 0.8) } }
   out.tick = (dt) => { for (const s of out.spin) s.o.rotation[s.axis] += s.v * dt * (studio ? 0.12 : 1) }
   const size = m.box.getSize(new THREE.Vector3())
-  out.radius = Math.max(size.x / 2, size.z / 2, size.y * 0.95, studio ? 4.6 : 0)
+  out.radius = Math.max(size.x / 2, size.z / 2, size.y * 0.95, studio ? (UNITS[id].cls === 'inf' ? 2.05 : 4.6) : 0)
   if (studio) body.position.set(-(m.box.min.x + m.box.max.x) / 2, m.stand ?? 0, 0)
   out.midY = (studio ? (m.stand ?? 0) : 0) + (m.box.min.y + m.box.max.y) / 2
   out.dispose = () => {}

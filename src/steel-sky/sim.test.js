@@ -171,3 +171,21 @@ test('무장 편성: 칸을 넘지 않고, 바꾼 무장이 전투에 나온다'
 test('무기 효과: 모든 무기에 발사와 명중 모습이 있다', () => {
   for (const id of IDS) for (const q of racks(id).all) { const a = armLook(q, UNITS[id].nation); assert.ok(a.muzzle && a.hit && a.size > 0, `${id} ${q.name}`); assert.ok(a.trail || ['shell', 'gun', 'arc', 'bomb', 'torp'].includes(q.kind), q.name) }
 })
+
+test('수송헬기는 태운 분대를 모두 뭍에 내려놓고 돌아간다', () => {
+  for (const [type, n] of [['uh60', 1], ['kuh', 1], ['ch47', 3]]) {
+    const s = sea(), z = s.zones.find((q) => !q.sea), u = s.spawn(0, type, -300, 0, 0)
+    u.load = s.squads(0, UNITS[type].lift); s.orderMove(u, z.x, z.z, true)
+    run(s, 110)
+    const men = s.units.filter((q) => q.cls === 'inf')
+    assert.equal(men.length, n, type); assert.ok(men.every((q) => q.landed && s.map.height(q.x, q.z) > 0), type)
+    assert.ok(u.exit || !u.alive, type)
+  }
+})
+
+test('보병은 거점을 점령하고, 엎드리면 철갑탄 피해를 덜 받는다', () => {
+  const s = sea(), z = s.zones.find((q) => !q.sea), u = s.spawn(0, 'infkr', z.x, z.z, 0), t = s.spawn(1, 't90m', z.x + 900, z.z, Math.PI)
+  const still = s.damage(t.d.weapons[0], t, u, true); assert.ok(still < u.max)
+  u.moving = true; assert.ok(s.damage(t.d.weapons[0], t, u, true) > still)
+  t.alive = false; run(s, 40); assert.equal(z.own === 0 || s.zones.find((q) => q.name === z.name).own === 0, true)
+})

@@ -1,16 +1,13 @@
 // 수송헬기 3종: CH-47F 치누크, UH-60 블랙호크, KUH-1 수리온. 겉모습은 공개 사진과 공개 제원(길이·높이·회전날개 지름)만 보고 직접 만들었다.
 // 본체의 air.js와 같은 꼴({ hull, rotors, marks, stand … })을 돌려주므로 AIR 목록에 그대로 넣을 수 있다. 기수 +x, 위 +y, 오른쪽 +z(m).
+import { HELI_CAMO } from './heli-camo.js'
 import * as THREE from 'three'
 import { Bag, S, both, paintMaterial } from '../kit.js'
 import { markGeometry, markMaterial } from '../insignia.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
 export const PANE = [0x151d22, 0.05, 0.5, 0, 0], RIM = [0x24272a, 0.6, 0.2, 0, 0], BLADE = [0x202224, 0.62, 0.1, 0, 0]
-export const HELI_CAMO = {
-  ch47: { mode: 'twotone', c: [0x4d5140, 0x474b3b, 0x4f5342], scale: 0.2, dust: 0.05, panel: 0.8 },
-  uh60: { mode: 'twotone', c: [0x3f443a, 0x3a3f35, 0x42473d], scale: 0.2, dust: 0.04, panel: 0.8 },
-  kuh: { mode: 'blob', c: [0x4b5a3b, 0x7b6a48, 0x23271f, 0x4b5a3b], scale: 0.36, dust: 0.04, panel: 0.8 },
-}
+export { HELI_CAMO }
 
 /** 단면 목록 [d, 반폭, 위, 폭이 가장 넓은 높이, 아래, 위 지수, 아래 지수, z] → 단면을 돌려주는 함수 */
 export function hullOf(L, st) {

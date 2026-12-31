@@ -1,9 +1,10 @@
 // 전장 화면: 시뮬레이션 상태를 3D로 옮긴다. 카메라, 부대 모델, 발사·폭발, 잔해.
 import * as THREE from 'three'
+import { TroopField } from './troops.js'
 import { cinema } from './cine.js'
 import { buildScenery } from './scenery.js'
 import { Fx } from './fx.js'
-import { assemble, modelOf, flameTick } from './models.js'
+import { assemble, modelOf, flameTick, matOf } from './models.js'
 import { Bag, S } from './kit.js'
 import { store } from './air.js'
 import { HALF } from './terrain.js'
@@ -17,6 +18,7 @@ import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
 import { armLook, launch, tracer, ease, fly, hit as strike, collide, underwater } from './arms.js'
 
+const MAN_SCALE = 1.75
 export const UNIT_SCALE = 1.55 // 전장에서 잘 보이도록 차량과 기체를 조금 키운다
 const SIDE = [new THREE.Color(0x3aa0ff), new THREE.Color(0xff4b3a), new THREE.Color(0xe8e2d0)]
 const V = () => new THREE.Vector3()
@@ -83,6 +85,7 @@ export class World {
     for (const m of this.missiles.values()) this.scene.remove(m.o)
     this.units.clear(); this.missiles.clear(); this.wrecks = []; this.falling = []; this.follow = null
     this.ruin?.dispose(); this.ruin = null
+    this.troops?.dispose(); this.troops = null
     this.fx?.dispose(); this.scenery?.dispose()
     if (this.sun) { this.scene.remove(this.sun, this.sun.target); this.sun.dispose() }
     this.fx = this.scenery = null
@@ -121,7 +124,7 @@ export class World {
       live.add(u.id)
       let v = this.units.get(u.id)
       if (!v) {
-        const m = u.sea ? assembleShip(u.type, { hi: false }) : assemble(u.type, { hi: false, quality: this.high ? 1 : 0, nation: this.flagOf(u) })
+        const m = u.cls === 'inf' ? this.stub() : u.sea ? assembleShip(u.type, { hi: false }) : assemble(u.type, { hi: false, quality: this.high ? 1 : 0, nation: this.flagOf(u) })
         const hiM = null
         m.root.scale.setScalar(u.sea ? 1 : UNIT_SCALE)
         if (m.mat && m.mat.envMap !== this.scene.environment) { m.mat.envMap = this.scene.environment; m.mat.envMapIntensity = this.scenery.sky.env * 1.75; m.mat.needsUpdate = true }
@@ -135,6 +138,9 @@ export class World {
     }
     this.live = live
   }
+
+  /** 보병 분대는 개별 모델 대신 TroopField가 한꺼번에 그린다 */
+  stub() { const root = new THREE.Group(), body = new THREE.Group(); root.add(body); return { root, body, troop: true, radius: 5.5, midY: 1, spin: [], flames: [], mgs: [], model: { box: new THREE.Box3(V().set(-5, 0, -5), V().set(5, 1.8, 5)) }, tick() {}, flame() {} } }
 
   prune() {
     const { live } = this
@@ -152,7 +158,7 @@ export class World {
 
   /** 가까운 부대는 고해상도 형상으로 바꾼다 */
   lod(v, near) {
-    if (v.m.ship) return
+    if (v.m.ship || v.m.troop) return
     if (v.hi === near) return
     v.hi = near
     const a = modelOf(v.u.type, near)
@@ -170,6 +176,8 @@ export class World {
 
   placeUnits(alpha, dt, selected) {
     const cp = this.camera.position
+    this.troops ??= new TroopField(this.scene, (id) => { const q = matOf(id, this.high ? 1 : 0); if (q.envMap !== this.scene.environment) { q.envMap = this.scene.environment; q.envMapIntensity = this.scenery.sky.env * 1.75; q.needsUpdate = true } return q }, this.high)
+    this.troops.begin(this.sim.t)
     for (const v of this.units.values()) {
       const { u, m } = v
       const vis = u.vis
@@ -185,6 +193,7 @@ export class World {
       const d = Math.hypot(cp.x - x, cp.y - y, cp.z - z)
       this.lod(v, this.high ? d < 260 : d < 60)
       m.root.position.set(x, y, z)
+      if (m.troop) { this.troops.place(v, x, z, h, dt, this.sim.map, MAN_SCALE, cp, u.aim && this.sim.obj(u.aim.id)); continue }
       if (u.hp < u.max * 0.55) this.hurtSmoke(v, dt)
       if (m.ship) { this.placeShip(v, alpha, dt, h); continue }
       this.aimGuns(v, dt)
@@ -227,6 +236,7 @@ export class World {
         }
       }
     }
+    this.troops.end()
   }
 
   /** 함정: 물결 따라 흔들리고 포탑이 표적을 본다 */
@@ -294,6 +304,7 @@ export class World {
     m.root.updateWorldMatrix(true, true)
     const p = V(), d = V()
     if (m.ship) return this.shipMuzzle(v, n, q, s)
+    if (m.troop) return this.troops?.muzzle(v, w, n, MAN_SCALE) ?? { p: p.set(v.x ?? u.x, u.y + 2, v.z ?? u.z), d: d.set(Math.cos(u.h), 0, Math.sin(u.h)) }
     const mdl = m.model
     if (!u.air) {
       const mgI = w > 0 && q.kind === 'gun' ? u.d.weapons.slice(1, w).filter((k) => k.kind === 'gun').length : -1
@@ -424,6 +435,7 @@ export class World {
     const p = { x: u.x, y: u.y, z: u.z }
     this.units.delete(e.u); this.scene.remove(v.ring)
     if (m.ship) { this.ruin.ship(v, e, hear); return }
+    if (m.troop) { fx.dust(p.x, p.y, p.z, 2.4, this.snow ? [0.8, 0.83, 0.88] : undefined); this.scene.remove(m.root); return }
     const big = u.air ? (u.type === 'b2' ? 2.4 : 1.3) : u.cls === 'mlrs' || u.cls === 'sam' ? 1.9 : 1.55
     fx.explode(p.x, p.y + (u.air ? 0 : 2), p.z, big, { air: u.air, snow: this.snow })
     this.bump(p, big * 1.4); hear?.('kill', p)

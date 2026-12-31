@@ -225,7 +225,7 @@ export function paintMaterial(camo, { quality = 1 } = {}) {
   const mode = { plain: 0, blob: 1, digital: 2, twotone: 3 }[camo.mode] ?? 1
   const u = {
     uC: { value: c }, uScale: { value: camo.scale ?? 0.55 }, uDust: { value: camo.dust ?? 0.35 }, uBurn: { value: 0 },
-    uSplit: { value: camo.split ?? 0 }, uPanel: { value: camo.panel ?? 0.9 },
+    uSplit: { value: camo.split ?? 0 }, uPanel: { value: camo.panel ?? 0.9 }, uCell: { value: camo.cell ?? 0.13 },
   }
   m.userData.u = u
   m.defines = { ...m.defines, KMODE: mode, KQ: quality }
@@ -236,7 +236,7 @@ export function paintMaterial(camo, { quality = 1 } = {}) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=aSurf; vOP=position; vON=normal;')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vSurf; varying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform float uScale,uDust,uBurn,uSplit,uPanel; float kDust; float kLine; float kGrime;
+varying vec4 vSurf; varying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform float uScale,uDust,uBurn,uSplit,uPanel,uCell; float kDust; float kLine; float kGrime;
 ${NOISE}
 float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwidth(v),1e-4)*1.2,d); }`)
       .replace('#include <color_fragment>', `
@@ -245,7 +245,7 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
   float e1=kf(p*uScale), e2=kf(p*uScale*1.15+vec3(31.,7.,13.));
   cam=mix(cam,uC[1],smoothstep(.53,.535+fwidth(e1),e1)); cam=mix(cam,uC[2],smoothstep(.575,.58+fwidth(e2),e2));
  #elif KMODE==2
-  vec3 q=floor(p/.13)*.13; float e1=kf(q*uScale)+(kh(q*9.)-.5)*.10, e2=kf(q*uScale*1.2+vec3(31.,7.,13.))+(kh(q*7.+3.)-.5)*.10, e3=kf(q*uScale*1.6+vec3(3.,57.,5.))+(kh(q*5.+8.)-.5)*.1;
+  vec3 q=floor(p/uCell)*uCell; float e1=kf(q*uScale)+(kh(q*9.)-.5)*.10, e2=kf(q*uScale*1.2+vec3(31.,7.,13.))+(kh(q*7.+3.)-.5)*.10, e3=kf(q*uScale*1.6+vec3(3.,57.,5.))+(kh(q*5.+8.)-.5)*.1;
   cam=e1>.52?uC[1]:cam; cam=e2>.57?uC[2]:cam; cam=e3>.63?uC[3]:cam;
  #elif KMODE==3
   float e1=kf(p*vec3(1.,.4,1.)*uScale); float up=vON.y; cam=mix(uC[2],mix(uC[0],uC[1],smoothstep(.5,.53,e1)),smoothstep(-.25,.05,up+(p.y-uSplit)*.25));

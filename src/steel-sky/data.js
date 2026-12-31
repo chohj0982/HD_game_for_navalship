@@ -1,6 +1,7 @@
 // 무기 자료. spec은 공개 제원(위키백과 영문판 각 항목의 정보상자·Specifications, 2026-12-31 확인), game은 게임용으로 줄인 값.
 // 게임 거리·속도·명중률은 전장 크기(2.4km)에 맞춘 단순화이며 실제 성능이 아니다.
 import { SHIPS } from './ships-data.js'
+import { TROOPS, LIFT } from './troops-data.js'
 
 const W = 'https://en.wikipedia.org/wiki/'
 
@@ -18,6 +19,7 @@ export const NATIONS = {
 }
 
 export const CLASSES = {
+  inf: { name: '보병·해병대', dom: 'land', tip: '숲에 숨고 거점을 두 배 빨리 점령해요. 대전차미사일과 휴대용 대공미사일도 들지만 포격과 기관포에는 약해요.' },
   tank: { name: '주력전차', dom: 'land', tip: '정면 장갑이 두껍고 옆과 뒤가 약해요. 직접 맞붙어 거점을 빼앗는 주력.' },
   ifv: { name: '보병전투차', dom: 'land', tip: '거점을 두 배 빠르게 점령하고, 헬기도 쏠 수 있어요. 장갑은 얇아요.' },
   spg: { name: '자주포', dom: 'land', tip: '산 너머로 쏘는 곡사포. 아군이 적을 발견해 주어야 정확해요.' },
@@ -27,6 +29,7 @@ export const CLASSES = {
   fighter: { name: '전투기', dom: 'air', tip: '하늘을 잡는 기체. 적기를 먼저 떨어뜨리면 공습과 헬기가 자유로워져요.' },
   strike: { name: '공격기·폭격기', dom: 'air', tip: '지상 목표를 부수고 돌아가요. 적 방공이 살아 있으면 위험해요.' },
   heli: { name: '공격헬기', dom: 'air', tip: '언덕 뒤에 숨었다 대전차미사일을 쏴요. 기관포와 방공을 조심하세요.' },
+  thel: { name: '수송헬기', dom: 'air', tip: '보병 분대를 태우고 언덕과 바다를 넘어 내려놓은 뒤 돌아가요. 내릴 곳의 방공을 먼저 치우세요.' },
   dd: { name: '구축함·호위함', dom: 'sea', tip: '함대함미사일로 배를, 함포로 해안을 두드리고 넓은 하늘까지 지켜요. 잠수함을 조심하세요.' },
   lhd: { name: '상륙함', dom: 'sea', tip: '해안 가까이 멈추면 상륙정이 전차와 장갑차를 싣고 해변으로 달려가요. 호위함과 함께 움직이세요.' },
   sub: { name: '잠수함', dom: 'sea', tip: '적 소나 가까이 가기 전에는 보이지 않아요. 어뢰 두 발이면 큰 배도 흔들려요.' },
@@ -305,49 +308,50 @@ export const UNITS = {
     weapons: [w('헬파이어 미사일', 'agm', 'G', 560, 130, 112, 9, { acc: 0.9, ammo: 4, speed: 230, splash: 6 })], src: `${W}General_Atomics_MQ-9_Reaper`,
     spec: [['전장', '11 m'], ['날개폭', '20 m'], ['높이', '3.81 m'], ['최대이륙중량', '4.76 t'], ['엔진', 'TPE331 터보프롭 1기'], ['최고속도', '482 km/h'], ['체공시간', '27시간']],
     note: '사람이 타지 않고 하루 넘게 떠 있는 무인기. 지상 조종실에서 두 명이 다뤄요.', parts: [['c', '광학·적외선 카메라', [4.4, 1.0, 0]], ['s', '위성 안테나 덮개', [4.0, 2.2, 0]], ['p', '뒤쪽 프로펠러', [-5.1, 1.55, 0]], ['w', '길고 가는 날개', [0, 1.9, 6]]] }),
+  ...TROOPS, ...LIFT,
   ...SHIPS,
 }
 for (const [id, u] of Object.entries(UNITS)) u.id = id
 export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
-export const DECK_MAX = 10
+export const DECK_MAX = 12
 export const PRESETS = {
-  kor: { name: '한국군 합동전력', ids: ['k2', 'k21', 'k9', 'chunmoo', 'msam', 'kf21', 'f15k', 'ah64', 'f16', 'f35'] },
-  west: { name: '서방 연합', ids: ['m1', 'leo2', 'bradley', 'pzh', 'himars', 'patriot', 'f22', 'typhoon', 'a10', 'ah64'] },
-  east: { name: '유라시아 전력', ids: ['t90m', 't99a', 'k21', 'k9', 'chunmoo', 'pantsir', 'su57', 'j20', 'ka52', 'mq9'] },
+  kor: { name: '한국군 합동전력', ids: ['infkr', 'k2', 'k21', 'k9', 'chunmoo', 'msam', 'kf21', 'f15k', 'ah64', 'kuh', 'f16', 'f35'] },
+  west: { name: '서방 연합', ids: ['infus', 'm1', 'leo2', 'bradley', 'pzh', 'himars', 'patriot', 'f22', 'typhoon', 'a10', 'ah64', 'uh60'] },
+  east: { name: '유라시아 전력', ids: ['infru', 't90m', 't99a', 'k21', 'k9', 'chunmoo', 'pantsir', 'su57', 'j20', 'ka52', 'mq9'] },
 }
 // 대항군(가상 훈련 상대)이 쓰는 편성. 나라가 아니라 장비 묶음이다.
 export const FOE_DECKS = {
-  east: { name: '대항군 A형 (T-90M·99A식·Su-57)', ids: ['t90m', 't99a', 'bradley', 'k9', 'himars', 'pantsir', 'su35', 'su57', 'ka52', 'j20'] },
-  west: { name: '대항군 B형 (레오파르트·르클레르·타이푼)', ids: ['leo2', 'leclerc', 'bradley', 'pzh', 'himars', 'pantsir', 'typhoon', 'rafale', 'ah64', 'f16'] },
+  east: { name: '대항군 A형 (T-90M·99A식·Su-57)', ids: ['infru', 't90m', 't99a', 'bradley', 'k9', 'himars', 'pantsir', 'su35', 'su57', 'ka52', 'j20'] },
+  west: { name: '대항군 B형 (레오파르트·르클레르·타이푼)', ids: ['infde', 'uh60', 'leo2', 'leclerc', 'bradley', 'pzh', 'himars', 'pantsir', 'typhoon', 'rafale', 'ah64', 'f16'] },
 }
 
 // ---- 나라별 전력 ----
 // 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
 const FULL = {
-  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
-  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'tico', 'wasp', 'virginia', 'ohio'],
-  de: ['leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
-  fr: ['leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
-  il: ['merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
-  jp: ['type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15j', 'ah64', 'maya', 'osumi', 'taigei'],
-  ru: ['t90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'slava', 'kirov', 'gren', 'kilo', 'borei'],
-  cn: ['t99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan', 't094'],
+  kr: ['infkr', 'markr', 'ch47', 'uh60', 'kuh', 'k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
+  us: ['infus', 'marus', 'ch47', 'uh60', 'm1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'tico', 'wasp', 'virginia', 'ohio'],
+  de: ['infde', 'leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
+  fr: ['inffr', 'leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
+  il: ['infil', 'uh60', 'merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
+  jp: ['infjp', 'ch47', 'uh60', 'type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15j', 'ah64', 'maya', 'osumi', 'taigei'],
+  ru: ['infru', 't90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'slava', 'kirov', 'gren', 'kilo', 'borei'],
+  cn: ['infcn', 't99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan', 't094'],
 }
 export const ARMIES = {
   kr: { name: '대한민국', ids: FULL.kr }, us: { name: '미국', ids: FULL.us }, jp: { name: '일본', ids: FULL.jp }, cn: { name: '중국', ids: FULL.cn }, ru: { name: '러시아', ids: FULL.ru },
   de: { name: '독일', ids: FULL.de }, fr: { name: '프랑스', ids: FULL.fr }, il: { name: '이스라엘', ids: FULL.il },
-  gb: { name: '영국', ids: ['m270', 'typhoon', 'f35', 'ah64', 'mq9'] }, it: { name: '이탈리아', ids: ['pzh', 'm270', 'sampt', 'typhoon', 'f35', 'mq9', 'fremm', 't212'] },
+  gb: { name: '영국', ids: ['ch47', 'm270', 'typhoon', 'f35', 'ah64', 'mq9'] }, it: { name: '이탈리아', ids: ['ch47', 'pzh', 'm270', 'sampt', 'typhoon', 'f35', 'mq9', 'fremm', 't212'] },
   pl: { name: '폴란드', ids: ['k2', 'leo2', 'm1', 'k9', 'chunmoo', 'himars', 'patriot', 'f16', 'f35', 'ah64'] }, ua: { name: '우크라이나', ids: ['leo2', 'm1', 'bradley', 'caesar', 'pzh', 'himars', 'm270', 'patriot', 'sampt', 'f16'] },
-  no: { name: '노르웨이', ids: ['leo2', 'k9', 'chunmoo', 'f35'] }, fi: { name: '핀란드', ids: ['leo2', 'k9', 'm270', 'f35'] }, ro: { name: '루마니아', ids: ['m1', 'k9', 'himars', 'patriot', 'f16'] }, gr: { name: '그리스', ids: ['leo2', 'pzh', 'm270', 'patriot', 'f16', 'rafale', 'ah64', 'sonwonil'] },
-  tr: { name: '튀르키예', ids: ['leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['m1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['t90m', 'k9', 'smerch', 's400', 'rafale', 'ah64', 'mq9', 'kilo'] },
-  sa: { name: '사우디아라비아', ids: ['m1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['m1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
+  no: { name: '노르웨이', ids: ['leo2', 'k9', 'chunmoo', 'f35'] }, fi: { name: '핀란드', ids: ['leo2', 'k9', 'm270', 'f35'] }, ro: { name: '루마니아', ids: ['m1', 'k9', 'himars', 'patriot', 'f16'] }, gr: { name: '그리스', ids: ['ch47', 'leo2', 'pzh', 'm270', 'patriot', 'f16', 'rafale', 'ah64', 'sonwonil'] },
+  tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'ah64', 'mq9', 'kilo'] },
+  sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
 export function armyDeck(n, sea = true) {
   const ids = [...ARMIES[n].ids], ally = []
   const east = ['ru', 'cn', 'in'].includes(n)
-  const need = { tank: 'm1', ifv: east ? 'bmp3' : 'bradley', spg: east ? 'msta' : 'k9', sam: east ? 'pantsir' : 'patriot', fighter: east ? 'su35' : 'f16', heli: east ? 'ka52' : 'ah64', uav: 'mq9', tbm: null, ...(sea ? { dd: east ? 'gorshkov' : 'burke', lhd: east ? 'gren' : 'wasp', sub: east ? 'kilo' : 't212' } : {}) }
+  const need = { tank: 'm1', inf: east ? 'infru' : 'infus', ifv: east ? 'bmp3' : 'bradley', spg: east ? 'msta' : 'k9', sam: east ? 'pantsir' : 'patriot', fighter: east ? 'su35' : 'f16', heli: east ? 'ka52' : 'ah64', uav: 'mq9', tbm: null, ...(sea ? { dd: east ? 'gorshkov' : 'burke', lhd: east ? 'gren' : 'wasp', sub: east ? 'kilo' : 't212' } : {}) }
   for (const [c, id] of Object.entries(need)) if (id && !ids.some((q) => UNITS[q].cls === c)) { ids.push(id); ally.push(id) }
   return { ids: ids.filter((id) => sea || UNITS[id].dom !== 'sea').sort((a, b) => IDS.indexOf(a) - IDS.indexOf(b)), ally }
 }
