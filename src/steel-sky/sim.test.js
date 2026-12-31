@@ -189,3 +189,35 @@ test('보병은 거점을 점령하고, 엎드리면 철갑탄 피해를 덜 받
   u.moving = true; assert.ok(s.damage(t.d.weapons[0], t, u, true) > still)
   t.alive = false; run(s, 40); assert.equal(z.own === 0 || s.zones.find((q) => q.name === z.name).own === 0, true)
 })
+
+const war = (o = {}) => new Sim({ op: 'war', deck: armyDeck('kr', true).ids, foeDeck: armyDeck('ru', true).ids, seed: 3, ...o })
+test('병력 규모: 크게 고르면 양쪽이 똑같이 늘고, 휴대폰은 상한이 낮다', () => {
+  const n = war(), b = war({ scale: 'big' }), l = war({ scale: 'big', lean: true })
+  assert.ok(b.count(0) >= n.count(0) * 5); assert.equal(b.count(0), b.count(1)); assert.ok(b.sides[0].points >= n.sides[0].points * 4)
+  assert.ok(l.count(0) < b.count(0)); assert.ok(l.room(0) < b.room(0))
+  for (const u of b.units) assert.ok(u.sea || !b.map.wet(u.x, u.z), `${u.type}가 물에 서 있다`)
+})
+test('한꺼번에 부르기: 시설 단계와 보급 안에서 부르고 한 묶음이 된다', () => {
+  const s = war({ scale: 'big' }), p = s.sides[0].points, c = s.count(0), u = s.call(0, 'k2', 0, 0, 10)
+  assert.equal(s.count(0) - c, 5); assert.equal(s.sides[0].points, p - UNITS.k2.cost * 5)
+  assert.equal(s.units.filter((q) => q.grp === u.grp).length, 5); assert.equal(s.canCall(0, 'k2'), 'cool')
+})
+test('시설: 키우면 더 많이 부르고, 무너지면 줄고, 다시 지을 수 있다', () => {
+  const s = war({ scale: 'big' }); s.judge = () => {}; s.think = () => {}
+  assert.equal(s.limit(0, 'k2'), 5); assert.ok(s.build(0, 'plant')); assert.equal(s.canBuild(0, 'plant'), 'busy')
+  for (let i = 0; i < 15 * 21; i += 1) s.step()
+  assert.equal(s.lv(0, 'plant'), 2); assert.equal(s.limit(0, 'k2'), 8)
+  const b = s.bld(0, 'plant'); s.hurt(b, 1e5, { side: 1 }, { kind: 'bomb' })
+  assert.equal(s.limit(0, 'k2'), 1); assert.ok(s.events.some((e) => e.k === 'raze')); assert.ok(s.build(0, 'plant'))
+})
+test('시설: 적 포와 공격 명령으로 부술 수 있다', () => {
+  const s = war({ scale: 'normal' }); s.think = () => {}; s.judge = () => {}
+  const b = s.bld(1, 'plant'), u = [0, 1, 2].map((i) => s.spawn(0, 'k2', b.x - 220, b.z + i * 25, 0))
+  for (const q of u) s.orderAttack(q, b)
+  const hp = b.hp; for (let i = 0; i < 15 * 30; i += 1) s.step()
+  assert.ok(b.hp < hp || !b.alive)
+})
+test('시설 단계와 시작 보급을 밖에서 정할 수 있다', () => {
+  const s = war({ supply: [500, 40], bld: [{ camp: 3, plant: 0, depot: 2, base: 1 }, {}] })
+  assert.equal(s.sides[0].points, 500); assert.equal(s.lv(0, 'camp'), 3); assert.equal(s.lv(0, 'plant'), 0); assert.equal(s.lv(1, 'camp'), 1)
+})

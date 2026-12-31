@@ -234,7 +234,7 @@ export function squadModel(id) {
 }
 
 // ---- 전장 ----
-const RUN = ['run0', 'run1', 'run2', 'run3', 'run4', 'run5'], MAX = 160
+const RUN = ['run0', 'run1', 'run2', 'run3', 'run4', 'run5'], MAX = 420
 /** 살아 있는 모든 보병을 자세별로 모아 그린다 */
 export class TroopField {
   constructor(scene, matOf, hi) { this.scene = scene; this.matOf = matOf; this.hi = hi; this.sets = new Map(); this.o = new THREE.Object3D(); this.o.rotation.order = 'YXZ' }

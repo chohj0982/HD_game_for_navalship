@@ -8,7 +8,7 @@ globalThis.document ??= { createElement: () => { const g = g2d(), c = { width: 1
 const { CRAFT } = await import('./craft.js'), { DIMS } = await import('./dims.js'), { measure } = await import('./measure.js')
 const TOL = { L: 0.015, W: 0.015, H: 0.04 }
 // 아직 고치는 중인 기종. 고친 뒤 이름을 빼면 그때부터 어긋날 때 실패한다
-const TODO = new Set(['kf21', 'f35', 'f16', 'su35', 'a10', 'b2', 'mq9', 'ah64', 'ka52'])
+const TODO = new Set([])
 test('모든 기종에 공개 치수가 있다', () => assert.deepEqual(Object.keys(CRAFT).filter((k) => !DIMS[k]), []))
 for (const [id, c] of Object.entries(CRAFT)) test(`${id}: 길이·폭·높이가 공개 치수와 맞는다`, { todo: TODO.has(id) }, () => {
   const m = measure(c), bad = ['L', 'W', 'H'].filter((k, i) => Math.abs(m[k] / DIMS[id][i] - 1) > TOL[k])

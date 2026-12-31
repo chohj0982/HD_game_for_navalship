@@ -16,6 +16,9 @@ import { cfg } from './settings.js'
 import { rumble } from './pad.js'
 import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
+import { Herd } from './herd.js'
+import { Forts } from './forts.js'
+import { LEAN } from './device.js'
 import { armLook, launch, tracer, ease, fly, hit as strike, collide, underwater } from './arms.js'
 
 const MAN_SCALE = 1.35
@@ -63,6 +66,7 @@ export class World {
     this.ruin = new Ruin(this)
     this.burnMats = new Map()
     this.makePools()
+    this.herd = new Herd(this.scene); this.forts = new Forts(this); this.near = 1e9
     this.ready = true
     const b = sim.map.ports && sim.map.bases[0].sea ? { x: sim.map.ports[0].x + 120, z: sim.map.ports[0].z } : sim.map.bases[0]
     Object.assign(this.cam, { x: b.x + 190, z: b.z, yaw: 0, pitch: 0.42, d: 250 })
@@ -85,6 +89,7 @@ export class World {
     for (const m of this.missiles.values()) this.scene.remove(m.o)
     this.units.clear(); this.missiles.clear(); this.wrecks = []; this.falling = []; this.follow = null
     this.ruin?.dispose(); this.ruin = null
+    this.herd?.dispose(); this.herd = null; this.forts?.dispose(); this.forts = null
     this.troops?.dispose(); this.troops = null
     this.fx?.dispose(); this.scenery?.dispose()
     if (this.sun) { this.scene.remove(this.sun, this.sun.target); this.sun.dispose() }
@@ -178,6 +183,7 @@ export class World {
     const cp = this.camera.position
     this.troops ??= new TroopField(this.scene, (id) => { const q = matOf(id, this.high ? 1 : 0); if (q.envMap !== this.scene.environment) { q.envMap = this.scene.environment; q.envMapIntensity = this.scenery.sky.env * 1.75; q.needsUpdate = true } return q }, this.high)
     this.troops.begin(this.sim.t)
+    const top = this.high ? 18 : 6, ds = [] // 가장 가까운 몇 대만 자세한 모형으로 그린다
     for (const v of this.units.values()) {
       const { u, m } = v
       const vis = u.vis
@@ -191,7 +197,8 @@ export class World {
       if (sel) { v.ring.position.set(x, u.air ? y : m.ship ? 0.8 : y + 0.5, z); v.ring.scale.setScalar(R) }
       if (!m.root.visible) continue
       const d = Math.hypot(cp.x - x, cp.y - y, cp.z - z)
-      this.lod(v, this.high ? d < 260 : d < 60)
+      v.dc = d; if (!m.ship && !m.troop) ds.push(d)
+      this.lod(v, d < Math.min(this.high ? 260 : 60, this.near))
       m.root.position.set(x, y, z)
       if (m.troop) { this.troops.place(v, x, z, h, dt, this.sim.map, MAN_SCALE, cp, u.aim && this.sim.obj(u.aim.id)); continue }
       if (u.hp < u.max * 0.55) this.hurtSmoke(v, dt)
@@ -237,6 +244,17 @@ export class World {
       }
     }
     this.troops.end()
+    this.near = ds.length > top ? ds.sort((a, b) => a - b)[top] : 1e9
+    // 자세히 볼 필요가 없는 차량과 비행기는 같은 모양끼리 묶어 한 번에 그린다
+    this.herd.begin(this.camera)
+    for (const v of this.units.values()) {
+      const { m } = v
+      if (m.ship || m.troop) continue
+      if (v.hi || this.follow === v.u.id) { if (!m.root.parent) this.scene.add(m.root); continue }
+      if (m.root.parent) m.root.removeFromParent()
+      if (m.root.visible) this.herd.add(m, m.radius * UNIT_SCALE, v.dc > (LEAN ? 140 : 320))
+    }
+    this.herd.end()
   }
 
   /** 함정: 물결 따라 흔들리고 포탑이 표적을 본다 */
@@ -402,6 +420,7 @@ export class World {
         if (e.gun) fx.explode(e.x, e.y, e.z, 1.1, { air: true }); else { collide(fx, a, e.x, e.y, e.z, e.kind === 'tbm' ? 1.6 : 1, t); if (a.hit !== 'kinetic') fx.explode(e.x, e.y, e.z, e.kind === 'tbm' ? 1.7 : 1, { air: true }) }
         hear?.('boom', { x: e.x, y: e.y, z: e.z })
       } else if (e.k === 'kill') this.kill(e, hear)
+      else if (e.k === 'raze') this.forts.raze(e, hear)
       else if (e.k === 'flare') { const v = this.units.get(e.u); if (v) for (let i = 0; i < 7; i += 1) { const a = Math.random() * 6.28; fx.add(v.x, v.y - 1, v.z, { vx: Math.cos(a) * 14, vy: -3 - Math.random() * 6, vz: Math.sin(a) * 14, g: -5, drag: 0.6, s0: 3.2, s1: 1.4, life: 2.1, tile: 3, add: 1, c: [9, 7, 4.6], a: 1 }); fx.add(v.x, v.y, v.z, { vx: Math.cos(a) * 12, vy: -3, vz: Math.sin(a) * 12, drag: 0.8, s0: 1, s1: 6, life: 2.6, c: [0.9, 0.9, 0.92], a: 0.4, tile: 1 }) } } else if (e.k === 'cap') hear?.(e.side ? 'lost' : 'cap', null)
     }
   }
@@ -429,9 +448,11 @@ export class World {
   }
 
   kill(e, hear) {
+    if (e.hq) { const b = this.sim.map.bases[e.side], p = { x: b.x, y: this.sim.map.height(b.x, b.z), z: b.z }; this.fx.explode(p.x + 60, p.y + 5, p.z, 3.4, { snow: this.snow }); this.bump(p, 6); hear?.('kill', p) }
     const v = this.units.get(e.u)
     if (!v) return
     const { fx } = this, u = v.u, m = v.m
+    if (!m.root.parent) this.scene.add(m.root)
     const p = { x: u.x, y: u.y, z: u.z }
     this.units.delete(e.u); this.scene.remove(v.ring)
     if (m.ship) { this.ruin.ship(v, e, hear); return }
@@ -512,7 +533,7 @@ export class World {
       return false
     })
     this.marks = this.marks.filter((q) => { q.t += dt; q.o.scale.setScalar(16 - q.t * 14); q.o.material.opacity = Math.max(0, 1 - q.t / 0.7); if (q.t > 0.7) { this.scene.remove(q.o); return false } return true })
-    this.ruin.frame(dt, this.time)
+    this.ruin.frame(dt, this.time); this.forts.frame(dt)
     this.moveCamera(camDt)
     const oc = this.scenery.ocean
     if (oc) { const l = []; for (const v of this.units.values()) if (v.m.root.visible && v.m.ship && (!v.m.sub || v.u.v > 1)) l.push({ x: v.x, z: v.z, h: v.u.h, v: v.m.sub ? v.u.v * 0.35 : Math.max(1.2, v.u.v), len: v.m.sub ? v.m.length * 0.2 : v.m.length, beam: v.m.sub ? 2 : v.m.beam }); l.sort((a, b) => Math.hypot(a.x - this.cur.x, a.z - this.cur.z) - Math.hypot(b.x - this.cur.x, b.z - this.cur.z)); oc.ships(l) }

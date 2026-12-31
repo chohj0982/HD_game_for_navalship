@@ -5,7 +5,7 @@ import { Studio } from './studio.js'
 import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
 import { armed, canLoad, counts, racks, style, used, STYLES } from './loadout.js'
-import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, OLD, armyDeck } from './data.js'
+import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, SCALES, ARMIES, OLD, armyDeck } from './data.js'
 import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
 import { classIcon } from './icons.js'
@@ -22,13 +22,14 @@ const touch = matchMedia('(pointer:coarse)').matches
 
 // ---- 저장 ----
 const KEY = 'steel-sky-v1'
-const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false, loads: {} }
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false, loads: {}, scale: 'big' }
 try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
 save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
 if (!OPS[save.op]) save.op = 'first'
 if (!ARMIES[save.mine]) save.mine = 'kr'
 if (!ARMIES[save.rival]) save.rival = 'ru'
 if (!FOE_DECKS[save.foe]) save.foe = 'east'
+if (!SCALES[save.scale]) save.scale = 'big'
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* 저장소 없음 */ } }
 
 // ---- 그리기 ----
@@ -222,6 +223,7 @@ const screens = {
       <div class="ops">${Object.entries(OPS).map(([k, o]) => `<button data-op="${k}" aria-pressed="${k === save.op}" class="${o.sky}"><b>${o.name}</b><span>${kinds[o.kind]} · 난도 ${o.difficulty}</span>${starRow(save.stars[k] ?? 0)}</button>`).join('')}</div>
       <div class="brief"><div><h3>${op.name}</h3><p>${op.text}</p><p>${op.tip}</p></div>
         <div class="set">${op.nations ? `<label>우리 나라<select id="mine">${pick(save.mine)}</select></label><label>상대 나라<select id="rival">${pick(save.rival)}</select></label>` : ''}<label ${op.nations ? 'hidden' : ''}>상대<select id="foe">${Object.entries(FOE_DECKS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></label>
+        ${save.op === 'first' ? '' : `<div class="scale" role="group" aria-label="병력 규모"><b>병력 규모</b><div class="pre">${Object.entries(SCALES).map(([k, s]) => `<button data-scale="${k}" aria-pressed="${k === save.scale}">${s.name}</button>`).join('')}</div><small>${SCALES[save.scale].text}. 시작 보급 ${Math.round(op.start * SCALES[save.scale].start)}, 부대 ${KIND === 'phone' ? SCALES[save.scale].lean : SCALES[save.scale].cap}개까지. 적도 똑같이 늘어나요.</small></div>`}
         <label class="tick"><input type="checkbox" id="easy" ${save.easy ? 'checked' : ''}>쉬운 난도 (적 증원과 명중률이 줄어요)</label>${op.nations && (OLD[save.mine] || OLD[save.rival]) ? `<label class="tick"><input type="checkbox" id="old" ${save.old ? 'checked' : ''}>퇴역함도 함께 (물러난 군함이 다시 나와요)</label>` : ''}</div>
         <button class="main" id="start" ${land || op.nations ? '' : 'disabled'}>출격</button></div>
       ${op.nations ? `<div class="deck"><h3>${ARMIES[save.mine].name} 전력</h3><p>실제로 쓰거나 도입 계약을 맺은 장비 가운데 이 게임에 있는 것들이에요. 빈 병종은 연합이 빌려줘요.</p><div class="group solo"><div>${army.ids.map((id) => `<div class="card"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}${army.ally.includes(id) ? '<small>연합 지원</small>' : UNITS[id].old ? '<small>퇴역함</small>' : ''}</b><em>${UNITS[id].cost}</em></div>`).join('')}</div></div></div>` : ''}
@@ -233,6 +235,7 @@ const screens = {
     $('#foe').value = save.foe; $('#foe').onchange = (e) => { save.foe = e.target.value; keep() }
     if (op.nations) for (const k of ['mine', 'rival']) $(`#${k}`).onchange = (e) => { save[k] = e.target.value; again() }
     if ($('#old')) $('#old').onchange = (e) => { save.old = e.target.checked; again() }
+    $('.scale')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.scale = b.dataset.scale; again() } })
     $('#easy').onchange = (e) => { save.easy = e.target.checked; keep() }
     const again = () => { const y = ui.scrollTop; keep(); screens.plan(); ui.scrollTop = y }
     $('.ops').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.op = b.dataset.op; again() } }
@@ -303,7 +306,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   hud?.dispose(); hud = null
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   world.nations = op.nations ? [save.mine, save.rival] : null
-  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
+  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
   mode = 'battle'; go('battle')

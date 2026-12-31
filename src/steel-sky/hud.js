@@ -1,5 +1,5 @@
 // 전투 화면: 부대 표지, 작은 지도, 증원 카드, 선택과 명령(마우스·터치·키보드)
-import { UNITS, CLASSES } from './data.js'
+import { UNITS, CLASSES, BUILDS } from './data.js'
 import { HALF, SIZE } from './terrain.js'
 import { badge, SIDE_COL, classIcon } from './icons.js'
 import { sfx } from './sound.js'
@@ -9,17 +9,18 @@ import { padOn } from './pad.js'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
 const LETTER = 'ABCDEFG'
+const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기' }
 
 export class Hud {
   constructor(o) {
     Object.assign(this, o)
     this.sel = new Set(); this.arm = null; this.box = null; this.hover = null; this.multi = false
-    this.keys = new Set(); this.ptr = new Map(); this.t = 0; this.pings = []
+    this.qty = this.sim.K.army ? 5 : 1; this.keys = new Set(); this.ptr = new Map(); this.t = 0; this.pings = []
     this.g = this.over.getContext('2d')
     this.off = new AbortController()
     this.dom(); this.map(); this.bind()
     this.steps = this.first ? this.lesson() : []
-    this.hint(this.steps[0]?.text ?? this.sim.op.tip, this.steps.length ? 0 : 9)
+    this.hint(this.steps[0]?.text ?? (this.sim.K.army && this.sim.grps.size ? `기지 앞에 부대가 모여 있어요. 부대 묶음을 누르고 땅을 ${this.touch ? '눌러' : '오른쪽 클릭해'} 보내세요.${this.touch ? '' : ` ${this.sim.op.tip}`}` : this.sim.op.tip), this.steps.length ? 0 : 9)
   }
 
   $(q) { return this.root.querySelector(q) }
@@ -33,15 +34,43 @@ export class Hud {
       <ol class="feed" aria-live="polite"></ol><p class="hint" hidden></p>
       <canvas class="mini" width="320" height="320" aria-label="작전 지도"></canvas>
       <div class="info" hidden></div>
-      <div class="tools"><button id="box" aria-pressed="false">묶음 선택</button><button id="all">지상 전체</button>${sim.map.sea ? '<button id="fleet">함대 전체</button>' : ''}</div>
-      <div class="cards"><div class="pts"><b></b><span>보급</span></div>${deck.length > 10 ? `<div class="tabs" role="group" aria-label="카드 묶음">${[['land', '육군'], ['sea', '해군'], ['air', '공군']].filter(([k]) => deck.some((id) => UNITS[id].dom === k)).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div>` : ''}<div class="row">${deck.map((id, i) => `<button data-id="${id}" title="${UNITS[id].name}: ${CLASSES[UNITS[id].cls].tip}"><img alt="" data-th="${id}" src="${this.thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name.split(' ').slice(0, 2).join(' ')}</b><em>${UNITS[id].cost}</em><kbd>${(i + 1) % 10}</kbd><i></i></button>`).join('')}</div></div>
+      <div class="grps" role="group" aria-label="부대 묶음" hidden></div><section class="works" aria-label="기지 시설" hidden></section>
+      <div class="tools"><button id="box" aria-pressed="false">묶음 선택</button><button id="all">지상 전체</button>${sim.map.sea ? '<button id="fleet">함대 전체</button>' : ''}${sim.bld(0, 'camp') ? '<button id="works" aria-expanded="false">기지 시설</button>' : ''}</div>
+      <div class="cards"><div class="pts"><b></b><span>보급</span></div><div class="qty" role="group" aria-label="한 번에 부를 수">${[1, 5, 10].map((n) => `<button data-n="${n}" aria-pressed="${n === this.qty}">×${n}</button>`).join('')}</div>${deck.length > 10 ? `<div class="tabs" role="group" aria-label="카드 묶음">${[['land', '육군'], ['sea', '해군'], ['air', '공군']].filter(([k]) => deck.some((id) => UNITS[id].dom === k)).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div>` : ''}<div class="row">${deck.map((id, i) => `<button data-id="${id}" title="${UNITS[id].name}: ${CLASSES[UNITS[id].cls].tip}"><img alt="" data-th="${id}" src="${this.thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name.split(' ').slice(0, 2).join(' ')}</b><em>${UNITS[id].cost}</em><kbd>${(i + 1) % 10}</kbd><i></i></button>`).join('')}</div></div>
       <div class="tip" hidden></div><p class="alarm" hidden role="alert"></p>`
     this.ui.append(r)
+    if (innerWidth <= 700) r.querySelector('.tools').append(r.querySelector('.qty')) // 좁은 화면에서는 카드 자리를 넓힌다
     this.mini = this.$('.mini'); this.mg = this.mini.getContext('2d')
     this.cards = [...r.querySelectorAll('.cards .row button')]
     this.shown = this.cards
     const tabs = r.querySelector('.tabs')
     if (tabs) { this.tab(sim.op.sea === 'west' ? 'sea' : 'land'); tabs.onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); this.tab(b.dataset.tab) } } }
+  }
+
+  /** 함께 부른 부대 묶음 목록. 누르면 묶음 전체를 고르고 그쪽을 비춘다 */
+  groups() {
+    const { sim } = this, box = this.$('.grps'), M = new Map()
+    for (const u of sim.units) if (u.alive && u.side === 0 && u.grp && !u.exit) { const g = M.get(u.grp); if (g) g.push(u); else M.set(u.grp, [u]) }
+    const h = [...M].map(([id, l]) => { const g = sim.grps.get(id), hp = l.reduce((a, u) => a + u.hp / u.max, 0) / l.length, on = l.every((u) => this.sel.has(u.id)); return `<button data-g="${id}" aria-pressed="${on}"><img alt="" src="${classIcon(g.cls)}"><b>${SHORT[g.cls] ?? ''}${g.no}</b><em>×${l.length}</em><i style="width:${Math.round(hp * 20) * 5}%"></i>${l.some((u) => u.hit && sim.t - u.hit < 4) ? '<u></u>' : ''}</button>` }).join('')
+    if (h !== this.gh) { this.gh = h; const x = box.scrollLeft, y = box.scrollTop; box.innerHTML = h; box.hidden = !h; box.scrollLeft = x; box.scrollTop = y }
+  }
+  pickGroup(id, look) {
+    const l = this.sim.units.filter((u) => u.alive && u.side === 0 && u.grp === id && !u.exit); if (!l.length) return
+    this.select(l)
+    if (look) { const C = this.world.cam; this.world.follow = null; C.x = l.reduce((a, u) => a + u.x, 0) / l.length; C.z = l.reduce((a, u) => a + u.z, 0) / l.length }
+  }
+
+  /** 기지 시설: 짓기, 키우기, 상태 */
+  works(open) {
+    const box = this.$('.works'), { sim } = this, b0 = this.$('#works')
+    if (open !== undefined) { box.hidden = !open; b0?.setAttribute('aria-expanded', open); this.wh = '' }
+    if (box.hidden) return
+    const now = (k, l) => ({ camp: `한 번에 ${BUILDS.camp.limit[l]}개 분대`, plant: `한 번에 ${BUILDS.plant.limit[l]}대`, depot: `수입 ${Math.round(BUILDS.depot.gain[l] * 100)}%, 재보급 ${Math.round(BUILDS.depot.fill[l] * 100)}%`, base: `부대 상한 ${Math.round((sim.lean ? sim.K.lean : sim.K.cap) * BUILDS.base.room[l])}, 비행기 ${BUILDS.base.limit[l]}대씩` }[k])
+    const h = `<header><h3>기지 시설</h3><button data-x aria-label="닫기">닫기</button></header>${Object.entries(BUILDS).map(([k, q]) => {
+      const b = sim.bld(0, k), l = b.alive ? b.lv : 0, why = sim.canBuild(0, k), c = sim.buildCost(b), p = b.work ? Math.round((sim.t - b.work.t0) / b.work.T * 20) * 5 : 0
+      return `<div class="${l ? '' : 'lost'}"><h4>${q.name}<span>${l ? `${l}단계` : b.work ? '짓는 중' : '무너짐'}</span></h4><p>${q.does}. ${now(k, l)}</p><span class="hp"><i style="width:${b.alive ? Math.round(b.hp / b.max * 50) * 2 : 0}%"></i></span>${b.work ? `<button disabled><i style="width:${p}%"></i>${l ? '키우는 중' : '짓는 중'} ${p}%</button>` : why === 'max' ? '<button disabled>최고 단계</button>' : `<button data-b="${k}" class="${why ? 'no' : ''}">${l ? '키우기' : '다시 짓기'} · 보급 ${c}</button>`}</div>`
+    }).join('')}`
+    if (h !== this.wh) { this.wh = h; box.innerHTML = h }
   }
 
   /** 카드가 많을 때 육·해·공으로 나눠 보여 준다 */
@@ -96,6 +125,7 @@ export class Hud {
         const v = this.names?.get(e.u)
         if (v && e.side === 0) { this.say(`${v.name} 손실`, 1); this.pings.push({ x: v.x, z: v.z, t: 0 }) } else if (v?.vis) this.say(`적 ${v.name} 격파`, 0)
       } else if (e.k === 'wave') { if (!e.side) this.say('상륙정이 해변으로 출발했어요', 0); else this.say('적 상륙정이 다가와요', 1) } else if (e.k === 'drop') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name}, 헬기에서 내렸어요`, 0) } else if (e.k === 'land-unit') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name} 상륙`, 0) } else if (e.k === 'tbm' && e.side) { this.alarm(`탄도미사일 접근 ${Math.round(e.T)}초`); this.pings.push({ x: e.x, z: e.z, t: 0 }); sfx('alarm') } else if (e.k === 'intercept' && e.kind !== 'asm') this.say(e.side ? `적이 ${e.kind === 'tbm' ? '탄도' : '순항'}미사일을 요격했어요` : `${e.kind === 'tbm' ? '탄도' : '순항'}미사일 요격 성공`, e.side ? 1 : 0)
+      else if (e.k === 'raze') { this.say(`${e.side ? '적 ' : ''}${BUILDS[e.bld].name}, 무너졌어요`, e.side ? 0 : 1); if (!e.side) this.pings.push({ x: e.x, z: e.z, t: 0 }) } else if (e.k === 'built' && !e.side) this.say(`${BUILDS[e.bld].name} ${e.lv}단계 완성`, 0)
       else if (e.k === 'rtb') { const v = this.names?.get(e.u); if (v) this.say(`${v.name}, 임무를 마치고 돌아가요`) }
     }
     this.names = new Map(sim.units.map((u) => [u.id, { name: u.d.name, x: u.x, z: u.z, vis: u.vis }]))
@@ -118,9 +148,12 @@ export class Hud {
     return b
   }
 
+  /** 화면에서 적 시설 표지를 눌렀는가 */
+  fort(px, py) { return this.sim.blds.find((b) => b.side === 1 && b.alive && b.scr?.ok && Math.hypot(b.scr.x - px, b.scr.y - py) < (this.touch ? 30 : 22)) ?? null }
+
   order(px, py, quick) {
     const us = this.picked(); if (!us.length) return
-    const foe = this.at(px, py, 1)
+    const foe = this.at(px, py, 1) ?? this.fort(px, py)
     if (foe) { for (const u of us) if (u.w.some((w) => this.sim.canHit(w.q, foe))) this.sim.orderAttack(u, foe); else this.sim.orderMove(u, foe.x, foe.z, true); this.world.mark(foe.x, foe.z, 0xff6a50); sfx('order'); return }
     const p = this.world.pick(px, py)
     if (p) this.send(us, p.x, p.z, !quick)
@@ -131,7 +164,8 @@ export class Hud {
     const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length
     const a = Math.atan2(z - cz, x - cx), sx = -Math.sin(a), sz = Math.cos(a)
     us.filter((u) => u.sea).forEach((u, i, l) => { const c = i - (l.length - 1) / 2; this.sim.orderMove(u, x + sx * c * 150, z + sz * c * 150, fight) })
-    const land = us.filter((u) => !u.air && !u.sea).sort((p, q) => (p.x * sx + p.z * sz) - (q.x * sx + q.z * sz)), per = Math.min(5, Math.ceil(Math.sqrt(land.length * 2)))
+    const N = us.length
+    const land = us.filter((u) => !u.air && !u.sea).sort((p, q) => (p.x * sx + p.z * sz) - (q.x * sx + q.z * sz)), per = Math.min(N > 24 ? 12 : N > 12 ? 8 : 5, Math.ceil(Math.sqrt(land.length * 2)))
     land.forEach((u, i) => { const r = Math.floor(i / per), n = Math.min(per, land.length - r * per), c = i % per - (n - 1) / 2; const back = r * 30 + (u.cls === 'spg' || u.cls === 'mlrs' || u.cls === 'sam' ? 0 : 0); this.sim.orderMove(u, x + sx * c * 28 - Math.cos(a) * back, z + sz * c * 28 - Math.sin(a) * back, fight) })
     us.filter((u) => u.air).forEach((u, i) => this.sim.orderMove(u, x + sx * i * 40, z + sz * i * 40, true))
     this.world.mark(x, z, fight ? 0x7fd0ff : 0xd8f5a0); sfx('order')
@@ -142,7 +176,7 @@ export class Hud {
     if (why) return this.say(why === 'points' ? '보급이 모자라요' : why === 'cool' ? '아직 준비 중이에요' : why === 'sea' ? '이 전장에는 바다가 없어요' : '부대가 가득 찼어요')
     if (x === undefined && UNITS[id].dom === 'sea') { const E = this.sim.zones.find((q) => q.sea); x = E.x - 120; z = E.z }
     if (x === undefined) { const own = this.sim.zones.filter((q) => q.own === 0).sort((a, b) => b.x - a.x)[0] ?? this.sim.zones.slice().sort((a, b) => a.x - b.x)[0]; x = own.x - 60; z = own.z }
-    const u = this.sim.call(0, id, x, z)
+    const u = this.sim.call(0, id, x, z, this.qty)
     if (u) { sfx('call'); this.world.mark(x, z, 0x7fd0ff) }
     if (this.sim.canCall(0, id)) this.setArm(null)
   }
@@ -161,6 +195,10 @@ export class Hud {
     this.$('#all').onclick = () => this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && !u.air && !u.sea))
     if (this.$('#fleet')) this.$('#fleet').onclick = () => this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && u.sea && u.cls !== 'craft'))
     this.$('#box').onclick = () => { this.multi = !this.multi; this.$('#box').setAttribute('aria-pressed', this.multi) }
+    this.$('.qty').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sfx('ui'); this.qty = Number(b.dataset.n); this.root.querySelectorAll('.qty button').forEach((q) => q.setAttribute('aria-pressed', q === b)) }
+    on(this.$('.grps'), 'click', (e) => { const b = e.target.closest('button'); if (b) this.pickGroup(Number(b.dataset.g), true) })
+    if (this.$('#works')) this.$('#works').onclick = () => { sfx('ui'); this.works(this.$('.works').hidden) }
+    on(this.$('.works'), 'click', (e) => { const b = e.target.closest('button'); if (!b) return; sfx('ui'); if ('x' in b.dataset) return this.works(false); const k = b.dataset.b; if (!k) return; if (this.sim.canBuild(0, k) === 'points') this.say('보급이 모자라요'); else this.sim.build(0, k); this.works() })
     this.$('.cards .row').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id; if (this.arm === id) { this.setArm(null); this.call(id) } else { sfx('ui'); this.setArm(id); this.hint(`${UNITS[id].name}: 보낼 땅을 ${this.touch ? '누르세요' : '클릭하세요'}. 카드를 한 번 더 누르면 앞 거점으로 바로 가요.`, 5) } }
 
     const mini = (e) => { const r = this.mini.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * SIZE - HALF, (e.clientY - r.top) / r.height * SIZE - HALF] }
@@ -224,6 +262,7 @@ export class Hud {
       case 'order': return this.sel.size ? this.order(cx, cy) : this.say('먼저 부대를 고르세요')
       case 'ground': return this.$('#all').click()
       case 'fleet': return this.$('#fleet')?.click()
+      case 'works': return this.$('#works')?.click()
       case 'same': { const t = new Set(this.picked().map((u) => u.type)); if (t.size) this.select(mine((u) => t.has(u.type))); return }
       case 'stop': return this.picked().forEach((u) => this.sim.orderStop(u))
       case 'home': return this.picked().forEach((u) => this.sim.orderReturn(u))
@@ -256,6 +295,7 @@ export class Hud {
     if (mine) {
       const now = performance.now()
       if (this.lastTap?.id === mine.id && now - this.lastTap.t < 380) this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && u.type === mine.type))
+      else if (mine.grp && !shift && !(this.sel.has(mine.id) && this.sel.size > 1)) this.pickGroup(mine.grp) // 묶음 가운데 하나를 누르면 묶음 전체, 한 번 더 누르면 그 하나만
       else this.select([mine], shift)
       this.lastTap = { id: mine.id, t: now }
       return
@@ -297,7 +337,7 @@ export class Hud {
     if (st?.ok()) { this.steps.shift(); this.hint(this.steps[0]?.text ?? '') } else if (this.t > this.hintT) this.hint(this.steps[0]?.text ?? '')
     if (this.alarmT && this.t > this.alarmT) { this.alarmT = 0; this.$('.alarm').hidden = true }
     this.draw(dt)
-    if (this.t > (this.uiT ?? 0)) { this.uiT = this.t + 0.2; this.status(); this.panel(); this.miniMap() }
+    if (this.t > (this.uiT ?? 0)) { this.uiT = this.t + 0.2; this.status(); this.panel(); this.miniMap(); this.groups(); this.works() }
   }
 
   status() {
@@ -311,8 +351,9 @@ export class Hud {
     else h = `<b class="us">사령부</b><span class="bar"><i style="width:${Math.max(0, sim.hq.hp / sim.hq.max * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span>`
     if (h !== this.sh) this.$('.score').innerHTML = this.sh = h
     this.$('.pts b').textContent = Math.floor(s.points)
+    this.$('.pts span').textContent = `부대 ${sim.count(0)}/${sim.room(0)}`
     for (const c of this.cards) {
-      const id = c.dataset.id, d = UNITS[id], cd = Math.max(0, (s.cool[id] ?? 0) - sim.t) / (d.dom === 'air' ? 22 : d.dom === 'sea' ? 30 : d.cls === 'tbm' ? 40 : 7)
+      const id = c.dataset.id, d = UNITS[id], cd = Math.max(0, (s.cool[id] ?? 0) - sim.t) / (s.wait?.[id] ?? 7)
       c.classList.toggle('no', s.points < d.cost); c.lastElementChild.style.height = `${Math.max(cd * 100, s.points < d.cost ? (1 - s.points / d.cost) * 100 : 0)}%`
     }
   }
@@ -351,23 +392,35 @@ export class Hud {
     })
     // 경로
     for (const u of this.picked()) if (u.path.length) { const e = u.path[u.path.length - 1], a = world.units.get(u.id)?.scr, b = world.project(e[0], sim.map.surf(e[0], e[1]) + 1, e[1]); if (a?.ok && b.ok) { g.setLineDash([5, 6]); g.lineWidth = 1.4; g.strokeStyle = 'rgba(140,208,255,.6)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]) } }
-    // 부대 표지
+    // 시설 표지
+    for (const b of sim.blds) {
+      const p = world.project(b.x, b.y + 24, b.z); b.scr = p; p.ok = p.ok && p.x > -40 && p.x < this.w + 40
+      if (!p.ok || close) continue
+      const col = SIDE_COL[b.side], t = `${BUILDS[b.bld].name}${b.alive ? ` ${b.lv}` : ''}`
+      g.font = '600 12px "IBM Plex Sans KR",sans-serif'; const w = g.measureText(t).width + 14
+      g.globalAlpha = b.alive || b.work ? 1 : 0.55; g.fillStyle = 'rgba(17,20,14,.8)'; g.fillRect(p.x - w / 2, p.y - 10, w, 20); g.fillStyle = col; g.fillRect(p.x - w / 2, p.y + 8, w * (b.work ? (sim.t - b.work.t0) / b.work.T : b.alive ? b.hp / b.max : 0), 2.5); g.fillStyle = '#ece6d2'; g.fillText(t, p.x, p.y); g.globalAlpha = 1
+    }
+    // 부대 표지. 많이 모이면 묶음마다 하나로 줄이고 수를 적는다
     const small = this.w < 700, S = small ? 11 : 12.5
     const vs = [...world.units.values()].filter((v) => v.u.alive && v.x !== undefined)
-    const placed = []
+    const placed = [], many = world.cam.d > (small ? 170 : 260) && vs.length > 24, led = new Map()
+    if (many) for (const v of vs) { const u = v.u, k = u.grp && !u.air ? `g${u.grp}` : null; if (!k || v.show < 0.3) continue; const L = led.get(k); if (L) { L.n += 1; L.hp += u.hp / u.max; L.x += v.x; L.z += v.z } else led.set(k, { v, n: 1, hp: u.hp / u.max, x: v.x, z: v.z }) }
     for (const v of vs) {
       const u = v.u, up = u.sub ? 14 : u.sea ? (u.cls === 'craft' ? 14 : 38) : (u.air ? 9 : 8) * 1.5
       const q = world.project(v.x, v.y + 1.5, v.z); v.scr = q
       const t = world.project(v.x, v.y + up, v.z); q.bx = t.x; q.by = t.y - S - 5
       q.ok = q.ok && t.x > -30 && t.x < this.w + 30 && t.y > -30 && t.y < this.h + 30
       if (!q.ok || v.show < 0.3) continue
+      const L = many && u.grp && !u.air ? led.get(`g${u.grp}`) : null
+      if (L && L.v !== v) { if (!close) { g.globalAlpha = 0.85 * v.show; g.fillStyle = this.sel.has(u.id) ? '#fff' : SIDE_COL[u.side]; g.beginPath(); g.arc(q.bx, q.by + S, 2.2, 0, 7); g.fill(); g.globalAlpha = 1 } continue }
       for (const o of placed) if (Math.abs(o.bx - q.bx) < S * 1.7 && Math.abs(o.by - q.by) < S * 1.25) q.by = o.by - S * 1.3
       placed.push(q)
       if (close) continue
       const sel = this.sel.has(u.id)
       g.globalAlpha = v.show
       badge(g, q.bx, q.by, S, u.side, u.cls, { sel })
-      const w = S * 1.76, k = u.hp / u.max, y = q.by + S * (u.side ? 0.95 : 0.76)
+      if (L && L.n > 1) { g.fillStyle = 'rgba(17,20,14,.9)'; g.fillRect(q.bx + S * 0.7, q.by - S * 1.05, 16, 13); g.fillStyle = '#fff'; g.font = '700 11px "IBM Plex Sans KR",sans-serif'; g.fillText(L.n, q.bx + S * 0.7 + 8, q.by - S * 1.05 + 7) }
+      const w = S * 1.76, k = L ? L.hp / L.n : u.hp / u.max, y = q.by + S * (u.side ? 0.95 : 0.76)
       if (k < 0.995 || sel) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(q.bx - w / 2, y, w, 3.5); g.fillStyle = k > 0.55 ? '#9ad65c' : k > 0.28 ? '#ffc53d' : '#ff5a46'; g.fillRect(q.bx - w / 2, y, w * k, 3.5) }
       g.globalAlpha = 1
     }
@@ -389,6 +442,7 @@ export class Hud {
     g.drawImage(this.base, 0, 0, N, N)
     sim.zones.forEach((z, i) => { const c = z.own < 0 ? '#ece6d2' : SIDE_COL[z.own]; g.beginPath(); g.arc(X(z.x), X(z.z), z.r / SIZE * N, 0, 7); g.globalAlpha = 0.35; g.fillStyle = c; g.fill(); g.globalAlpha = 1; g.lineWidth = 2.5; g.strokeStyle = c; g.stroke(); g.fillStyle = '#fff'; g.font = '700 20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(LETTER[i], X(z.x), X(z.z)) })
     sim.map.bases.forEach((b, s) => { if (b.sea) return; g.fillStyle = SIDE_COL[s]; g.fillRect(X(b.x) - 6, X(b.z) - 6, 12, 12); g.strokeStyle = '#11140e'; g.lineWidth = 2; g.strokeRect(X(b.x) - 6, X(b.z) - 6, 12, 12) })
+    for (const b of sim.blds) if (b.alive) { g.fillStyle = SIDE_COL[b.side]; g.globalAlpha = 0.75; g.fillRect(X(b.x) - 3.5, X(b.z) - 3.5, 7, 7); g.globalAlpha = 1 }
     for (const u of sim.units) { if (!u.alive || !u.vis) continue; const x = clamp(X(u.x), 5, N - 5), z = clamp(X(u.z), 5, N - 5); g.fillStyle = this.sel.has(u.id) ? '#fff' : SIDE_COL[u.side]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5; if (u.air) { g.save(); g.translate(x, z); g.rotate(u.h); g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, 6); g.lineTo(-3, 0); g.lineTo(-6, -6); g.closePath(); g.fill(); g.stroke(); g.restore() } else if (u.sea && u.cls !== 'craft') { g.save(); g.translate(x, z); g.rotate(u.h); g.beginPath(); g.moveTo(11, 0); g.lineTo(3, 4); g.lineTo(-9, 4); g.lineTo(-9, -4); g.lineTo(3, -4); g.closePath(); g.fill(); g.stroke(); g.restore() } else { g.beginPath(); g.arc(x, z, 4.8, 0, 7); g.fill(); g.stroke() } }
     for (const p of this.pings) { g.beginPath(); g.arc(X(p.x), X(p.z), 6 + (p.t % 1) * 16, 0, 7); g.strokeStyle = '#ff5a46'; g.lineWidth = 2.5; g.stroke() }
     const c = world.cur, l = clamp(c.d * 0.62, 60, 900) / SIZE * N; g.save(); g.translate(X(c.x), X(c.z)); g.rotate(c.yaw); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-l * 0.55, -l * 0.42); g.lineTo(l * 0.8, -l * 0.85); g.lineTo(l * 0.8, l * 0.85); g.lineTo(-l * 0.55, l * 0.42); g.closePath(); g.stroke(); g.restore()

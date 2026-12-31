@@ -403,6 +403,21 @@ export function armyDeck(n, sea = true, old = false) {
   return { ids: ids.filter((id) => sea || UNITS[id].dom !== 'sea').sort((a, b) => IDS.indexOf(a) - IDS.indexOf(b)), ally }
 }
 
+/** 병력 규모. start·income: 보급 배수, cap·lean: 진영별 부대 상한(컴퓨터·휴대폰), sea: 함정 상한, army: 상한 가운데 처음부터 있는 몫, cool: 재주문 대기, kill: 격파 점수 배수, build: 시설 비용 배수 */
+export const SCALES = {
+  normal: { name: '보통', text: '부대 하나하나를 손으로 움직이는 규모', start: 1, income: 1, cap: 32, lean: 28, sea: [7, 7], army: 0, guard: 1, cool: 1, kill: 1, build: 1, prep: 0 },
+  big: { name: '대규모', text: '전차대와 함대를 통째로 움직이는 규모', start: 5, income: 3, cap: 100, lean: 46, sea: [11, 8], army: 0.55, guard: 2, cool: 0.55, kill: 0.4, build: 2, prep: 20 },
+  all: { name: '총동원', text: '전선을 가득 메우는 가장 큰 규모', start: 10, income: 5, cap: 150, lean: 64, sea: [14, 10], army: 0.6, guard: 3, cool: 0.4, kill: 0.26, build: 3, prep: 25 },
+}
+/** 전장 안의 생산·지원 시설. limit: 단계별로 한 번에 부를 수 있는 부대 수, pace: 단계별 재주문 대기 배수 */
+export const BUILDS = {
+  camp: { name: '훈련소', does: '보병과 해병대를 길러요', limit: [1, 5, 8, 10], pace: [2.2, 1, 0.75, 0.55], hp: 700 },
+  plant: { name: '군수공장', does: '전차, 장갑차, 포, 방공, 미사일을 만들어요', limit: [1, 5, 8, 10], pace: [2.2, 1, 0.75, 0.55], hp: 1000 },
+  depot: { name: '보급창', does: '보급 수입과 창고, 탄약·연료 재보급을 맡아요', gain: [0.65, 1, 1.25, 1.5], hold: [0.6, 1, 1.4, 1.8], fill: [0.5, 1, 1.6, 2.2], fuel: [0.8, 1, 1.12, 1.25], hp: 800 },
+  base: { name: '군사기지', does: '부대 상한과 비행기·함정 출동을 늘려요', limit: [1, 2, 4, 6], sea: [1, 1, 2, 3], pace: [1.8, 1, 0.8, 0.6], room: [0.75, 1, 1.2, 1.4], hp: 1200 },
+}
+export const BUILD_COST = [30, 45, 75]
+
 export const OPS = {
   first: { name: '첫 출동', kind: 'conquest', sky: 'field', seed: 11, time: 420, goal: 220, start: 45, income: 1.0, foe: 0.5, zones: 3, difficulty: 1,
     text: '계곡의 거점 세 곳을 먼저 차지하세요. 이동, 공격, 증원을 배우는 작전이에요.', tip: '전차로 앞을 막고 보병전투차로 거점을 빠르게 점령해 보세요.' },
