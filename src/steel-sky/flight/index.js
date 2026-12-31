@@ -126,23 +126,23 @@ class Sim3 {
       <div class="fs-tabs" role="group" aria-label="기종 갈래">${GROUPS.map(([n], i) => `<button data-g="${i}" aria-pressed="${i === p.grp}">${n}</button>`).join('')}</div>
       <div class="fs-list" role="group" aria-label="기종">${GROUPS[p.grp][1].map((id) => `<button data-c="${id}" aria-pressed="${id === p.craft}">${nameOf(CRAFT[id])}</button>`).join('')}</div>
       <p class="fs-info">${noteOf(c)}</p>
+      <button class="fs-ld" data-x="load">${this.loadLine()}</button>
       <div class="fs-form">
         ${livs ? `<label style="grid-column:1/-1">항공사<select data-s="liv">${opt(livs, this.livKey())}</select></label>` : ''}
         <label>출발 공항<select data-s="dep">${opt(A, p.dep)}</select></label><label>도착 공항<select data-s="arr">${opt(A, p.arr)}</select></label>
         </div><div class="fs-form t"><label>시작 위치<select data-s="start">${opt(Object.entries(STARTS), p.start)}</select></label><label>시간<select data-s="time">${opt(Object.entries(TIMES).map(([k, v]) => [k, v.name]), p.time)}</select></label>
         <label>날씨<select data-s="wx">${opt(Object.entries(WEATHER).map(([k, v]) => [k, v.name]), p.wx)}</select></label>
       </div>
-      <button class="fs-ld" data-x="load">${this.loadLine()}</button>
       <div class="fs-start"><button class="go" data-x="go">직접 조종하기</button><button data-x="auto">자동항법으로 가기</button></div>
       <p class="fs-credit">지형 AWS Terrain Tiles · 위성사진 Copernicus Sentinel-2, ESA WorldCover 2021(CC BY 4.0) · 공항 OurAirports, © OpenStreetMap contributors(ODbL), Overture Maps. 항공사 이름과 도장은 각 회사의 상표이며 이 게임과 제휴 관계가 아니에요.</p></section>`)
     this.lay.append(m); this.$('.fs-list').scrollTop = scr
     m.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return
-      if (b.dataset.g) { p.grp = +b.dataset.g; if (!GROUPS[p.grp][1].includes(p.craft)) p.craft = GROUPS[p.grp][1][0]; this.save(); this.setup(); this.drawMenu(); this.$(`[data-g="${p.grp}"]`).focus() }
+      if (b.dataset.g) { p.grp = +b.dataset.g; if (!GROUPS[p.grp][1].includes(p.craft)) p.craft = GROUPS[p.grp][1][0]; this.save(); this.setup(); this.drawMenu(); this.$(`[data-g="${p.grp}"]`).focus({ preventScroll: true }) }
       if (b.dataset.c) { p.craft = b.dataset.c; this.save(); this.setup(); this.drawMenu(); this.$(`[data-c="${p.craft}"]`).focus({ preventScroll: true }) }
       const x = b.dataset.x; if (x === 'exit') this.exit(); if (x === 'go') this.begin(false); if (x === 'auto') this.begin(true); if (x === 'set') this.settings(() => this.drawMenu()); if (x === 'load') this.loads()
     }
-    m.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; const v = e.target.value; if (k === 'liv') p.liv[p.craft] = v; else p[k] = v; if (k === 'dep' && p.arr === v) p.arr = v === 'RKPK' ? 'RKPC' : 'RKPK'; if (k === 'arr' && p.dep === v) p.dep = v === 'RKPK' ? 'RKPC' : 'RKPK'; this.save(); if (k === 'time' || k === 'wx') this.applySky(); else this.setup(); this.drawMenu(); this.$(`[data-s="${k}"]`)?.focus() }
+    m.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; const v = e.target.value; if (k === 'liv') p.liv[p.craft] = v; else p[k] = v; if (k === 'dep' && p.arr === v) p.arr = v === 'RKPK' ? 'RKPC' : 'RKPK'; if (k === 'arr' && p.dep === v) p.dep = v === 'RKPK' ? 'RKPC' : 'RKPK'; this.save(); if (k === 'time' || k === 'wx') this.applySky(); else this.setup(); this.drawMenu(); this.$(`[data-s="${k}"]`)?.focus({ preventScroll: true }) }
   }
   /** 고른 기종의 연료·승객·화물 */
   loadOf(c = CRAFT[this.pick.craft]) { return fit(c, { ...standard(c), ...this.pick.load[c.id] }, 'fuel').load }
@@ -160,7 +160,7 @@ class Sim3 {
       d.querySelector('.ldm').textContent = cut ? '최대이륙중량을 넘지 않는 만큼만 실었어요.' : ''
     }
     d.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; const r = fit(c, { ...l, [k]: +e.target.value }, k); l = r.load; show(r.cut) })
-    d.addEventListener('click', (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'std') { l = standard(c); show() } if (x === 'ok') { this.pick.load[c.id] = l; this.save(); this.setup(); this.drawMenu(); this.$('.fs-ld')?.focus() } })
+    d.addEventListener('click', (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'std') { l = standard(c); show() } if (x === 'ok') { this.pick.load[c.id] = l; this.save(); this.setup(); this.drawMenu(); this.$('.fs-ld')?.focus({ preventScroll: true }) } })
     show()
   }
   livKey() { const c = CRAFT[this.pick.craft], L = listOf(c.id, c.maker, set.get('real')).map(([k]) => k), v = this.pick.liv[c.id]; return L.includes(v) ? v : L.includes(DEFAULT[c.id]) ? DEFAULT[c.id] : L[0] }
@@ -282,7 +282,7 @@ class Sim3 {
   card(h, wide) {
     this.lay.innerHTML = ''; const c = html(`<section class="fs-card${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${h}</section>`); this.lay.append(c)
     c.addEventListener('click', (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'resume') this.resume(); if (x === 'again') this.begin(this.wasAuto); if (x === 'menu') this.menu(); if (x === 'exit') this.exit(); if (x === 'set') this.settings(() => this.pause()); if (x === 'on') { this.result = 'seen'; this.resume() } if (x === 'turn') { const p = this.pick; [p.dep, p.arr] = [p.arr, p.dep]; p.start = 'rwy'; this.begin(false) } })
-    c.querySelector('.go')?.focus(); return c
+    c.querySelector('.go')?.focus({ preventScroll: true }); return c
   }
 
   // ---- 설정 ----
@@ -320,7 +320,7 @@ class Sim3 {
     c.onpointerup = (e) => { P.delete(e.pointerId); if (moved > 7) return; const x = this.mv.x + (e.clientX - this.w / 2) / this.mv.k, z = this.mv.z + (e.clientY - this.h / 2) / this.mv.k; const a = Object.values(APT).find((q) => Math.hypot(q.x - x, q.z - z) * this.mv.k < 26); if (a) { this.homeArr = prefArr(a.id); this.replan(this.ap.route?.via ?? []) } else this.replan([...(this.ap.route?.via ?? []), { x, z }].slice(-6)) }
     c.onpointercancel = (e) => P.delete(e.pointerId)
     c.onwheel = (e) => { e.preventDefault(); const k = clamp(this.mv.k * Math.exp(-e.deltaY * 0.0014), 0.0008, 0.12), x = (e.clientX - this.w / 2), y = (e.clientY - this.h / 2); this.mv.x += x / this.mv.k - x / k; this.mv.z += y / this.mv.k - y / k; this.mv.k = k }
-    m.querySelector('.go').focus()
+    m.querySelector('.go').focus({ preventScroll: true })
   }
   mapSize() { const c = this.map.querySelector('canvas'); c.width = this.w * this.ok; c.height = this.h * this.ok }
   closeMap() { this.map?.remove(); this.map = null; this.mapHold = false }
