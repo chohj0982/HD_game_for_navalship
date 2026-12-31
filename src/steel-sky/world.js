@@ -1,9 +1,6 @@
 // 전장 화면: 시뮬레이션 상태를 3D로 옮긴다. 카메라, 부대 모델, 발사·폭발, 잔해.
 import * as THREE from 'three'
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { cinema } from './cine.js'
 import { buildScenery } from './scenery.js'
 import { Fx } from './fx.js'
 import { assemble, modelOf, flameTick } from './models.js'
@@ -13,6 +10,8 @@ import { HALF } from './terrain.js'
 import { TICK } from './sim.js'
 import { assembleShip } from './ships.js'
 import { shotAt, COLD } from './naval.js'
+import { cfg } from './settings.js'
+import { rumble } from './pad.js'
 import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
 
@@ -25,7 +24,8 @@ const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI)
 function missileGeo(len, r) { const b = new Bag(true); store(b, 0, 0, 0, len, r, { mid: true, fins: 0.9, band: false }); return b.build() }
 
 export class World {
-  constructor(renderer, { high = true } = {}) {
+  constructor(renderer, { q = 2 } = {}) {
+    const high = q >= 2; this.q = q
     this.renderer = renderer; this.high = high
     this.scene = new THREE.Scene()
     this.camera = new THREE.PerspectiveCamera(42, 1, 1, 16000)
@@ -45,7 +45,7 @@ export class World {
     this.renderer.toneMappingExposure = sky.expo
     const sun = new THREE.DirectionalLight(sky.sunCol, sky.sunI)
     sun.castShadow = true
-    sun.shadow.mapSize.setScalar(this.high ? 4096 : 1536)
+    sun.shadow.mapSize.setScalar([1024, 1536, 4096, 4096][this.q]); if (!this.q) sun.castShadow = false
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5; sun.shadow.radius = 1.6
     this.sun = sun; this.sunDir = sky.sun.clone()
     this.scene.add(sun, sun.target)
@@ -88,9 +88,7 @@ export class World {
     this.camera.updateProjectionMatrix()
     this.composer?.dispose(); this.composer = null
     if (!this.high) return
-    const c = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 }))
-    c.setPixelRatio(pr); c.setSize(w, h)
-    c.addPass(new RenderPass(this.scene, this.camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.22, 0.55, 1.6)); c.addPass(new OutputPass())
+    const sky = this.scenery.sky, c = cinema(this.renderer, this.scene, this.camera, w, h, pr, { q: this.q, sun: this.sunDir, sunCol: sky.sunCol, sky: this.sim.op.sky, dens: sky.dens })
     this.composer = c
   }
 
@@ -398,7 +396,7 @@ export class World {
     hear?.('boom', { x: e.x, y: 0, z: e.z })
   }
 
-  bump(p, k) { const d = this.camera.position.distanceTo(p); this.shake = Math.min(3.4, this.shake + k * 170 / (d + 60)) }
+  bump(p, k) { const d = this.camera.position.distanceTo(p); const s = k * 170 / (d + 60); this.shake = Math.min(3.4, this.shake + s); if (s > 0.5) rumble(s * 0.35, 120 + s * 90) }
 
   burnt(type) {
     if (!this.burnMats.has(type)) { const m = assemble(type, { hi: false, quality: this.high ? 1 : 0 }).mat.clone(); const src = assemble(type, { hi: false, quality: this.high ? 1 : 0 }).mat; m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.defines = { ...src.defines }; const u = {}; for (const [k, q] of Object.entries(src.userData.u)) u[k] = { value: q.value }; u.uBurn = { value: 0.86 }; const orig = src.onBeforeCompile; m.onBeforeCompile = (sh, r) => { orig(sh, r); Object.assign(sh.uniforms, u) }; this.burnMats.set(type, m) }
@@ -523,7 +521,7 @@ export class World {
     let y = k.y + Math.sin(k.pitch) * k.d
     y = Math.max(y, m.surf(x, z) + 3.5)
     this.shake *= Math.exp(-dt * 5)
-    const q = this.shake * Math.min(1, k.d / 90)
+    const q = this.shake * Math.min(1, k.d / 90) * cfg.shake / 100
     this.camera.position.set(x + (Math.random() - 0.5) * q, y + (Math.random() - 0.5) * q, z + (Math.random() - 0.5) * q)
     this.focus = (this._fo ??= V()).set(k.x, k.y, k.z)
     this.camera.lookAt(this.focus)

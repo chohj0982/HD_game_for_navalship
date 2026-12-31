@@ -1,9 +1,8 @@
 // 전장 소리(WebAudio 합성, 외부 음원 없음)
-const KEY = 'steel-sky-sound'
-let ctx = null, out = null, on = true, noiseBuf = null
-try { on = localStorage.getItem(KEY) !== '0' } catch { /* 저장소 없음 */ }
-export const soundOn = () => on
-export function setSound(v) { on = v; try { localStorage.setItem(KEY, v ? '1' : '0') } catch { /* 저장소 없음 */ } if (on) sfx('ui') }
+import { cfg } from './settings.js'
+
+let ctx = null, out = null, bus = null, fight = null, bell = null, noiseBuf = null
+const MENU = new Set(['ui', 'order', 'call', 'alarm', 'cap', 'lost', 'win', 'lose'])
 
 function audio() {
   if (!ctx) {
@@ -12,6 +11,7 @@ function audio() {
     ctx = new C()
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5
     out = ctx.createGain(); out.gain.value = 0.75; out.connect(comp).connect(ctx.destination)
+    fight = ctx.createGain(); bell = ctx.createGain(); fight.connect(out); bell.connect(out)
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
     const d = noiseBuf.getChannelData(0)
     for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1
@@ -26,21 +26,23 @@ function noise({ dur, gain, f0, f1 = f0, type = 'lowpass', q = 0.7, delay = 0, a
   const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q
   f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur)
   const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 1.5, dur + 0.05)
+  s.connect(f).connect(g).connect(bus); s.start(t, Math.random() * 1.5, dur + 0.05)
 }
 function tone({ f0, f1 = f0, dur, gain, type = 'sine', delay = 0 }) {
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain()
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(18, f1), t + dur)
   g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-  o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02)
+  o.connect(g).connect(bus); o.start(t); o.stop(t + dur + 0.02)
 }
 
 const last = {}
 const GAP = { gun: 0.07, shell: 0.05, hit: 0.05, dirt: 0.08, boom: 0.06, missile: 0.09, rocket: 0.07, arc: 0.07, kill: 0.1 }
 /** near: 0(아주 멀다)~1(바로 옆) */
 export function sfx(name, near = 1) {
-  if (!on || near < 0.03 || document.hidden) return
+  if (!cfg.master || near < 0.03 || document.hidden || !cfg[MENU.has(name) ? 'menu' : 'fight']) return
   if (!audio()) return
+  out.gain.value = 0.94 * cfg.master / 100; fight.gain.value = cfg.fight / 100; bell.gain.value = cfg.menu / 100
+  bus = MENU.has(name) ? bell : fight
   const now = ctx.currentTime
   if (now - (last[name] ?? -9) < (GAP[name] ?? 0)) return
   last[name] = now

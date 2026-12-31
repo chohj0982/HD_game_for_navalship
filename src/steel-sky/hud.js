@@ -2,7 +2,9 @@
 import { UNITS, CLASSES } from './data.js'
 import { HALF, SIZE } from './terrain.js'
 import { badge, SIDE_COL, classIcon } from './icons.js'
-import { sfx, soundOn, setSound } from './sound.js'
+import { sfx } from './sound.js'
+import { cfg, ACTIONS, PAD_NAMES, actionOf, keyOf, keyName, padOf } from './settings.js'
+import { padOn } from './pad.js'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
@@ -188,7 +190,7 @@ export class Hud {
       if (!p.moved || p.dead) return
       const boxing = p.type === 'mouse' ? p.b === 0 && !this.world.follow : this.multi
       if (boxing) this.box = [p.x0, p.y0, p.x, p.y]
-      else if (p.b === 1 || this.world.follow) { C.yaw += dx * 0.005; C.pitch = clamp(C.pitch + dy * 0.004, 0.1, 1.45); this.world.chase = false } else this.pan(-dx, -dy)
+      else if (p.b === 1 || this.world.follow) { C.yaw += dx * 0.005 * cfg.rot / 100; C.pitch = clamp(C.pitch + dy * 0.004 * cfg.rot / 100 * (cfg.invert ? -1 : 1), 0.1, 1.45); this.world.chase = false } else this.pan(-dx, -dy)
     })
     const up = (e) => {
       const p = this.ptr.get(e.pointerId); if (!p) return
@@ -198,14 +200,50 @@ export class Hud {
       this.tap(p.x, p.y, p.b, p.type !== 'mouse', e.shiftKey)
     }
     on(el, 'pointerup', up); on(el, 'pointercancel', up)
-    on(el, 'wheel', (e) => { e.preventDefault(); C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * 0.0014), this.world.follow ? 20 : 34, 1500) }, { passive: false })
+    on(el, 'wheel', (e) => { e.preventDefault(); C.d = clamp(C.d * Math.exp(clamp(e.deltaY, -120, 120) * 0.0014 * cfg.zoom / 100), this.world.follow ? 20 : 34, 1500) }, { passive: false })
     on(window, 'keydown', (e) => {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return
       if (this.ui.querySelector('.menu,.result')) { if (e.code === 'Escape' && this.ui.querySelector('.menu')) this.menu(false); return }
+      if (document.querySelector('.setup')) return
       const k = e.code
-      if (k === 'Space') { e.preventDefault(); this.control.pause(); this.hint(this.control.paused ? '멈췄어요. 멈춘 동안에도 명령할 수 있어요. 스페이스바로 이어 가요.' : '', 0) } else if (/^Digit/.test(k)) { const i = (Number(k[5]) + 9) % 10; this.shown[i]?.click() } else if (k === 'Escape') { if (this.arm) this.setArm(null); else if (this.world.follow) this.followOne(); else if (this.sel.size) this.select([]); else this.menu(true) } else if (k === 'KeyF') this.followOne(false); else if (k === 'KeyC') this.followOne(true); else if (k === 'KeyH') this.picked().forEach((u) => this.sim.orderStop(u)); else if (k === 'KeyR') this.picked().forEach((u) => this.sim.orderReturn(u)); else if (k === 'KeyG') this.$('#all').click(); else if (k === 'KeyB') this.$('#fleet')?.click(); else if (k === 'Tab' && this.tabK) { e.preventDefault(); const t = [...this.root.querySelectorAll('.tabs button')].map((b) => b.dataset.tab); this.tab(t[(t.indexOf(this.tabK) + 1) % t.length]) } else this.keys.add(k)
+      if (/^Digit/.test(k)) return this.shown[(Number(k[5]) + 9) % 10]?.click()
+      if (k === 'Escape') return this.act('back', true)
+      const a = actionOf(k)
+      if (a) { if (['Tab', 'Space'].includes(k) || /^(Alt|F\d)/.test(k)) e.preventDefault(); if (!e.repeat) this.act(a, true) } else this.keys.add(k)
     })
-    on(window, 'keyup', (e) => this.keys.delete(e.code)); on(window, 'blur', () => this.keys.clear())
+    this.pad = { act: (a, d) => this.act(a, d, true), axis: (...v) => this.axis(...v) }
+    on(window, 'keyup', (e) => { this.keys.delete(e.code); const a = actionOf(e.code); if (a) this.keys.delete(a) }); on(window, 'blur', () => this.keys.clear())
+  }
+
+  /** 키보드와 게임패드가 함께 쓰는 동작 */
+  act(a, down, pad) {
+    if (!down) return this.keys.delete(a)
+    const mine = (f) => this.sim.units.filter((u) => u.alive && u.side === 0 && f(u)), cx = this.w / 2, cy = this.h / 2
+    switch (a) {
+      case 'pick': return this.tap(cx, cy, 0, false, false)
+      case 'order': return this.sel.size ? this.order(cx, cy) : this.say('먼저 부대를 고르세요')
+      case 'ground': return this.$('#all').click()
+      case 'fleet': return this.$('#fleet')?.click()
+      case 'same': { const t = new Set(this.picked().map((u) => u.type)); if (t.size) this.select(mine((u) => t.has(u.type))); return }
+      case 'stop': return this.picked().forEach((u) => this.sim.orderStop(u))
+      case 'home': return this.picked().forEach((u) => this.sim.orderReturn(u))
+      case 'follow': return this.followOne(false)
+      case 'chase': return this.followOne(true)
+      case 'tab': { if (!this.tabK) return; const t = [...this.root.querySelectorAll('.tabs button')].map((b) => b.dataset.tab); this.setArm(null); return this.tab(t[(t.indexOf(this.tabK) + 1) % t.length]) }
+      case 'prev': case 'next': { const n = this.shown.length, i = this.shown.findIndex((c) => c.dataset.id === this.arm), c = this.shown[i < 0 ? (a === 'next' ? 0 : n - 1) : (i + (a === 'next' ? 1 : n - 1)) % n]; if (!c) return; sfx('ui'); this.setArm(c.dataset.id); c.scrollIntoView({ block: 'nearest', inline: 'center' }); return this.hint(`${UNITS[this.arm].name} · 보급 ${UNITS[this.arm].cost}. ${pad ? '조준점을 보낼 땅에 맞추고 고르기 단추를 누르세요.' : '보낼 땅을 클릭하세요.'}`, 5) }
+      case 'speed': return this.$('#speed').click()
+      case 'pause': this.control.pause(); return this.hint(this.control.paused ? `멈췄어요. 멈춘 동안에도 명령할 수 있어요. ${pad ? PAD_NAMES[padOf('pause')] ?? '' : keyName(keyOf('pause'))} 단추로 이어 가요.` : '', 0)
+      case 'back': if (this.arm) this.setArm(null); else if (this.world.follow) this.followOne(); else if (this.sel.size) this.select([]); else if (!pad) this.menu(true); return
+      case 'menu': return this.menu(true)
+      default: return this.keys.add(a)
+    }
+  }
+
+  /** 게임패드 스틱: 왼쪽은 이동, 오른쪽은 회전과 각도 */
+  axis(lx, ly, rx, ry, dt) {
+    const C = this.world.cam, r = cfg.rot / 100
+    if (lx || ly) this.pan(lx * dt * 700 * cfg.pan / 100, ly * dt * 600 * cfg.pan / 100)
+    if (rx || ry) { C.yaw += rx * dt * 1.9 * r; C.pitch = clamp(C.pitch + ry * dt * 1.1 * r * (cfg.invert ? -1 : 1), 0.1, 1.45); if (rx) this.world.chase = false }
   }
 
   pan(dx, dy) { const C = this.world.cam, k = C.d * 0.0016 / 1, c = Math.cos(C.yaw), s = Math.sin(C.yaw); const f = -dy * k / Math.max(0.45, Math.sin(C.pitch)), r = dx * k; this.world.follow = null; this.world.chase = false; C.x += c * f - s * r; C.z += s * f + c * r }
@@ -231,14 +269,17 @@ export class Hud {
     this.control.pause(open)
     if (!open) return
     const m = document.createElement('section'); m.className = 'menu'; m.role = 'dialog'
-    const keys = this.touch
-      ? [['부대 고르기', '부대 표지를 누르기, 두 번 누르면 같은 무기 모두'], ['이동·공격', '부대를 고른 뒤 땅이나 적을 누르기'], ['지도 움직이기', '한 손가락으로 끌기'], ['확대·회전·각도', '두 손가락으로 벌리기, 돌리기, 위아래로 밀기'], ['여러 부대', '묶음 선택을 켜고 끌기']]
-      : [['부대 고르기', '클릭, 끌어서 묶기, 두 번 클릭하면 같은 무기 모두'], ['이동하며 공격', '오른쪽 클릭 (Shift를 누르면 멈추지 않고 이동)'], ['지도 움직이기', 'W A S D, 방향키, 오른쪽 버튼으로 끌기'], ['회전·각도', 'Q, E 또는 가운데 버튼으로 끌기'], ['확대', '휠'], ['무기 부르기', '숫자 1~0 다음 땅 클릭'], ['따라가기 · 추격 시점', 'F · C'], ['정지 · 항공기 귀환', 'H · R'], ['지상 전체 · 함대 전체', 'G · B'], ['육군·해군·공군 카드', 'Tab'], ['잠깐 멈추고 명령', '스페이스바']]
-    m.innerHTML = `<div><h2>잠깐 멈춤</h2><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="go"><button class="main" id="m-go">계속하기</button><button id="m-s">소리: ${soundOn() ? '켬' : '끔'}</button><button id="m-re">처음부터</button><button id="m-out">작전 나가기</button></div></div>`
+    const K = (a) => keyName(keyOf(a)), P = (a) => PAD_NAMES[padOf(a)] ?? '없음'
+    const keys = padOn()
+      ? [['이동 · 회전과 각도', '왼쪽 스틱 · 오른쪽 스틱'], ...['pick', 'order', 'back', 'zoomIn', 'zoomOut', 'prev', 'next', 'tab', 'ground', 'fleet', 'follow', 'stop', 'pause'].map((a) => [ACTIONS.find((q) => q.id === a).name, P(a)])]
+      : this.touch
+        ? [['부대 고르기', '부대 표지를 누르기, 두 번 누르면 같은 무기 모두'], ['이동·공격', '부대를 고른 뒤 땅이나 적을 누르기'], ['지도 움직이기', '한 손가락으로 끌기'], ['확대·회전·각도', '두 손가락으로 벌리기, 돌리기, 위아래로 밀기'], ['여러 부대', '묶음 선택을 켜고 끌기']]
+        : [['부대 고르기', '클릭, 끌어서 묶기, 두 번 클릭하면 같은 무기 모두'], ['이동하며 공격', '오른쪽 클릭 (Shift를 누르면 멈추지 않고 이동)'], ['지도 움직이기', `${['up', 'left', 'down', 'right'].map(K).join(' ')}, 화살표, 오른쪽 버튼으로 끌기`], ['회전·각도', `${K('rotL')}, ${K('rotR')} 또는 가운데 버튼으로 끌기`], ['확대', `휠 또는 ${K('zoomIn')}, ${K('zoomOut')}`], ['무기 부르기', '숫자 1~0 다음 땅 클릭'], ['따라가기 · 추격 시점', `${K('follow')} · ${K('chase')}`], ['정지 · 항공기 귀환', `${K('stop')} · ${K('home')}`], ['지상 전체 · 함대 전체', `${K('ground')} · ${K('fleet')}`], ['육군·해군·공군 카드', K('tab')], ['잠깐 멈추고 명령', K('pause')]]
+    m.innerHTML = `<div><h2>잠깐 멈춤</h2><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="go"><button class="main" id="m-go">계속하기</button><button id="m-s">설정</button><button id="m-re">처음부터</button><button id="m-out">작전 나가기</button></div></div>`
     this.ui.append(m)
     const q = (i) => m.querySelector(i)
     q('#m-go').onclick = () => this.menu(false); q('#m-go').focus()
-    q('#m-s').onclick = () => { setSound(!soundOn()); q('#m-s').textContent = `소리: ${soundOn() ? '켬' : '끔'}` }
+    q('#m-s').onclick = () => this.control.setup({ onClose: () => { if (m.isConnected) this.menu(true) } })
     q('#m-re').onclick = () => { this.menu(false); this.control.restart() }; q('#m-out').onclick = () => { this.menu(false); this.control.quit() }
   }
 
@@ -246,9 +287,11 @@ export class Hud {
   frame(dt) {
     this.t += dt
     const C = this.world.cam, K = this.keys
-    const px = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0), py = (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0) - (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0)
-    if (px || py) this.pan(px * dt * 620, py * dt * 520)
-    if (K.has('KeyQ')) C.yaw -= dt * 1.2; if (K.has('KeyE')) C.yaw += dt * 1.2
+    const k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0), E = cfg.edge && this.mouse && !this.ptr.size && document.hasFocus() ? this.mouse : null
+    const px = k('right', 'ArrowRight') - k('left', 'ArrowLeft') + (E ? (E[0] > this.w - 6) - (E[0] < 6) : 0), py = k('down', 'ArrowDown') - k('up', 'ArrowUp') + (E ? (E[1] > this.h - 6) - (E[1] < 6) : 0)
+    if (px || py) this.pan(px * dt * 620 * cfg.pan / 100, py * dt * 520 * cfg.pan / 100)
+    C.yaw += (k('rotR') - k('rotL')) * dt * 1.2 * cfg.rot / 100
+    const z = k('zoomOut') - k('zoomIn'); if (z) C.d = clamp(C.d * Math.exp(z * dt * 1.5 * cfg.zoom / 100), this.world.follow ? 20 : 34, 1500)
     for (const id of this.sel) { const u = this.sim.byId?.get(id) ?? this.sim.units.find((q) => q.id === id); if (!u || !u.alive || u.exit) this.sel.delete(id) }
     const st = this.steps[0]
     if (st?.ok()) { this.steps.shift(); this.hint(this.steps[0]?.text ?? '') } else if (this.t > this.hintT) this.hint(this.steps[0]?.text ?? '')
@@ -331,6 +374,10 @@ export class Hud {
     // 화면 밖 전투 알림
     this.pings = this.pings.filter((p) => { p.t += 0.016; return p.t < 4 })
     if (this.box) { const [a, b, c, d] = this.box; g.fillStyle = 'rgba(87,178,255,.13)'; g.strokeStyle = '#8fd0ff'; g.lineWidth = 1.4; g.fillRect(a, b, c - a, d - b); g.strokeRect(a, b, c - a, d - b) }
+    if (padOn()) { // 게임패드 조준점
+      const x = this.w / 2, y = this.h / 2, f = this.at(x, y), c = f ? SIDE_COL[f.side] : this.arm ? '#ff8a3d' : '#ece6d2'
+      g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.55)'; for (const w of [4, 2]) { g.lineWidth = w; if (w === 2) g.strokeStyle = c; g.beginPath(); g.arc(x, y, 15, 0, 7); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + a * 11, y + b * 11); g.lineTo(x + a * 22, y + b * 22) } g.stroke() }
+    }
     // 마우스 설명
     const tip = this.$('.tip'), h = this.mouse && !this.box && !close ? this.at(...this.mouse) : null
     document.body.classList.toggle('aim', Boolean(h?.side === 1 && this.sel.size))

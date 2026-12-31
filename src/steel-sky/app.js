@@ -8,7 +8,10 @@ import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES
 import { Hud } from './hud.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
-import { sfx, soundOn, setSound } from './sound.js'
+import { sfx } from './sound.js'
+import { cfg, onSetting, openSettings, settingsOpen, addTab } from './settings.js'
+import { pollPad } from './pad.js'
+import { SIDE_COL } from './icons.js'
 
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)]
 const ui = $('#ui'), view = $('#view'), labels = $('#labels'), loadBox = $('#load')
@@ -16,7 +19,7 @@ const touch = matchMedia('(pointer:coarse)').matches
 
 // ---- 저장 ----
 const KEY = 'steel-sky-v1'
-const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', high: !touch, seen: false }
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false }
 try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
 save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
 if (!OPS[save.op]) save.op = 'first'
@@ -33,11 +36,12 @@ try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerP
 }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18
+const high = () => cfg.q >= 2
 
 let mode = 'studio', screen = 'title', scale = 1
 let studio = null, world = null, sim = null, hud = null, paused = false, speed = 1, acc = 0
 const size = { w: 0, h: 0 }
-const ratio = () => Math.min(devicePixelRatio || 1, save.high ? 1.75 : 1.4) * scale
+const ratio = () => Math.min(devicePixelRatio || 1, [1, 1.4, 1.75, 2][cfg.q]) * (cfg.res / 100) * scale
 
 function studioArea() {
   // 도감에서는 글 패널을 뺀 자리에 모델을 놓는다
@@ -49,7 +53,7 @@ function resize() {
   const pr = ratio()
   renderer.setPixelRatio(pr); renderer.setSize(size.w, size.h, false)
   if (mode === 'studio' && studio) {
-    studio.high = save.high; if (!save.high) studio.composer = null
+    studio.high = high(); if (!high()) studio.composer = null
     studio.resize(size.w, size.h, pr)
     const [l, r] = studioArea(), tall = size.w <= 860 && size.h >= 480, dy = tall ? size.h * (screen === 'armory' ? 0.21 : 0.17) : screen === 'armory' && size.h < 480 ? 34 : 0
     const c = studio.camera
@@ -72,6 +76,7 @@ const pose = () => {
 // 느린 기기에서는 해상도를 스스로 낮춘다
 let slow = 0, frames = 0
 function adapt(ms) {
+  if (!cfg.auto) { if (scale !== 1) { scale = 1; resize() } return }
   slow += ms; frames += 1
   if (frames < 70 && slow < 5000) return
   const avg = slow / frames; slow = frames = 0
@@ -84,7 +89,10 @@ function loop(now) {
   const raw = now - last; last = now
   const dt = Math.min(0.1, raw / 1000)
   if (document.hidden) return
+  fps(raw)
+  pollPad(dt, { root: padRoot, battle: mode === 'battle' && hud && !ui.querySelector('.menu,.result') ? hud.pad : null, back: padBack })
   if (raw < 1500 && !loadBox.classList.contains('on')) adapt(raw)
+  view.style.filter = cfg.bright === 100 ? '' : `brightness(${cfg.bright / 100})`
   if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
     if (!paused && !sim.over) {
       acc += dt * speed
@@ -123,11 +131,20 @@ function show(id) {
 }
 
 const starRow = (n) => `<span class="stars" aria-label="별 ${n}개">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`
-const settings = () => `<div class="settings"><button id="q-btn" aria-pressed="${save.high}">그래픽: ${save.high ? '고품질' : '가볍게'}</button><button id="s-btn" aria-pressed="${soundOn()}">소리: ${soundOn() ? '켬' : '끔'}</button></div>`
-function bindSettings(redraw) {
-  $('#q-btn').onclick = () => { save.high = !save.high; scale = 1; keep(); resize(); redraw() }
-  $('#s-btn').onclick = () => { setSound(!soundOn()); redraw() }
+const setup = (more = {}) => { sfx('ui'); openSettings({ note: mode === 'battle' ? '품질을 바꾸면 해상도와 빛은 바로, 지형과 그림자는 다음 작전부터 달라져요.' : '', ...more }) }
+function applySettings(id) {
+  if (['q', 'res', 'auto', 'all'].includes(id)) { scale = 1; resize() }
+  const y = cfg.side === 'yellow'
+  SIDE_COL[1] = y ? '#ffc21a' : '#ff5a46'
+  document.documentElement.style.setProperty('--them', y ? '#ffc21a' : '#ff6d5a')
+  document.documentElement.style.setProperty('--ui', cfg.ui / 100)
 }
+onSetting(applySettings)
+const padRoot = () => document.querySelector('.setup') ?? ui.querySelector('.menu,.result') ?? ui
+const padBack = () => { if (ui.querySelector('.menu')) hud?.menu(false); else $('#back')?.click() }
+const fpsBox = document.createElement('p'); fpsBox.className = 'fps'; fpsBox.hidden = true; document.body.append(fpsBox)
+let fN = 0, fT = 0
+function fps(ms) { fN += 1; fT += ms; if (fT < 500) return; fpsBox.hidden = !cfg.fps; if (cfg.fps) fpsBox.textContent = `${Math.round(fN * 1000 / fT)} FPS · ${Math.round(size.w * ratio())}×${Math.round(size.h * ratio())}`; fN = fT = 0 }
 
 const screens = {
   title() {
@@ -135,13 +152,12 @@ const screens = {
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
-      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button></div>
-      ${settings()}
+      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
       <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
     $('#play').onclick = () => { sfx('ui'); go('plan') }
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
-    bindSettings(screens.title)
+    $('#set').onclick = () => setup()
   },
 
   armory() {
@@ -244,12 +260,12 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   loadBox.classList.add('on')
   await new Promise((ok) => setTimeout(ok, 60))
   hud?.dispose(); hud = null
-  if (!world || world.high !== save.high) { world?.clear(); world = new World(renderer, { high: save.high }) }
+  if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy })
   ended = false; paused = false; speed = 1; acc = 0
-  try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
+  try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
   mode = 'battle'; go('battle')
-  hud = new Hud({ ui, view, over: $('#over'), world, sim, touch, thumbs, first: save.op === 'first' && !save.seen, control: { get paused() { return paused }, pause(v) { paused = v ?? !paused }, get speed() { return speed }, setSpeed(v) { speed = v }, quit: () => go('plan'), restart: () => battle() } })
+  hud = new Hud({ ui, view, over: $('#over'), world, sim, touch, thumbs, first: save.op === 'first' && !save.seen, control: { get paused() { return paused }, pause(v) { paused = v ?? !paused }, get speed() { return speed }, setSpeed(v) { speed = v }, setup, quit: () => go('plan'), restart: () => battle() } })
   resize()
   world.sync(); world.prune(); world.frame(0.016, 1, hud.sel)
   loadBox.classList.remove('on'); setTimeout(() => { loadBox.hidden = true }, 500)
@@ -279,9 +295,10 @@ function finish() {
 }
 
 // ---- 시작 ----
-studio = new Studio(renderer, { high: save.high })
+studio = new Studio(renderer, { high: high() })
+applySettings()
 go('title')
 requestAnimationFrame(loop)
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
   .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { cfg, addTab, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
