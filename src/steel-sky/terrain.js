@@ -11,25 +11,34 @@ function noise(x, y, s) {
   const a = hash(ix, iy, s), b = hash(ix + 1, iy, s), c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s)
   return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
 }
+const SEA_SPOTS = { south: [[-470, -60], [-250, -560], [260, -540], [470, -60]], west: [[-60, 380], [-60, -340], [330, 60], [560, -480]] }
+const SEA_ZONE = { south: { x: 0, z: 760 }, west: { x: -740, z: 420 } }
+export const WATER = 0 // 해수면 높이
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 export class Terrain {
-  constructor(seed, zoneCount) {
-    this.seed = seed
+  /** sea: null(내륙) | 'south'(남쪽이 바다, 양쪽 모두 육상 기지) | 'west'(서쪽이 바다, 아군은 함대에서 출발) */
+  constructor(seed, zoneCount, sea = null) {
+    this.seed = seed; this.sea = sea
     const r = rng(seed * 97 + 5)
     // 거점: 서쪽 아군 사령부와 동쪽 적 사령부 사이
-    const spots = zoneCount === 3 ? [[-250, -430], [40, 60], [270, 480]] : [[-420, 380], [-300, -430], [20, 20], [330, 440], [430, -390]]
+    const spots = sea ? SEA_SPOTS[sea] : zoneCount === 3 ? [[-250, -430], [40, 60], [270, 480]] : [[-420, 380], [-300, -430], [20, 20], [330, 440], [430, -390]]
     this.zones = spots.map(([x, z], i) => ({ x: x + (r() - 0.5) * 120, z: z + (r() - 0.5) * 120, r: 95, name: 'ABCDE'[i] }))
-    this.bases = [{ x: -1000, z: 0 }, { x: 1000, z: 0 }]
+    if (sea) this.zones.push({ ...SEA_ZONE[sea], r: 170, name: 'E', sea: true })
+    this.bases = sea === 'south' ? [{ x: -1000, z: -380 }, { x: 1000, z: -380 }] : sea === 'west' ? [{ x: -1020, z: 0, sea: true }, { x: 1000, z: 0 }] : [{ x: -1000, z: 0 }, { x: 1000, z: 0 }]
+    // 함정이 들어오는 곳
+    this.ports = sea === 'south' ? [{ x: -1010, z: 720 }, { x: 1010, z: 720 }] : sea === 'west' ? [{ x: -1080, z: 0 }, { x: -760, z: -980 }] : null
+    const landZones = this.zones.filter((z) => !z.sea)
     // 길: 사령부 → 거점들 → 상대 사령부
     this.roads = []
     const [b0, b1] = this.bases
     const wig = (a, b) => { const n = 9; const p = []; const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); const off = (r() - 0.5) * 0.3 * L; for (let i = 0; i <= n; i += 1) { const t = i / n; const k = Math.sin(t * Math.PI) * off * 0.5 + Math.sin(t * Math.PI * 2) * L * 0.05; p.push([a.x + dx * t - dz / L * k, a.z + dz * t + dx / L * k]) } this.roads.push(p) }
-    const mid = this.zones[Math.floor(this.zones.length / 2)]
-    for (const z of this.zones) { if (z.x < mid.x) wig(b0, z); if (z.x > mid.x) wig(b1, z); if (z !== mid) wig(z, mid) }
-    wig(b0, mid); wig(b1, mid)
-    this.flats = [...this.zones.map((z) => [z.x, z.z, 110]), [b0.x, b0.z, 190], [b1.x, b1.z, 190]]
-    for (const f of this.flats) f[3] = this.raw(f[0], f[1]) * 0.55 + 6
+    const mid = landZones[Math.floor(landZones.length / 2)]
+    for (const z of landZones) { if (z.x < mid.x && !b0.sea) wig(b0, z); if (z.x > mid.x) wig(b1, z); if (z !== mid) wig(z, mid) }
+    if (!b0.sea) wig(b0, mid)
+    wig(b1, mid)
+    this.flats = [...landZones.map((z) => [z.x, z.z, 110]), ...this.bases.filter((b) => !b.sea).map((b) => [b.x, b.z, 190])]
+    for (const f of this.flats) f[3] = Math.max(sea ? 5 : -99, this.raw(f[0], f[1]) * 0.55 + 6)
     // 높이표(격자 4m, 바깥 여유 포함)
     this.step = 4
     this.ext = HALF + 200
@@ -42,7 +51,23 @@ export class Terrain {
     this.smoothRoads()
   }
 
+  /** 해안선까지 거리(뭍이 +, 바다가 −). 만과 곶이 있는 구불구불한 선 */
+  coast(x, z) {
+    const s = this.seed, a = this.sea === 'south' ? x : z
+    const w = (noise(a / 380, 7.3, s + 51) - 0.5) * 190 + (noise(a / 130, 3.1, s + 52) - 0.5) * 60 + (noise(x / 45, z / 45, s + 53) - 0.5) * 16
+    return this.sea === 'south' ? 190 + w - z : x + 330 + w
+  }
+
   raw(x, z) {
+    if (!this.sea) return this.hills(x, z)
+    const d = this.coast(x, z)
+    if (d < 0) return Math.max(-46, d * 0.05 - 0.4 - Math.max(0, -d - 60) * 0.05)
+    // 모래사장 → 낮은 해안 언덕 → 내륙
+    const beach = Math.min(5, d * 0.055) - 0.4
+    return beach + smooth(45, 300, d) * Math.max(0, this.hills(x, z) + 4)
+  }
+
+  hills(x, z) {
     const s = this.seed
     const wx = x + (noise(x / 420, z / 420, s + 9) - 0.5) * 260, wz = z + (noise(x / 420, z / 420, s + 21) - 0.5) * 260
     let h = 0
@@ -62,6 +87,7 @@ export class Terrain {
 
   calc(x, z) {
     let h = this.raw(x, z)
+    if (this.sea && h < 0) return h + (noise(x / 40, z / 40, this.seed + 6) - 0.5) * 0.3
     for (const [fx, fz, r, y] of this.flats) { const d = Math.hypot(x - fx, z - fz); if (d < r * 1.9) h += (y - h) * (1 - smooth(r * 0.75, r * 1.9, d)) }
     return h + (noise(x / 17, z / 17, this.seed + 6) - 0.5) * 1.1
   }
@@ -116,9 +142,14 @@ export class Terrain {
   slope(x, z) { const e = 4; return Math.hypot(this.height(x + e, z) - this.height(x - e, z), this.height(x, z + e) - this.height(x, z - e)) / (2 * e) }
   normal(x, z, e = 4) { const a = this.height(x - e, z) - this.height(x + e, z), b = this.height(x, z - e) - this.height(x, z + e); const l = Math.hypot(a, 2 * e, b); return [a / l, 2 * e / l, b / l] }
 
+  /** 해수면을 포함한 겉높이 */
+  surf(x, z) { const h = this.height(x, z); return this.sea && h < WATER ? WATER : h }
+  wet(x, z) { return !!this.sea && this.height(x, z) < -0.35 }
+
   /** 숲 밀도 0~1. 숲은 몸을 숨겨 주고 속도를 늦춘다. */
   forest(x, z) {
     if (this.roadAt(x, z) > 0.02) return 0
+    if (this.sea && this.coast(x, z) < 70) return 0
     for (const [fx, fz, r] of this.flats) if (Math.hypot(x - fx, z - fz) < r * 0.95) return 0
     const v = noise(x / 170, z / 170, this.seed + 71) * 0.7 + noise(x / 55, z / 55, this.seed + 72) * 0.3
     return smooth(0.52, 0.6, v)
