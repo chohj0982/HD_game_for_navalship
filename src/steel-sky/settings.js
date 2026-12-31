@@ -24,7 +24,7 @@ export const ACTIONS = [
   ['rotL', '왼쪽으로 돌기', 'KeyQ'], ['rotR', '오른쪽으로 돌기', 'KeyE'], ['zoomIn', '가까이', 'Equal', 7], ['zoomOut', '멀리', 'Minus', 6],
   ['pick', '고르기 / 무기 배치', null, 0], ['order', '이동·공격 명령', null, 2],
   ['ground', '지상 전체 고르기', 'KeyG', 14], ['fleet', '함대 전체 고르기', 'KeyB', 15], ['same', '같은 무기 모두 고르기', 'KeyT', 10],
-  ['stop', '정지', 'KeyH', 11], ['home', '항공기 귀환', 'KeyR'], ['follow', '따라가기', 'KeyF', 3], ['chase', '추격 시점', 'KeyC'], ['works', '기지 시설 열기', 'KeyV'],
+  ['stop', '정지', 'KeyH', 11], ['home', '항공기 귀환', 'KeyR'], ['follow', '따라가기', 'KeyF', 3], ['chase', '추격 시점', 'KeyC'], ['drive', '차량 직접 몰기', 'Enter'], ['works', '기지 시설 열기', 'KeyV'],
   ['tab', '육군·해군·공군 카드 바꾸기', 'Tab', 12], ['prev', '이전 무기 카드', 'Comma', 4], ['next', '다음 무기 카드', 'Period', 5],
   ['speed', '배속 바꾸기', 'KeyX', 13], ['pause', '멈추고 명령하기', 'Space', 8], ['back', '취소·뒤로', null, 1], ['menu', '메뉴', null, 9],
 ].map(([id, name, key = null, pad = null]) => ({ id, name, key, pad }))

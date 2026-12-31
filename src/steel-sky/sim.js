@@ -1,4 +1,5 @@
 // 합동작전 시뮬레이션(화면과 무관, 고정 간격·씨앗 난수). side 0 = 아군(서), 1 = 대항군(동)
+import { driveMove, driveFight } from './drive-sim.js'
 import { UNITS, CLASSES, OPS, SCALES, BUILDS, BUILD_COST } from './data.js'
 import { Terrain, HALF, SIZE, rng } from './terrain.js'
 import { costGrid, route, nearest, beaches, flightTime, shotAt, BALLISTIC, INDIRECT, GUIDED } from './naval.js'
@@ -459,6 +460,7 @@ export class Sim {
       u.moving = u.v > 2
       return
     }
+    if (u.man) { driveMove(this, u, dt, [px, pz]); return this.rest(u, dt) }
     const near = Math.abs(wrap(dir - u.h))
     if (want > 0) u.h = turnTo(u.h, dir, (0.9 + 0.5 * (1 - u.v / d.speed)) * dt)
     const sl = m.slope(u.x, u.z)
@@ -473,7 +475,12 @@ export class Sim {
     u.y = this.level(u)
     u.moving = u.v > 0.8
     u.deploy = u.moving ? 0 : u.deploy + dt
-    // 사령부·점령 거점 근처에서 탄약과 내구 회복
+    this.rest(u, dt)
+  }
+
+  /** 사령부·점령 거점 근처에 멈추면 탄약과 내구를 채운다 */
+  rest(u, dt) {
+    const m = this.map
     if (!u.moving && this.t - u.hit > 8) {
       const b = m.bases[u.side]
       if (Math.hypot(u.x - b.x, u.z - b.z) < 210 || this.zones.some((z) => z.own === u.side && D2(u, z) < z.r)) {
@@ -659,6 +666,7 @@ export class Sim {
   }
 
   fight(u, dt) {
+    if (u.man) return driveFight(this, u, dt)
     let t = u.target ? this.obj(u.target) : null
     if (t && (!t.alive || (!t.hq && !this.visible(u.side, t)))) { t = null; u.target = null; u.forced = false }
     if (!u.exit && (!t || (!u.forced && this.t > (u.scan ?? 0)))) { u.scan = this.t + 0.8 + (u.id % 5) * 0.1; const n = this.acquire(u); if (n) { t = n; u.target = n.id } else if (!u.forced) { t = null; u.target = null } }
@@ -847,7 +855,7 @@ export class Sim {
   }
 
   hurt(e, dmg, src, q) {
-    e.hp -= dmg; e.hit = this.t
+    e.hp -= e.man ? dmg * 0.6 : dmg; e.hit = this.t // 직접 모는 차량은 조금 더 버틴다
     if (e.site || e.hold) { if (src.id && e.d && !this.visible(e.side, src)) this.seen[e.side].set(src.id, this.t) }
     // 뜻밖의 공격을 받으면 쏜 쪽이 드러난다
     if (src.id && !src.air && this.rand() < 0.5) this.seen[e.side].set(src.id, this.t)
