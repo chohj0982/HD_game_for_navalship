@@ -8,6 +8,8 @@ import { armed, canLoad, counts, racks, style, used, STYLES } from './loadout.js
 import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, SCALES, ARMIES, OLD, armyDeck } from './data.js'
 import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
+import { rankOf, award, decisive, MEDALS } from './career.js'
+import { startCampaign } from './campaign/index.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
 import { sfx, hear as sound, battleSound, stopBattle, warmBattle } from './sound.js'
@@ -22,7 +24,7 @@ const touch = matchMedia('(pointer:coarse)').matches
 
 // ---- 저장 ----
 const KEY = 'steel-sky-v1'
-const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false, loads: {}, scale: 'big' }
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false, loads: {}, scale: 'big', xp: 0, medals: [] }
 try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
 save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
 if (!OPS[save.op]) save.op = 'first'
@@ -159,15 +161,19 @@ function fps(ms) { fN += 1; fT += ms; if (fT < 500) return; fpsBox.hidden = !cfg
 
 const screens = {
   title() {
+    const rk = rankOf(save.xp)
     const n = Object.values(save.stars).reduce((a, b) => a + b, 0)
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
-      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
+      <div class="go">${save.seen ? '' : '<button class="main" id="learn">2분 만에 배우기</button>'}<button ${save.seen ? 'class="main"' : ''} id="play">작전 고르기</button><button id="war">세계 전면전</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
+      ${save.xp ? `<p class="rank"><b>${rk.name}</b><span class="hp"><i style="width:${rk.k * 100}%"></i></span><em>${rk.next ? `${rk.next}까지 ${rk.left}점` : '최고 계급'} · 훈장 ${save.medals.length}/${Object.keys(MEDALS).length}</em></p>` : ''}
       <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
+    if ($('#learn')) $('#learn').onclick = () => { sfx('call'); save.op = 'first'; battle() }
     $('#play').onclick = () => { sfx('ui'); go('plan') }
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
+    $('#war').onclick = () => { sfx('ui'); campaign() }
     $('#fly').onclick = () => { sfx('ui'); fly() }
     $('#set').onclick = () => setup()
   },
@@ -294,23 +300,33 @@ function placeLabels() {
 
 // ---- 전투 ----
 let ended = false
+/** req가 있으면 세계 지도에서 넘어온 싸움이다. 나라, 장비, 보급, 시설 단계가 모두 들어 있다 */
 async function battle(seed = Math.floor(Math.random() * 9999)) {
-  const op = OPS[save.op]
+  const req = camp?.req, op = req?.op ?? OPS[save.op]
   loadBox.hidden = false
   loadBox.innerHTML = `<div><h2>${op.name}</h2><p>${op.text}</p><p>${op.tip}</p><span>전장을 펼치고 있어요</span></div>`
   loadBox.classList.add('on')
   await new Promise((ok) => setTimeout(ok, 60))
   hud?.dispose(); hud = null; stopBattle(); warmBattle()
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
-  world.nations = op.nations ? [save.mine, save.rival] : null
-  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
+  world.nations = req ? req.nations : op.nations ? [save.mine, save.rival] : null
+  const arms = [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}], K = SCALES[req?.scale]
+  sim = req ? new Sim({ op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed, easy: req.easy, scale: req.scale, lean: KIND === 'phone', arms, supply: req.supply.map((v) => v * (K?.start ?? 1)), bld: req.bld.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.max(1, v)]))) }) : new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms })
   ended = false; paused = false; speed = 1; acc = 0
-  try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
+  try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return camp ? camp.end(null) : go('plan') }
   mode = 'battle'; go('battle')
-  hud = new Hud({ ui, view, over: $('#over'), world, sim, touch, thumbs, first: save.op === 'first' && !save.seen, control: { get paused() { return paused }, pause(v) { paused = v ?? !paused }, get speed() { return speed }, setSpeed(v) { speed = v }, setup, quit: () => go('plan'), restart: () => battle() } })
+  hud = new Hud({ ui, view, over: $('#over'), world, sim, touch, thumbs, first: !camp && save.op === 'first' && !save.seen, camp: Boolean(camp), control: { get paused() { return paused }, pause(v) { paused = v ?? !paused }, get speed() { return speed }, setSpeed(v) { speed = v }, setup, quit: () => (camp ? camp.end(null) : go('plan')), restart: () => battle() } })
   resize()
   world.sync(); world.prune(); world.frame(0.016, 1, hud.sel)
   loadBox.classList.remove('on'); setTimeout(() => { loadBox.hidden = true }, 500)
+}
+
+// ---- 세계 전면전 ----
+let camp = null, war = null
+function campaign() {
+  go('campaign'); mode = 'map'; studio.controls.enabled = false
+  war = startCampaign({ ui, sound: sfx, onExit: () => { mode = 'studio'; go('title') },
+    onBattle: (req) => new Promise((ok) => { camp = { req, end(r) { camp = null; go('campaign'); mode = 'map'; ok(r) } }; battle() }) })
 }
 
 // ---- 비행 시뮬레이션 ----
@@ -325,20 +341,23 @@ function finish() {
   ended = true
   const r = report(sim)
   sfx(r.win ? 'win' : 'lose')
-  if (r.win) { save.stars[save.op] = Math.max(save.stars[save.op] ?? 0, r.stars) }
-  save.seen = true; keep()
+  if (r.win && !camp) { save.stars[save.op] = Math.max(save.stars[save.op] ?? 0, r.stars) }
+  if (!camp) save.seen = true
+  const full = { ...r, kind: sim.op.kind, scale: sim.scale, limit: sim.op.time }, w = award(save, full), key = decisive(full)
+  keep()
   const ids = Object.keys(OPS), next = ids[ids.indexOf(save.op) + 1]
   const mvp = r.best ? UNITS[r.best].name : '없음'
   setTimeout(() => {
     if (mode !== 'battle' || !hud) return
     const why = r.win ? { conquest: '거점을 지켜 점수에서 앞섰어요.', strike: '방공 진지를 모두 부쉈어요.', defend: '사령부를 끝까지 지켰어요.', landing: '해안 거점을 모두 차지했어요.', war: '전면전에서 이겼어요.' }[sim.op.kind] : { conquest: '거점 점수에서 밀렸어요. 보병전투차로 빈 거점부터 빠르게 차지해 보세요.', strike: '시간 안에 방공 진지를 다 부수지 못했어요. 무인기로 찾고 로켓과 자주포로 먼저 두드려 보세요.', defend: '사령부가 무너졌어요. 길목에 전차를 세우고 뒤에서 자주포로 받쳐 보세요.', landing: '시간 안에 거점을 다 차지하지 못했어요. 함포와 순항미사일로 해안을 먼저 두드리고, 상륙함을 해변 가까이 대 보세요.', war: '점수에서 밀리거나 사령부를 잃었어요. 방공을 사령부 곁에 두고 바다 거점도 함께 노려 보세요.' }[sim.op.kind]
     const el = document.createElement('section'); el.className = 'result'; el.role = 'dialog'
-    el.innerHTML = `<div><h2>${r.win ? '작전 성공' : '작전 실패'}</h2>${starRow(r.stars)}<p>${why}</p>
+    el.innerHTML = `<div><h2>${r.win ? '작전 성공' : '작전 실패'}</h2>${starRow(r.stars)}<p>${why}</p>${key.length ? `<h3>승부를 가른 것</h3><ul class="key">${key.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}
+      <div class="rank"><b>${w.up ? `${w.now.name} 진급!` : w.now.name}</b><span class="hp"><i style="width:${w.now.k * 100}%"></i></span><em>+${w.gain}점${w.now.next ? ` · ${w.now.next}까지 ${w.now.left}점` : ''}</em></div>${w.got.length ? `<ul class="medals">${w.got.map((m) => `<li><b>${MEDALS[m].name}</b>${MEDALS[m].how}</li>`).join('')}</ul>` : ''}
       <dl><div><dt>부순 적</dt><dd>${r.kills}</dd></div><div><dt>잃은 부대</dt><dd>${r.lost}</dd></div>${sim.sides[0].stopped ? `<div><dt>요격한 미사일</dt><dd>${sim.sides[0].stopped}</dd></div>` : ""}<div><dt>걸린 시간</dt><dd>${Math.floor(r.time / 60)}분 ${Math.floor(r.time % 60)}초</dd></div><div><dt>가장 많이 부른 무기</dt><dd>${mvp}</dd></div></dl>
-      <div class="go">${r.win && next ? '<button class="main" id="next">다음 작전</button><button id="again">다시 하기</button>' : '<button class="main" id="again">다시 하기</button>'}<button id="plan">부대 고치기</button></div></div>`
+      <div class="go">${camp ? '<button class="main" id="map">세계 지도로</button>' : r.win && next ? '<button class="main" id="next">다음 작전</button><button id="again">다시 하기</button>' : '<button class="main" id="again">다시 하기</button>'}${camp ? '' : '<button id="plan">부대 고치기</button>'}</div></div>`
     ui.append(el)
-    $('#again').onclick = () => battle()
-    $('#plan').onclick = () => go('plan')
+    if (camp) $('#map').onclick = () => camp.end(r)
+    else { $('#again').onclick = () => battle(); $('#plan').onclick = () => go('plan') }
     if ($('#next')) $('#next').onclick = () => { save.op = next; keep(); go('plan') }
     $('.main', el).focus({ preventScroll: true })
   }, 1600)
@@ -360,4 +379,4 @@ requestAnimationFrame(loop)
 window.steelBoot?.step('무기 만들기')
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready'); window.steelBoot?.done() })
   .then(() => makeThumbs(!new URLSearchParams(location.search).has('bake'), (id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { thumbs, cfg, gpu, kind: KIND, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { get war() { return war }, thumbs, cfg, gpu, kind: KIND, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }

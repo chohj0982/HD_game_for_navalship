@@ -60,6 +60,10 @@ export class Sim {
       }
       for (const z of this.zones) z.own = 1
     }
+    if (op.id === 'first') { // 배우는 작전: 바로 움직일 수 있는 전차대와 장갑차대를 쥐여 준다
+      const B = map.bases[0]
+      for (const [c, n, dx] of [['tank', 3, 170], ['ifv', 2, 135]]) { const g = this.group(0, c); for (let i = 0; i < n; i += 1) this.spawn(0, this.pick(0, [c]), B.x + dx, B.z + (i - (n - 1) / 2) * 30, 0).grp = g.id }
+    }
     if (op.kind === 'defend') {
       this.zones.forEach((z) => { z.own = 0; z.prog = 1 })
       this.hqs[0] = this.spawnHQ(0, 1500 * (this.K.army ? 1.6 : 1))
@@ -825,7 +829,7 @@ export class Sim {
     if (e.hp > 0) return
     e.hp = 0; e.alive = false; e.dead = this.t
     if (e.bld) { e.lv = 0; e.work = null; const f = this.sides[s2(src, e)]; f.razed = (f.razed ?? 0) + 1; if (this.scored) f.score += 25; this.events.push({ k: 'raze', b: e.id, bld: e.bld, side: e.side, x: e.x, y: e.y, z: e.z }); return }
-    if (!e.hq) { this.sides[e.side].lost += 1; this.sides[s2(src, e)].kills += 1; if (src.kills !== undefined) src.kills += 1; if (this.scored) this.sides[1 - e.side].score += this.K.kill === 1 ? Math.round(e.d.cost * 0.7) : e.d.cost * 0.7 * this.K.kill }
+    if (!e.hq) { this.sides[e.side].lost += 1; this.sides[s2(src, e)].kills += 1; if (src.kills !== undefined) src.kills += 1; if (src.cls) { const a = this.sides[1 - e.side], b = this.sides[e.side]; (a.by ??= {})[src.cls] = (a.by[src.cls] ?? 0) + 1; (b.to ??= {})[src.cls] = (b.to[src.cls] ?? 0) + 1 } if (this.scored) this.sides[1 - e.side].score += this.K.kill === 1 ? Math.round(e.d.cost * 0.7) : e.d.cost * 0.7 * this.K.kill }
     this.events.push({ k: 'kill', u: e.id, by: src.id, side: e.side, hq: e.hq, kind: q.kind })
   }
 
@@ -882,6 +886,7 @@ export class Sim {
   // ---- 대항군 지휘 ----
   think() {
     const S = this.sides[1], op = this.op, ai = this.ai
+    if (op.id === 'first' && this.t < 40) return // 배우는 동안 기다려 준다
     const mine = this.units.filter((u) => u.alive && u.side === 1)
     const foes = this.units.filter((u) => u.alive && u.side === 0 && this.visible(1, u))
     ai.t -= 1
@@ -975,5 +980,5 @@ export function report(sim) {
   const ratio = s.kills / Math.max(1, s.lost)
   const stars = !win ? 0 : 1 + (ratio >= 1.3 ? 1 : 0) + (ratio >= 2.2 || sim.t < sim.op.time * 0.6 ? 1 : 0)
   const best = Object.entries(s.used).sort((a, b) => b[1] - a[1])[0]
-  return { win, stars, kills: s.kills, lost: s.lost, time: sim.t, best: best?.[0], razed: s.razed ?? 0, bld: [0, 1].map((k) => Object.fromEntries(sim.blds.filter((b) => b.side === k).map((b) => [b.bld, b.alive ? b.lv : 0]))), classes: Object.keys(CLASSES).filter((c) => Object.keys(s.used).some((id) => UNITS[id].cls === c)).length }
+  return { win, stars, kills: s.kills, lost: s.lost, time: sim.t, best: best?.[0], razed: s.razed ?? 0, stopped: s.stopped ?? 0, by: s.by ?? {}, to: s.to ?? {}, held: sim.zones.filter((z) => z.own === 0).length, bld: [0, 1].map((k) => Object.fromEntries(sim.blds.filter((b) => b.side === k).map((b) => [b.bld, b.alive ? b.lv : 0]))), classes: Object.keys(CLASSES).filter((c) => Object.keys(s.used).some((id) => UNITS[id].cls === c)).length }
 }

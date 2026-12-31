@@ -419,8 +419,8 @@ export const BUILDS = {
 export const BUILD_COST = [30, 45, 75]
 
 export const OPS = {
-  first: { name: '첫 출동', kind: 'conquest', sky: 'field', seed: 11, time: 420, goal: 220, start: 45, income: 1.0, foe: 0.5, zones: 3, difficulty: 1,
-    text: '계곡의 거점 세 곳을 먼저 차지하세요. 이동, 공격, 증원을 배우는 작전이에요.', tip: '전차로 앞을 막고 보병전투차로 거점을 빠르게 점령해 보세요.' },
+  first: { name: '첫 출동', kind: 'conquest', sky: 'field', seed: 11, time: 300, goal: 110, start: 45, income: 1.3, foe: 0.45, zones: 3, difficulty: 1,
+    text: '전차대를 이끌고 계곡의 거점을 차지하세요. 2분이면 부대 고르기, 보내기, 증원을 다 배워요.', tip: '전차로 앞을 막고 보병전투차로 거점을 빠르게 점령해 보세요.' },
   ridge: { name: '능선 쟁탈전', kind: 'conquest', sky: 'winter', seed: 27, time: 720, goal: 520, start: 60, income: 1.25, foe: 0.88, zones: 5, difficulty: 2,
     text: '해 질 녘 능선의 거점 다섯 곳을 두고 맞붙어요. 정찰과 포병이 승부를 갈라요.', tip: '무인기로 적을 찾은 뒤 자주포와 로켓으로 두드리세요.' },
   sead: { name: '방공망 제압', kind: 'strike', sky: 'field', seed: 43, time: 540, start: 95, income: 1.0, foe: 0.8, zones: 3, sites: 4, difficulty: 2,

@@ -15,12 +15,12 @@ export class Hud {
   constructor(o) {
     Object.assign(this, o)
     this.sel = new Set(); this.arm = null; this.box = null; this.hover = null; this.multi = false
-    this.qty = this.sim.K.army ? 5 : 1; this.keys = new Set(); this.ptr = new Map(); this.t = 0; this.pings = []
+    this.qty = this.sim.K.army ? 5 : 1; this.keys = new Set(); this.ptr = new Map(); this.t = 0; this.pings = []; this.floats = []
     this.g = this.over.getContext('2d')
     this.off = new AbortController()
     this.dom(); this.map(); this.bind()
     this.steps = this.first ? this.lesson() : []
-    this.hint(this.steps[0]?.text ?? (this.sim.K.army && this.sim.grps.size ? `기지 앞에 부대가 모여 있어요. 부대 묶음을 누르고 땅을 ${this.touch ? '눌러' : '오른쪽 클릭해'} 보내세요.${this.touch ? '' : ` ${this.sim.op.tip}`}` : this.sim.op.tip), this.steps.length ? 0 : 9)
+    this.hint(this.steps[0]?.text ?? (this.sim.K.army && this.sim.grps.size ? `${this.sim.map.bases[0].sea ? '함대가 앞바다에 모였어요. 함대를 해안 가까이 보내고, 육군 카드로 상륙 부대를 부르세요.' : `기지 앞에 부대가 모여 있어요. 부대 묶음을 누르고 땅을 ${this.touch ? '눌러' : '오른쪽 클릭해'} 보내세요.`}${this.touch ? '' : ` ${this.sim.op.tip}`}` : this.sim.op.tip), this.steps.length ? 0 : 9)
   }
 
   $(q) { return this.root.querySelector(q) }
@@ -104,14 +104,15 @@ export class Hud {
     const mine = () => this.sim.units.filter((u) => u.alive && u.side === 0)
     const T = this.touch
     return [
-      { text: `아래 카드에서 무기를 고른 뒤, 보낼 땅을 ${T ? '누르세요' : '클릭하세요'}. 보급이 되는 만큼 부를 수 있어요.`, ok: () => mine().length > 0 },
-      { text: `부대가 기지에서 나왔어요. 부대 표지를 ${T ? '눌러' : '클릭하거나 끌어서'} 골라 보세요.`, ok: () => this.sel.size > 0 },
-      { text: `고른 부대를 흰 원 안 거점으로 보내세요. ${T ? '땅을 누르면' : '땅을 오른쪽 클릭하면'} 이동하며 싸워요.`, ok: () => mine().some((u) => u.order || u.path.length) },
-      { text: '원 안에 우리 부대만 있으면 거점이 파랗게 바뀌고 점수가 올라요. 보병전투차는 두 배 빨라요.', ok: () => this.sim.zones.some((z) => z.own === 0) },
-      { text: '거점을 하나 얻었어요. 적을 먼저 찾으려면 무인기, 멀리서 때리려면 자주포를 불러 보세요.', ok: () => this.t - this.stepT > 12 },
+      { text: `전차대가 기다려요. 화면 아래 '전차1' 묶음을 ${T ? '누르세요' : '클릭하세요'}.`, at: '.grps', ok: () => this.sel.size > 0 },
+      { text: `좋아요. 이제 흰 원 안 거점 B를 ${T ? '누르세요' : '오른쪽 클릭하세요'}. 전차대가 달려가며 싸워요.`, zone: 1, look: true, ok: () => mine().some((u) => u.order || u.path.length) },
+      { text: "'장갑차1' 묶음도 같은 곳으로 보내세요. 장갑차와 보병은 거점을 두 배 빨리 차지해요.", at: '.grps', zone: 1, ok: () => mine().filter((u) => u.cls === 'ifv').some((u) => u.order || u.path.length) || this.sim.zones[1].own === 0 },
+      { text: `가는 동안 부대를 더 불러요. 아래 무기 카드를 두 번 ${T ? '누르면' : '클릭하면'} 앞 거점으로 바로 가요.`, at: '.cards .row', ok: () => Object.keys(this.sim.sides[0].used).length > 0 },
+      { text: '원 안에 우리 부대만 있으면 거점이 파랗게 바뀌고 점수가 올라요. 위쪽 파란 막대를 먼저 채우면 이겨요.', ok: () => this.sim.zones.some((z) => z.own === 0) },
+      { text: '거점을 얻었어요! 남은 거점도 차지해 막대를 채우세요.', ok: () => this.t - this.stepT > 9 },
     ]
   }
-  hint(text, secs = 0) { const p = this.$('.hint'); p.textContent = text; p.hidden = !text; this.hintT = secs ? this.t + secs : Infinity; this.stepT = this.t }
+  hint(text, secs = 0) { const p = this.$('.hint'); p.textContent = text; p.hidden = !text; this.hintT = secs ? this.t + secs : Infinity; this.root.querySelectorAll('.look').forEach((e) => e.classList.remove('look')); const st = this.steps?.[0]; if (st?.at && st.text === text) this.$(st.at)?.classList.add('look'); if (st?.look && st.text === text) { const z = this.sim.zones[st.zone], C = this.world.cam; this.world.follow = null; C.x = z.x - 40; C.z = z.z; C.d = this.w < this.h ? 420 : 340; C.pitch = 0.62; C.yaw = 0 } this.stepT = this.t }
 
   say(text, side) {
     const f = this.$('.feed'), li = document.createElement('li'); li.textContent = text; li.className = side ? 'bad' : side === 0 ? 'good' : ''
@@ -123,6 +124,7 @@ export class Hud {
     for (const e of list) {
       if (e.k === 'cap') { const i = sim.zones.findIndex((z) => z.name === e.z); this.say(`거점 ${LETTER[i]}, ${e.side ? '적이 차지했어요' : '우리가 차지했어요'}`, e.side) } else if (e.k === 'neutral' && e.side) { const i = sim.zones.findIndex((z) => z.name === e.z); this.say(`거점 ${LETTER[i]}, 뺏기고 있어요`, 1) } else if (e.k === 'kill') {
         const v = this.names?.get(e.u)
+        if (v && e.side === 1 && v.vis && sim.scored) { const u = sim.byId?.get(e.u); this.floats.push({ x: v.x, y: (u?.y ?? 0) + 14, z: v.z, t: 0, s: `격파 +${Math.max(1, Math.round((u?.d.cost ?? 10) * 0.7 * sim.K.kill))}` }); if (this.floats.length > 7) this.floats.shift() }
         if (v && e.side === 0) { this.say(`${v.name} 손실`, 1); this.pings.push({ x: v.x, z: v.z, t: 0 }) } else if (v?.vis) this.say(`적 ${v.name} 격파`, 0)
       } else if (e.k === 'wave') { if (!e.side) this.say('상륙정이 해변으로 출발했어요', 0); else this.say('적 상륙정이 다가와요', 1) } else if (e.k === 'drop') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name}, 헬기에서 내렸어요`, 0) } else if (e.k === 'land-unit') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name} 상륙`, 0) } else if (e.k === 'tbm' && e.side) { this.alarm(`탄도미사일 접근 ${Math.round(e.T)}초`); this.pings.push({ x: e.x, z: e.z, t: 0 }); sfx('alarm') } else if (e.k === 'intercept' && e.kind !== 'asm') this.say(e.side ? `적이 ${e.kind === 'tbm' ? '탄도' : '순항'}미사일을 요격했어요` : `${e.kind === 'tbm' ? '탄도' : '순항'}미사일 요격 성공`, e.side ? 1 : 0)
       else if (e.k === 'raze') { this.say(`${e.side ? '적 ' : ''}${BUILDS[e.bld].name}, 무너졌어요`, e.side ? 0 : 1); if (!e.side) this.pings.push({ x: e.x, z: e.z, t: 0 }) } else if (e.k === 'built' && !e.side) this.say(`${BUILDS[e.bld].name} ${e.lv}단계 완성`, 0)
@@ -315,7 +317,7 @@ export class Hud {
       : this.touch
         ? [['부대 고르기', '부대 표지를 누르기, 두 번 누르면 같은 무기 모두'], ['이동·공격', '부대를 고른 뒤 땅이나 적을 누르기'], ['지도 움직이기', '한 손가락으로 끌기'], ['확대·회전·각도', '두 손가락으로 벌리기, 돌리기, 위아래로 밀기'], ['여러 부대', '묶음 선택을 켜고 끌기']]
         : [['부대 고르기', '클릭, 끌어서 묶기, 두 번 클릭하면 같은 무기 모두'], ['이동하며 공격', '오른쪽 클릭 (Shift를 누르면 멈추지 않고 이동)'], ['지도 움직이기', `${['up', 'left', 'down', 'right'].map(K).join(' ')}, 화살표, 오른쪽 버튼으로 끌기`], ['회전·각도', `${K('rotL')}, ${K('rotR')} 또는 가운데 버튼으로 끌기`], ['확대', `휠 또는 ${K('zoomIn')}, ${K('zoomOut')}`], ['무기 부르기', '숫자 1~0 다음 땅 클릭'], ['따라가기 · 추격 시점', `${K('follow')} · ${K('chase')}`], ['정지 · 항공기 귀환', `${K('stop')} · ${K('home')}`], ['지상 전체 · 함대 전체', `${K('ground')} · ${K('fleet')}`], ['육군·해군·공군 카드', K('tab')], ['잠깐 멈추고 명령', K('pause')]]
-    m.innerHTML = `<div><h2>잠깐 멈춤</h2><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="go"><button class="main" id="m-go">계속하기</button><button id="m-s">설정</button><button id="m-re">처음부터</button><button id="m-out">작전 나가기</button></div></div>`
+    m.innerHTML = `<div><h2>잠깐 멈춤</h2><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="go"><button class="main" id="m-go">계속하기</button><button id="m-s">설정</button><button id="m-re">처음부터</button><button id="m-out">${this.camp ? '참모에게 맡기고 나가기' : '작전 나가기'}</button></div></div>`
     this.ui.append(m)
     const q = (i) => m.querySelector(i)
     q('#m-go').onclick = () => this.menu(false); q('#m-go').focus()
@@ -374,7 +376,7 @@ export class Hud {
     box.innerHTML = h; box.hidden = false
   }
 
-  draw() {
+  draw(dt = 0.016) {
     const { g, world, sim, pr } = this
     if (!pr) return
     g.setTransform(pr, 0, 0, pr, 0, 0); g.clearRect(0, 0, this.w, this.h)
@@ -424,6 +426,12 @@ export class Hud {
       if (k < 0.995 || sel) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(q.bx - w / 2, y, w, 3.5); g.fillStyle = k > 0.55 ? '#9ad65c' : k > 0.28 ? '#ffc53d' : '#ff5a46'; g.fillRect(q.bx - w / 2, y, w * k, 3.5) }
       g.globalAlpha = 1
     }
+    // 격파 점수가 떠오른다
+    this.floats = this.floats.filter((f) => f.t < 1.6)
+    for (const f of this.floats) { f.t += dt; const p = world.project(f.x, f.y + f.t * 12, f.z); if (!p.ok) continue; g.globalAlpha = Math.min(1, (1.6 - f.t) * 2); g.font = `400 ${17 + 7 * Math.max(0, 0.25 - f.t) * 4}px "Black Han Sans","IBM Plex Sans KR",sans-serif`; g.lineWidth = 4; g.strokeStyle = 'rgba(17,20,14,.85)'; g.strokeText(f.s, p.x, p.y); g.fillStyle = '#ffc53d'; g.fillText(f.s, p.x, p.y); g.globalAlpha = 1 }
+    // 배우는 동안 가야 할 거점을 짚어 준다
+    const st = this.steps[0]
+    if (st?.zone !== undefined && this.sel.size) { const z = sim.zones[st.zone], p = world.project(z.x, sim.map.surf(z.x, z.z) + 4, z.z), k = 18 + (this.t * 1.2 % 1) * 26; if (p.ok) { g.strokeStyle = '#ff8a3d'; g.lineWidth = 3; g.globalAlpha = 1 - (this.t * 1.2 % 1); g.beginPath(); g.arc(p.x, p.y, k, 0, 7); g.stroke(); g.globalAlpha = 1 } }
     // 화면 밖 전투 알림
     this.pings = this.pings.filter((p) => { p.t += 0.016; return p.t < 4 })
     if (this.box) { const [a, b, c, d] = this.box; g.fillStyle = 'rgba(87,178,255,.13)'; g.strokeStyle = '#8fd0ff'; g.lineWidth = 1.4; g.fillRect(a, b, c - a, d - b); g.strokeRect(a, b, c - a, d - b) }
