@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { assemble } from '../models.js'
 import { UNITS } from '../data.js'
+import { cutSurfaces, poseSurfaces } from './surfaces.js'
 import { buildLiner } from './airliners.js'
 
 export const nameOf = (c) => c.name ?? UNITS[c.id]?.name ?? c.id
@@ -16,6 +17,8 @@ export class CraftView {
       const a = this.a = assemble(craft.id, { hi: true, quality: high ? 1 : 0 }), m = a.model
       this.inner.add(a.root); this.inner.position.set(-craft.cg, (m.stand ?? craft.h) - craft.h, 0)
       this.radius = Math.max(craft.L, craft.span) / 2
+      const cut = cutSurfaces(craft.id, craft.L, m.hull)
+      if (cut) { a.body.children[0].geometry = cut.rest; this.surf = cut.parts.map((p) => { const o = new THREE.Mesh(p.geo, a.mat); o.castShadow = o.receiveShadow = true; o.position.copy(p.o); a.body.add(o); return { ...p, m: o } }) }
       if (m.legs) { this.legs = new THREE.Mesh(m.legs, a.mat); this.legs.castShadow = true; m.legs.computeBoundingBox(); this.legTop = m.legs.boundingBox.max.y; a.body.add(this.legs) }
       let e = [craft.L * 0.28, 0.95, 0]
       if (m.glass) { m.glass.computeBoundingBox(); const b = m.glass.boundingBox, l = b.max.x - b.min.x; e = [b.max.x - Math.min(l * 0.46, 1.55), b.max.y - 0.2, 0] }
@@ -46,6 +49,7 @@ export class CraftView {
     if (this.l) this.l.pose({ flap: f.flap, ail: this.s[0], elev: this.s[1], rud: this.s[2], spoil: f.spoil, gear: f.gear, n1: f.n1, dt, night })
     else {
       this.a.tick(dt * (this.c.heli || this.c.prop ? Math.max(0.05, f.n1 + (f.wow ? 0 : 0.4)) : 1)); this.a.flame(f.c.ab ? Math.max(0, (f.n1 - 0.86) / 0.14) : 0)
+      if (this.surf) poseSurfaces(this.surf, { flap: f.flap, ail: this.s[0], elev: this.s[1], rud: this.s[2], spoil: f.spoil, alpha: f.wow ? 0 : f.alpha })
       if (this.legs && !this.c.heli) { this.legs.visible = f.gear > 0.03; this.legs.scale.y = Math.max(0.05, f.gear); this.legs.position.y = this.legTop * (1 - f.gear) }
     }
     const flash = (p, w, o = 0) => ((t + o) % p < w ? 1 : 0), v = 0.35 + night * 0.65
