@@ -11,6 +11,7 @@ import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './fli
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
 import { sfx } from './sound.js'
+import { KIND, LEAN, gpu, readGpu, pixelRatio, fails, setFail } from './device.js'
 import { cfg, onSetting, openSettings, settingsOpen, addTab } from './settings.js'
 import { pollPad } from './pad.js'
 import { SIDE_COL } from './icons.js'
@@ -33,17 +34,18 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } cat
 // ---- 그리기 ----
 let renderer
 try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }) } catch {
-  ui.innerHTML = '<section class="title"><h1>강철과 하늘</h1><p>이 브라우저에서 3D(WebGL)를 켤 수 없어요. 최신 크롬, 사파리, 엣지에서 열어 주세요.</p></section>'
+  window.steelBoot?.say('이 화면에서는 3D(WebGL)를 켤 수 없어요. 사파리나 크롬에서 링크를 열어 주세요.', 'no webgl')
   throw new Error('no webgl')
 }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18
+readGpu(renderer.getContext())
 const high = () => cfg.q >= 2
 
 let mode = 'studio', screen = 'title', scale = 1
 let studio = null, world = null, sim = null, hud = null, paused = false, speed = 1, acc = 0
 const size = { w: 0, h: 0 }
-const ratio = () => Math.min(devicePixelRatio || 1, [1, 1.4, 1.75, 2][cfg.q]) * (cfg.res / 100) * scale
+const ratio = () => pixelRatio(cfg.q, innerWidth, innerHeight, devicePixelRatio || 1) * (cfg.res / 100) * scale
 
 function studioArea() {
   // 도감에서는 글 패널을 뺀 자리에 모델을 놓는다
@@ -55,7 +57,7 @@ function resize() {
   const pr = ratio()
   renderer.setPixelRatio(pr); renderer.setSize(size.w, size.h, false)
   if (mode === 'studio' && studio) {
-    studio.high = high(); if (!high()) studio.composer = null
+    studio.setLevel(cfg.q)
     studio.resize(size.w, size.h, pr)
     const [l, r] = studioArea(), tall = size.w <= 860 && size.h >= 480, dy = tall ? size.h * (screen === 'armory' ? 0.21 : 0.17) : screen === 'armory' && size.h < 480 ? 34 : 0
     const c = studio.camera
@@ -64,7 +66,7 @@ function resize() {
     else c.clearViewOffset()
     if (studio.unit) studio.frameTo(...pose())
   }
-  if (mode === 'battle') world?.resize(size.w, size.h, pr)
+  if (mode === 'battle' && world) { world.q = cfg.q; world.high = high(); world.resize(size.w, size.h, pr) }
   if (mode === 'flight') flight?.resize(size.w, size.h)
   hud?.resize(size.w, size.h)
 }
@@ -77,18 +79,24 @@ const pose = () => {
 }
 
 // 느린 기기에서는 해상도를 스스로 낮춘다
-let slow = 0, frames = 0
+let slow = 0, frames = 0, good = 0, dropped = false
 function adapt(ms) {
   if (!cfg.auto) { if (scale !== 1) { scale = 1; resize() } return }
   slow += ms; frames += 1
   if (frames < 70 && slow < 5000) return
   const avg = slow / frames; slow = frames = 0
+  // 휴대폰은 가볍게 시작해, 도감에서 넉넉히 돌아가면 보통으로 올린다
+  if (LEAN && !fails && cfg.gq === 'auto' && gpu.auto === 0 && !dropped && mode === 'studio' && avg < 18 && (good += 1) >= 3) { gpu.auto = 1; resize(); return }
+  if (avg >= 18) good = 0
+  // 해상도를 낮춰도 느리면 자동 화질을 한 단계 낮춘다
+  if (avg > 34 && scale <= 0.7 && cfg.gq === 'auto' && gpu.auto > 0) { gpu.auto -= 1; dropped = true; scale = 0.85; resize(); return }
   if (avg > 34 && scale > 0.55) { scale = Math.max(0.55, scale * 0.82); resize() } else if (avg < 14 && scale < 1) { scale = Math.min(1, scale * 1.12); resize() }
 }
 
 let last = performance.now()
 function loop(now) {
   requestAnimationFrame(loop)
+  if (lost) return
   const raw = now - last; last = now
   const dt = Math.min(0.1, raw / 1000)
   if (document.hidden) return
@@ -136,7 +144,8 @@ function show(id) {
 const starRow = (n) => `<span class="stars" aria-label="별 ${n}개">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`
 const setup = (more = {}) => { sfx('ui'); openSettings({ note: mode === 'battle' ? '품질을 바꾸면 해상도와 빛은 바로, 지형과 그림자는 다음 작전부터 달라져요.' : '', ...more }) }
 function applySettings(id) {
-  if (['q', 'res', 'auto', 'all'].includes(id)) { scale = 1; resize() }
+  if (id === 'gq') setFail(0) // 직접 고르면 다음부터는 평소 메모리 한도로 연다
+  if (['gq', 'res', 'auto', 'all'].includes(id)) { scale = 1; resize() }
   const y = cfg.side === 'yellow'
   SIDE_COL[1] = y ? '#ffc21a' : '#ff5a46'
   document.documentElement.style.setProperty('--them', y ? '#ffc21a' : '#ff6d5a')
@@ -308,7 +317,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
 let flight = null
 function fly(pick) {
   go('flight'); mode = 'flight'; studio.controls.enabled = false; ui.innerHTML = ''
-  flight = startFlight({ renderer, canvas: view, ui, quality: high() ? 1 : 0, pick, setup: () => setup({ start: 'flight' }), onExit: () => { flight = null; mode = 'studio'; renderer.toneMappingExposure = 1.18; go('title') } })
+  flight = startFlight({ renderer, canvas: view, ui, quality: high() ? 1 : 0, level: cfg.q, pick, setup: () => setup({ start: 'flight' }), onExit: () => { flight = null; mode = 'studio'; renderer.toneMappingExposure = 1.18; go('title') } })
   resize()
 }
 
@@ -336,10 +345,19 @@ function finish() {
 }
 
 // ---- 시작 ----
-studio = new Studio(renderer, { high: high() })
+studio = new Studio(renderer, { q: cfg.q })
+// 휴대폰은 메모리가 모자라거나 다른 앱을 쓰다 오면 3D 화면을 거둬 간다. 더 가벼운 화질로 다시 열고, 또 그러면 알려 준다
+let lost = false
+view.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if (lost) return
+  lost = true; setFail(fails + 1)
+  if (fails < 1) return void location.reload()
+  window.steelBoot?.say('기기가 3D 화면을 닫았어요. 다른 앱을 닫고 다시 열어 보세요.', 'webglcontextlost')
+})
 applySettings()
 go('title')
 requestAnimationFrame(loop)
-studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
-  .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { cfg, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelBoot?.step('무기 만들기')
+studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready'); window.steelBoot?.done() })
+  .then(() => makeThumbs(!new URLSearchParams(location.search).has('bake'), (id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
+window.steelSky = { thumbs, cfg, gpu, kind: KIND, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }

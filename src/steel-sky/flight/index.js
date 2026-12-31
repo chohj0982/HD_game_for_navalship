@@ -37,8 +37,8 @@ const html = (s) => { const t = document.createElement('template'); t.innerHTML 
 export function startFlight(o) { return new Sim3(o) }
 
 class Sim3 {
-  constructor({ renderer, canvas, ui, quality = 1, onExit = () => {}, pick, setup }) {
-    Object.assign(this, { r: renderer, canvas, onExit, shared: setup }); this.high = quality >= 1
+  constructor({ renderer, canvas, ui, quality = 1, level = quality >= 1 ? 2 : 1, onExit = () => {}, pick, setup }) {
+    Object.assign(this, { r: renderer, canvas, onExit, shared: setup }); this.high = quality >= 1; this.level = level
     this.keepR = { tm: renderer.toneMapping, ex: renderer.toneMappingExposure, ac: renderer.autoClear }
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.pick = { craft: 'b738', liv: {}, dep: 'RKPK', arr: 'RKPC', load: {}, start: 'rwy', time: 'day', wx: 'clear', grp: 0 }
@@ -60,7 +60,7 @@ class Sim3 {
   bar(k) { this.$('.fs-load i').style.setProperty('--w', `${k * 100}%`) }
 
   async boot() {
-    const sky = this.sky = new Sky3(this.r, { high: this.high })
+    const sky = this.sky = new Sky3(this.r, { high: this.high, level: this.level })
     await sky.load((k) => this.bar(k)); if (this.dead) return
     sky.scene.add(this.cam)
     sky.lampMat.uniforms.uPx.value = this.r.getPixelRatio()

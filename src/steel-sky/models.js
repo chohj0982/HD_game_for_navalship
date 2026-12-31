@@ -9,10 +9,11 @@ import { squadModel } from './troops.js'
 import { UNITS } from './data.js'
 import { markGeometry, markMaterial, decalMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
+import { LEAN, keepFew } from './device.js'
 
 const GROUND = { ...G1, ...GROUND2, ...GROUND_KP }
 
-const cache = new Map()
+const cache = keepFew(LEAN ? 44 : 400, (m) => { for (const v of Object.values(m).flat()) if (v?.isBufferGeometry) v.dispose() })
 export function modelOf(id, hi) {
   const key = `${id}:${hi}`
   if (!cache.has(key)) {

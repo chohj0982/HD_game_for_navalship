@@ -1,13 +1,13 @@
 // 게임 전체가 함께 쓰는 설정: 그래픽, 소리, 조작 감도, 키와 게임패드 단추. 다른 모드는 addTab()으로 자기 항목을 더한다
 const KEY = 'steel-sky-settings'
-const coarse = globalThis.matchMedia?.('(pointer:coarse)').matches ?? false
+import { gpu } from './device.js'
 
 export const LEVELS = ['가볍게', '보통', '높음', '최고']
 const pct = (id, name, def, min, max, step = 5, note) => ({ id, name, type: 'range', def, min, max, step, unit: '%', note })
 const flag = (id, name, def, note) => ({ id, name, type: 'toggle', def, note })
 const GFX = [
-  { id: 'q', name: '그래픽 품질', type: 'select', def: coarse ? 1 : 2, options: LEVELS.map((n, i) => [i, n]), note: '최고는 틈새 그늘까지 그려요. 외장 그래픽카드가 있는 컴퓨터에 알맞아요.' },
-  pct('res', '해상도', 100, 50, 150, 10), flag('auto', '느려지면 해상도 자동으로 낮추기', true),
+  { id: 'gq', name: '그래픽 품질', type: 'select', def: 'auto', options: [['auto', '자동'], ...LEVELS.map((n, i) => [String(i), n])], note: () => `자동은 기기에 맞춰 골라요. 지금은 '${LEVELS[S.q]}'이에요. 최고는 외장 그래픽카드가 있는 컴퓨터에 알맞아요.` },
+  pct('res', '해상도', 100, 50, 200, 10), flag('auto', '느려지면 화질 자동으로 낮추기', true),
   pct('bright', '밝기', 100, 70, 140), pct('shake', '화면 흔들림', 100, 0, 100, 10), flag('fps', '초당 화면 수 보이기', false),
   { id: 'side', name: '편 구분 색', type: 'select', def: 'red', options: [['red', '파랑과 빨강'], ['yellow', '파랑과 노랑 (색약용)']] },
   pct('ui', '글자와 단추 크기', 100, 80, 140, 10),
@@ -34,6 +34,8 @@ export const keyName = (c) => (!c ? '없음' : KEYNAME[c] ?? c.replace(/^Key|^Di
 
 const DEF = Object.fromEntries([...GFX, ...SND, ...CTL].map((o) => [o.id, o.def]))
 const S = { ...DEF, keys: {}, pads: {} }
+// 실제로 쓰는 단계. 자동이면 기기에 맞춘 값(느리면 app.js가 한 단계씩 낮춘다)
+Object.defineProperty(S, 'q', { get: () => (S.gq === 'auto' ? gpu.auto : Number(S.gq)) })
 try {
   const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
   if (s) for (const k of Object.keys(S)) if (typeof s[k] === typeof S[k]) S[k] = s[k]
@@ -80,7 +82,7 @@ export function openSettings({ note = '', onClose, start } = {}) {
   let wait = null // 새 키를 기다리는 칸
   const val = (t, o) => t.store.get(o.id) ?? o.def ?? o.default
   const row = (t, o) => {
-    const v = val(t, o), id = `s-${t.id}-${o.id}`, n = `<label for="${id}">${esc(o.name)}${o.note ? `<small>${esc(o.note)}</small>` : ''}</label>`
+    const v = val(t, o), id = `s-${t.id}-${o.id}`, n = `<label for="${id}">${esc(o.name)}${o.note ? `<small>${esc(typeof o.note === 'function' ? o.note() : o.note)}</small>` : ''}</label>`
     if (o.type === 'toggle') return `<div class="opt">${n}<button id="${id}" role="switch" aria-checked="${Boolean(v)}" data-t="${o.id}"><i></i>${v ? '켬' : '끔'}</button></div>`
     if (o.type === 'select') { const l = o.options.map((q) => (Array.isArray(q) ? q : typeof q === 'object' ? [q.id ?? q.value, q.name ?? q.label] : [q, q])); return `<div class="opt">${n}<div class="seg" id="${id}" role="group" aria-label="${esc(o.name)}">${l.map(([k, m]) => `<button data-s="${o.id}" data-v="${esc(k)}" aria-pressed="${String(k) === String(v)}">${esc(m)}</button>`).join('')}</div></div>` }
     return `<div class="opt">${n}<div class="rng"><input type="range" id="${id}" data-r="${o.id}" min="${o.min}" max="${o.max}" step="${o.step ?? 1}" value="${v}"><output>${num(v)}${o.unit ?? ''}</output></div></div>`

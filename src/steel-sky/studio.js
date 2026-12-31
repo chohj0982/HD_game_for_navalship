@@ -13,6 +13,7 @@ import fieldHdr from './assets/field.hdr?inline'
 import fieldPano from './assets/field-pano.webp?inline'
 import fieldSky from './assets/field-sky.webp?inline'
 import { assemble } from './models.js'
+import { texSize } from './device.js'
 import { buildOcean, skyDome, swell } from './ocean.js'
 
 /** 파노라마 u(0~1)·고도각에서 태양 방향 (three.js 등장방형 규칙) */
@@ -22,8 +23,22 @@ export function sunFrom(u, el, rot = 0) {
   return new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e))
 }
 
-export const loadHdr = (url) => new Promise((ok, no) => new HDRLoader().load(url, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; ok(t) }, undefined, no))
-export const loadTex = (url, srgb = true) => new Promise((ok, no) => new THREE.TextureLoader().load(url, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; ok(t) }, undefined, no))
+/** 파일 안에 든 HDR을 바로 푼다. fetch로 읽으면 앱 안 화면의 보안 규칙에 막힐 수 있다 */
+export async function loadHdr(url) {
+  const L = new HDRLoader(), buf = url.startsWith('data:') ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer : await (await fetch(url)).arrayBuffer(), d = L.parse(buf)
+  const t = new THREE.DataTexture(d.data, d.width, d.height, THREE.RGBAFormat, d.type)
+  Object.assign(t, { colorSpace: THREE.LinearSRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, flipY: true, needsUpdate: true, mapping: THREE.EquirectangularReflectionMapping })
+  return t
+}
+const image = (url) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url })
+/** 휴대폰에서는 2048보다 큰 그림을 반으로 줄여 올린다(그래픽 메모리가 4분의 1로 준다) */
+export async function loadTex(url, srgb = true) {
+  let i = await image(url)
+  const w = texSize(i.width)
+  if (w < i.width) { const c = document.createElement('canvas'); c.width = w; c.height = Math.round(i.height * w / i.width); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); i = c }
+  const t = new THREE.Texture(i); t.needsUpdate = true; if (srgb) t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
 
 /** 줄눈과 얼룩이 있는 콘크리트 바닥(24m 한 판) */
 function slab() {
@@ -34,9 +49,10 @@ function slab() {
 }
 
 export class Studio {
-  constructor(renderer, { high = true } = {}) {
+  constructor(renderer, { q = 2 } = {}) {
+    const high = q >= 2
     this.renderer = renderer
-    this.high = high
+    this.high = high; this.q = q
     this.scene = new THREE.Scene()
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 400)
     this.controls = new OrbitControls(this.camera, renderer.domElement)
@@ -45,7 +61,7 @@ export class Studio {
     const sun = new THREE.DirectionalLight(0xfff0dc, 4.4)
     sun.position.copy(sunFrom(0.59985, 33.8)).multiplyScalar(60)
     sun.castShadow = true
-    sun.shadow.mapSize.setScalar(high ? 4096 : 2048)
+    sun.shadow.mapSize.setScalar([1024, 2048, 4096, 4096][q])
     sun.shadow.bias = -0.0002
     sun.shadow.normalBias = 0.025
     sun.shadow.radius = 2.5
@@ -115,6 +131,14 @@ export class Studio {
     if (this.dome) { this.dome.visible = true; this.dome.position.set(0, 0, 0); if (this.sky) this.sky.visible = false } this.scene.fog = new THREE.Fog(0xa9bccb, L * 3, 3600)
   }
 
+  setLevel(q) {
+    if (q === this.q) return
+    this.q = q; this.high = q >= 2
+    if (!this.high) { this.composer?.dispose(); this.composer = null }
+    const s = this.sun.shadow; s.mapSize.setScalar([1024, 2048, 4096, 4096][q]); s.map?.dispose(); s.map = null
+    if (this.def) this.show(this.def)
+  }
+
   resize(w, h, pr) {
     this.w = w; this.h = h
     this.camera.aspect = w / h
@@ -141,8 +165,8 @@ export class Studio {
   show(def, { side = 0.75 } = {}) {
     this.unit?.dispose()
     this.holder.clear()
-    const u = assemble(def, { hi: true, quality: 2, studio: true })
-    this.unit = u
+    const u = assemble(def, { hi: true, quality: this.q ? 2 : 1, studio: true })
+    this.unit = u; this.def = def
     if (this.dock || this.dry) this.drain(false)
     this.atSea(Boolean(u.ship))
     this.holder.add(u.root)

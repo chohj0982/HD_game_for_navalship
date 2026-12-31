@@ -49,8 +49,8 @@ vec4 slab(vec3 V,vec3 pc,float dist,float t){ if(uLay.z<=0.) return vec4(0.); fl
 
 const TC1 = new THREE.Color()
 export class Sky3 {
-  constructor(renderer, { high = true } = {}) {
-    this.r = renderer; this.high = high
+  constructor(renderer, { high = true, level = high ? 2 : 1 } = {}) {
+    this.r = renderer; this.high = high; this.level = level
     this.scene = new THREE.Scene()
     this.origin = new THREE.Vector3()
     this.trash = []
@@ -98,7 +98,7 @@ export class Sky3 {
     dome.frustumCulled = false; dome.renderOrder = -100
     this.scene.add(dome); this.trash.push(m, dome.geometry)
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true
-    this.sun.shadow.mapSize.setScalar(this.high ? 2048 : 1024); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04
+    this.sun.shadow.mapSize.setScalar([1024, 1024, 2048, 4096][this.level]); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04
     this.scene.add(this.sun, this.sun.target)
     this.hemi = new THREE.HemisphereLight(0xbfd6ee, 0x5a6048, 0.5); this.scene.add(this.hemi)
   }

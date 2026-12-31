@@ -2,6 +2,7 @@
 // 단위 m, 기수 +x, 위 +y, 오른쪽 +z. 원점은 동체 길이의 가운데, 동체 중심선 높이.
 import * as THREE from 'three'
 import { Bag, S, both, paintMaterial } from '../kit.js'
+import { texSize } from '../device.js'
 import { NOSES, windows } from './noses.js'
 import { windowMeshes } from './panes.js'
 import { paintFuselage, paintFin, liveryOf } from './liveries.js'
@@ -122,7 +123,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   const liv = liveryOf(craft, key, real), mil = craft.cls === 'mil'
   const f = fuselage(craft, D)
   const root = new THREE.Group()
-  const px = hi ? 4096 : 2048
+  const px = texSize(hi ? 4096 : 2048)
   const [cv, ev] = paintFuselage(craft, liv, f, px)
   const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
   const mapT = tex(cv), litT = tex(ev), FIN = (() => { const [h, r, t, a] = D.fin, tn = Math.tan(a * RAD), W = Math.max(r, h * tn + t); return { asp: W / h, cx: (u) => (u * h * tn + lerp(r, t, u) / 2) / W, ch: (u) => lerp(r, t, u) / h } })(), finT = tex(paintFin(craft, liv, hi ? 1024 : 256, FIN))
@@ -132,7 +133,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   const trash = [mapT, litT, finT, skin, metal, finM]
   const add = (geo, mat, parent = root) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); trash.push(geo); return m }
   if (hi) { // 앞부분은 따로 크게 그려 조종석 창을 또렷하게
-    const M = f.N.ax + 3.2, [a, e] = paintFuselage(craft, liv, f, 2048, M), nose = skin.clone(); nose.map = tex(a); nose.emissiveMap = tex(e); trash.push(nose, nose.map, nose.emissiveMap)
+    const M = f.N.ax + 3.2, [a, e] = paintFuselage(craft, liv, f, texSize(2048), M), nose = skin.clone(); nose.map = tex(a); nose.emissiveMap = tex(e); trash.push(nose, nose.map, nose.emissiveMap)
     add(hullGeo(f, hi, 0, M), nose); add(hullGeo(f, hi, M), skin); skin.userData.twin = nose
   } else add(hullGeo(f, hi), skin)
   // 입체 조종석 창

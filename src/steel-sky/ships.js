@@ -12,6 +12,7 @@ import { flag } from './insignia.js'
 import { SHIPS } from './ships-data.js'
 import { buildWar, WAR_IDS } from './warbuild.js'
 import { buildSub, SUB_IDS } from './subbuild.js'
+import { LEAN, keepFew } from './device.js'
 
 const KR = {
   sejong: () => buildWarship({ type: 'ddg', up: { batch: 1 } }), jeongjo: () => buildWarship({ type: 'ddg', up: { batch: 2 } }), chungmugong: () => buildWarship({ type: 'dda' }), chungnam: () => buildWarship({ type: 'ffg', up: { asw: 1 } }),
@@ -19,7 +20,7 @@ const KR = {
 }
 const SUBMARINES = { dosan: () => SUBS.k3000, sonwonil: () => SUBS.k1800, ...Object.fromEntries(SUB_IDS.map((k) => [k, null])) }
 
-const cache = new Map()
+const cache = keepFew(LEAN ? 14 : 200, (g) => g.traverse((n) => n.geometry?.dispose()))
 const MOVE = new Set(['gun', 'ciws', 'ram', 'spin', 'spin2', 'rotor', 'fan'])
 function template(id, hi) {
   const key = `${id}:${hi && SUBMARINES[id] ? 1 : 0}`
