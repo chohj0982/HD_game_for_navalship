@@ -41,3 +41,50 @@ export function flag(n, w = 3.6) {
   const k = 'fm' + n; if (!cache.has(k)) cache.set(k, new THREE.MeshStandardMaterial({ map: flagTexture(n), side: THREE.DoubleSide, roughness: 0.85 }))
   const m = new THREE.Mesh(geo, cache.get(k)); m.name = 'flag'; return m
 }
+
+const NAVY = '#1c2a5a', LOW = '#4d555c'
+const ringD = (g, x, y, ...rc) => { for (const [r, c] of rc) disc(g, x, y, r, c) }
+/** 국적 표식. 2:1 캔버스 가운데에 그린다. 요즘 전투기처럼 저시인성 회색을 쓰는 나라는 회색으로 */
+const MARK = {
+  // 한국 공군: 태극 원판과 양옆 날개 막대
+  kr: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = NAVY; g.fillRect(x - r * 2.32, y - r * 0.42, r * 4.64, r * 0.84); disc(g, x, y, r * 1.12, NAVY); g.fillStyle = '#eef0ee'; g.fillRect(x - r * 2.2, y - r * 0.31, r * 1.2, r * 0.62); g.fillRect(x + r, y - r * 0.31, r * 1.2, r * 0.62); g.fillStyle = '#c0303c'; g.fillRect(x - r * 2.2, y - r * 0.1, r * 1.2, r * 0.2); g.fillRect(x + r, y - r * 0.1, r * 1.2, r * 0.2); taeguk(g, x, y, r, 0, '#c0303c', '#23458c') },
+  us: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.38; g.fillStyle = LOW; g.fillRect(x - r * 2.05, y - r * 0.34, r * 4.1, r * 0.68); disc(g, x, y, r * 1.08, LOW); g.fillStyle = '#a3a9ad'; g.fillRect(x - r * 1.95, y - r * 0.22, r * 0.9, r * 0.44); g.fillRect(x + r * 1.05, y - r * 0.22, r * 0.9, r * 0.44); star(g, x, y, r) },
+  jp: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.4, '#e9ebea'], [h * 0.36, '#b3202c']),
+  cn: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#f0c419'; g.fillRect(x - r * 2.2, y - r * 0.3, r * 4.4, r * 0.6); star(g, x, y, r * 1.14); g.fillStyle = '#c8202a'; g.fillRect(x - r * 2.12, y - r * 0.22, r * 1.4, r * 0.44); g.fillRect(x + r * 0.72, y - r * 0.22, r * 1.4, r * 0.44); star(g, x, y, r) },
+  ru: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#2a4b9b'; star(g, x, y, r * 1.2); g.fillStyle = '#f1f2f1'; star(g, x, y, r * 1.1); g.fillStyle = '#c22028'; star(g, x, y, r * 0.94) },
+  // 독일 연방군 철십자
+  de: (g, w, h) => { const x = w / 2, y = h / 2; const cross = (r, c) => { g.fillStyle = c; for (let i = 0; i < 4; i += 1) { g.save(); g.translate(x, y); g.rotate((i * Math.PI) / 2); g.beginPath(); g.moveTo(-r * 0.12, 0); g.quadraticCurveTo(-r * 0.16, -r * 0.6, -r * 0.4, -r); g.lineTo(r * 0.4, -r); g.quadraticCurveTo(r * 0.16, -r * 0.6, r * 0.12, 0); g.fill(); g.restore() } }; cross(h * 0.44, '#eceeec'); cross(h * 0.385, '#15181a') },
+  fr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.29, '#eceeed'], [h * 0.15, '#243f8f']),
+  gb: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.4, '#6d7f9e'], [h * 0.17, '#b98386']),
+  it: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#2f8a57'], [h * 0.29, '#eceeed'], [h * 0.15, '#c43a40']),
+  il: (g, w, h) => { const x = w / 2, y = h / 2; disc(g, x, y, h * 0.42, '#f1f2f2'); g.fillStyle = '#1b56b5'; for (const k of [1, -1]) { g.beginPath(); for (let i = 0; i < 3; i += 1) { const a = (-Math.PI / 2) * k + (i * 2 * Math.PI) / 3; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * h * 0.36, y + Math.sin(a) * h * 0.36) } g.fill() } },
+  pl: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = '#eceeed'; g.fillRect(x - r * 1.12, y - r * 1.12, r * 2.24, r * 2.24); g.fillStyle = '#c8303a'; g.fillRect(x, y - r, r, r); g.fillRect(x - r, y, r, r); g.fillStyle = '#eceeed'; g.fillRect(x - r, y - r, r, r); g.fillRect(x, y, r, r); g.strokeStyle = '#c8303a'; g.lineWidth = r * 0.12; g.strokeRect(x - r, y - r, r * 2, r * 2) },
+  gr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#1f5fa8'], [h * 0.28, '#eceeed'], [h * 0.14, '#1f5fa8']),
+  tr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.28, '#eceeed'], [h * 0.14, '#c8303a']),
+  in: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#e07a2a'], [h * 0.28, '#eceeed'], [h * 0.14, '#24843f']),
+  eg: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.28, '#eceeed'], [h * 0.14, '#1c1c1c']),
+  ro: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#24408f'], [h * 0.28, '#e8c62c'], [h * 0.14, '#c8303a']),
+  fi: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#8b9298'], [h * 0.28, LOW], [h * 0.12, '#8b9298']),
+  no: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, LOW], [h * 0.3, '#9aa1a6'], [h * 0.17, LOW]),
+  ua: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#e8c62c'], [h * 0.31, '#2a5fb0']),
+  au: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, LOW], [h * 0.3, '#a3a9ad'], [h * 0.13, LOW]),
+  // 사우디아라비아·아랍에미리트: 국기 색 사각/원 단순화
+  sa: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#1c7a45'], [h * 0.3, '#eceeed'], [h * 0.17, '#1c7a45']),
+  ae: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; ringD(g, x, y, [r, '#eceeed']); g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); ['#1c7a45', '#eceeed', '#1c1c1c'].forEach((c, i) => { g.fillStyle = c; g.fillRect(x - r, y - r + (i * r * 2) / 3, r * 2, (r * 2) / 3) }); g.fillStyle = '#c8303a'; g.fillRect(x - r, y - r, r * 0.6, r * 2); g.restore() },
+}
+const markMats = new Map()
+export function markMaterial(n) {
+  const k = MARK[n] ? n : 'us'
+  if (!markMats.has(k)) markMats.set(k, new THREE.MeshStandardMaterial({ map: canvas(512, 256, MARK[k]), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+  return markMats.get(k)
+}
+/** 표식 자리 목록 → 한 덩어리 사각형들. q: { p:[x,y,z], u:[x,y,z] 글자 오른쪽, v:[x,y,z] 글자 위, r } */
+export function markGeometry(list) {
+  const pos = [], uv = [], nor = [], idx = []
+  for (const { p, u, v, r } of list) {
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], o = pos.length / 3
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(...[0, 1, 2].map((i) => p[i] + u[i] * a * r * 2.5 + v[i] * b * r * 1.25)); nor.push(...n); uv.push((a + 1) / 2, (b + 1) / 2) }
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g
+}

@@ -27,15 +27,15 @@ export function buildWarship({ type = 'ddg', up = {}, team = 'blue' }) {
 function baseHull(spec, team, number) {
   const f = hullForm(spec)
   const group = new THREE.Group()
-  const grey = team === 'red' ? '#73787c' : '#8c959b'
-  const hullGrey = team === 'red' ? '#6e7377' : '#858e94'
+  const grey = spec.grey ?? (team === 'red' ? '#73787c' : '#8c959b')
+  const hullGrey = spec.hullGrey ?? (team === 'red' ? '#6e7377' : '#858e94')
   const maps = hullMaps({ L: f.L, vMin: V_MIN, vMax: V_MAX, grey: hullGrey, red: '#7a2a24' })
   const hullMat = weathered(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.6, metalness: 0.03 }), { strength: 0.9, hull: true })
   const hm = hullMeshes(f, { vMin: V_MIN, vMax: V_MAX })
   put(group, hm.lower, hullMat)
   put(group, hm.upper, hullMat)
   put(group, transomMesh(f, { vMin: V_MIN, vMax: V_MAX }), hullMat)
-  put(group, deckMesh(f), deckMat('#d4d8dc'))
+  put(group, deckMesh(f), deckMat(spec.deck ?? '#d4d8dc'))
   // 구상 소나 돔(붉은 방오도료)
   if (spec.dome) put(group, sonarDome(f, spec.dome, { vMin: V_MIN, vMax: V_MAX }), hullMat)
   appendages(group, f, spec)

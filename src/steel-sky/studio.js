@@ -138,7 +138,7 @@ export class Studio {
   frameTo(az, el, k = 1) {
     const u = this.unit
     const fit = Math.max(1, 1.25 / this.camera.aspect)
-    const d = u.radius * 2.75 * fit * k
+    const d = u.radius * (u.ship ? 2.05 : 2.75) * fit * k
     this.controls.maxDistance = Math.max(Math.min(60, u.radius * 4), d * 1.15)
     this.camera.position.set(Math.cos(az) * Math.cos(el) * d, u.midY + Math.sin(el) * d, Math.sin(az) * Math.cos(el) * d)
     this.controls.update()
