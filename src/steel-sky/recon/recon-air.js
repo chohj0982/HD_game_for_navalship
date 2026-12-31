@@ -26,14 +26,15 @@ function patch(b, st, L, q, surf = S.glass, off = 0.014, th = 0.02, n = 4) {
     const g = (u, v, o) => { const d = lerp(lerp(q[0][0], q[1][0], u), lerp(q[3][0], q[2][0], u), v), a = lerp(lerp(q[0][1], q[1][1], u), lerp(q[3][1], q[2][1], u), v); return skinAt(st, L, d, a, s, o) }
     const rows = []
     for (let i = 0; i <= n; i += 1) { const r = []; for (let j = 0; j <= n; j += 1) r.push(g(i / n, j / n, off)); for (let j = n; j >= 0; j -= 1) r.push(g(i / n, j / n, off - th)); rows.push(r) }
-    b.loft(rows, surf)
+    b.loft(rows, surf, { local: true })
   })
 }
 /** 조종석 창: 창마다 어두운 테두리를 먼저 깔고 유리를 올린다 */
 function windows(b, st, L, list, e = 0.07) {
+  const R = Math.max(...st.map((q) => q[1])), k = 0.05 * Math.max(0, Math.min(R, 2.2) - 0.5) // 동체가 굵을수록 겉면 다각형과의 틈이 커서 창을 더 띄운다
   for (const q of list) {
-    if (b.hi) { const cd = q.reduce((a, p) => a + p[0] / 4, 0), ca = q.reduce((a, p) => a + p[1] / 4, 0), g = q.map(([d, a]) => [d + Math.sign(d - cd) * e, a + Math.sign(a - ca) * e * 22]); patch(b, st, L, g, S.skinDark, 0.01, 0.02) }
-    patch(b, st, L, q, S.glass, 0.022, 0.02)
+    if (b.hi) { const cd = q.reduce((a, p) => a + p[0] / 4, 0), ca = q.reduce((a, p) => a + p[1] / 4, 0), g = q.map(([d, a]) => [d + Math.sign(d - cd) * e, a + Math.sign(a - ca) * e * 22]); patch(b, st, L, g, S.skinDark, 0.01 + k, 0.02 + k, 8) }
+    patch(b, st, L, q, S.glass, 0.022 + k * 1.25, 0.02 + k, 8)
   }
 }
 /** 여객기형 동체. n 기수 길이, k 꼬리 길이, up 꼬리 끝 높이비, droop 기수 끝 처짐 */
