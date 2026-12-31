@@ -6,8 +6,8 @@ import { Sim, report, TICK } from './sim.js'
 const mk = (op, o = {}) => new Sim({ op, deck: PRESETS.kor.ids, foeDeck: FOE_DECKS.east.ids, seed: 3, ...o })
 const run = (sim, secs, each) => { for (let i = 0; i < secs / TICK && !sim.over; i += 1) { sim.step(); each?.(i); sim.events = [] } }
 
-test('무기 자료: 34종 모두 나라·병종·공개 제원·출처가 있다', () => {
-  assert.equal(IDS.length, 34)
+test('무기 자료: 56종 모두 나라·병종·공개 제원·출처가 있다', () => {
+  assert.equal(IDS.length, 56)
   for (const id of IDS) {
     const u = UNITS[id]
     assert.ok(NATIONS[u.nation] && CLASSES[u.cls], id)
