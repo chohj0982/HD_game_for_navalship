@@ -86,8 +86,8 @@ function koksan(hi) {
   t.box(-0.2, 0.85, -0.78, 0.4, 0.45, 0.25, S.paintDark, { c: 0.04 }); t.cyl(-0.35, 1.05, -0.8, 0.05, 0.5, 'y', S.dark, { seg: 10 }); if (hi) { t.torus(-0.55, 0.85, 0.72, 0.17, 0.02, 'z', S.steel); t.torus(-0.35, 0.65, -0.95, 0.15, 0.02, 'z', S.steel) }
   const g = new Bag(hi)
   g.box(-0.5, 0, 0, 1.9, 0.5, 0.6, S.paint, { c: 0.06 }); g.box(-1.55, 0, 0, 0.4, 0.62, 0.66, S.steel, { c: 0.05 }); g.cyl(0.8, 0.34, 0, 0.13, 2.6, 'x', S.paint, { seg: 18 }); both((s) => g.cyl(0.8, -0.3, s * 0.16, 0.09, 2.4, 'x', S.bare, { seg: 14 })); g.cyl(1.1, 0, 0, 0.24, 1.8, 'x', S.paint, { seg: 24 })
-  g.at(0.8, 0, 0, () => barrel(g, 8.6, 0.12, { evac: 0, sleeve: false, brake: true, mrs: false }))
-  return finish(hi, b, t, [-2.05, 1.38, 0], g, [0, 0.98, 0], 9.6, { wheels: wheelsAt(2.35, -2.5, 6), r: 0.4, y: 0.5, z: 1.33, tw: 0.54, sprocket: [3.0, 0.76, 0.3], idler: [-3.1, 0.7, 0.29], rollers: [1.1, -0.9], ry: 1.0 }, { rest: 0.05 })
+  g.at(0.8, 0, 0, () => barrel(g, 11.0, 0.12, { evac: 0, sleeve: false, brake: true, mrs: false }))
+  return finish(hi, b, t, [-2.05, 1.38, 0], g, [0, 0.98, 0], 12.0, { wheels: wheelsAt(2.35, -2.5, 6), r: 0.4, y: 0.5, z: 1.33, tw: 0.54, sprocket: [3.0, 0.76, 0.3], idler: [-3.1, 0.7, 0.29], rollers: [1.1, -0.9], ry: 1.0 }, { rest: 0.05 })
 }
 
 /** 바퀴 위에 앉는 상자형 운전실: 바퀴집, 발판, 문, 철제 앞범퍼와 보호대 */

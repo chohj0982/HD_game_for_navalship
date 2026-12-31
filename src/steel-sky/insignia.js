@@ -7,22 +7,34 @@ const cache = new Map()
 const canvas = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
 const star = (g, x, y, r, rot = -Math.PI / 2, k = 0.382, n = 5) => { g.beginPath(); for (let i = 0; i < n * 2; i += 1) { const a = rot + (i * Math.PI) / n, q = i % 2 ? r * k : r; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q) } g.closePath(); g.fill() }
 const disc = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }
-/** 태극 무늬. tilt: 국기는 대각선 기울기 atan(2/3) */
-export function taeguk(g, x, y, r, tilt = Math.atan(2 / 3), red = '#cd2e3a', blue = '#0047a0') {
+// ---- 태극: 게임의 모든 태극과 태극기는 아래 함수로만 그린다(방향은 taeguk.test.js가 지킨다) ----
+//  근거: 대한민국국기법 시행령의 제작 기준(국가기록원 theme.archives.go.kr/next/symbolKorea/makeNationalFlag.do).
+//  왼쪽 위에서 오른쪽 아래로 그은 대각선을 따라 지름을 나누고, 왼쪽 반원은 대각선 아래, 오른쪽 반원은 위에 둔다. 빨강이 위, 파랑이 아래.
+export const TILT = Math.atan(2 / 3)
+export function taeguk(g, x, y, r, tilt = TILT, red = '#cd2e3a', blue = '#0047a0') {
   g.save(); g.translate(x, y); g.rotate(tilt)
   g.fillStyle = red; g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fill(); g.fillStyle = blue; g.beginPath(); g.arc(0, 0, r, 0, Math.PI); g.fill()
   disc(g, -r / 2, 0, r / 2, red); disc(g, r / 2, 0, r / 2, blue); g.restore()
 }
+/** 저시인성 표식의 가는 태극 선. 위와 같은 모양의 경계만 긋는다 */
+export function taegukLine(g, x, y, r) {
+  g.save(); g.translate(x, y); g.rotate(TILT); g.beginPath(); g.arc(-r / 2, 0, r / 2, Math.PI, 0, true); g.arc(r / 2, 0, r / 2, Math.PI, 0); g.stroke(); g.restore()
+}
+/** 태극기 전체를 w×h(3:2)로. 태극 지름은 세로의 1/2, 괘는 지름의 1/4만큼 띄우고 가로 1/2, 세로 1/3 */
+export function taegukgi(g, w, h) {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); const D = h / 2, cx = w / 2, cy = h / 2; taeguk(g, cx, cy, D / 2); g.fillStyle = '#000'
+  const d = D / 2 + D / 4 + D / 6, W = D / 2, t = D / 12, gap = D / 24
+  // 건(왼쪽 위)·곤(오른쪽 아래)·감(오른쪽 위)·리(왼쪽 아래). 효는 바깥쪽부터, 1은 이어진 효
+  for (const [ang, bars] of [[Math.PI + TILT, [1, 1, 1]], [TILT, [0, 0, 0]], [-TILT, [0, 1, 0]], [Math.PI - TILT, [1, 0, 1]]]) {
+    g.save(); g.translate(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d); g.rotate(ang + Math.PI / 2)
+    bars.forEach((b, i) => { const y = (i - 1) * (t + gap) - t / 2; if (b) g.fillRect(-W / 2, y, W, t); else { g.fillRect(-W / 2, y, W / 2 - gap / 2, t); g.fillRect(gap / 2, y, W / 2 - gap / 2, t) } }); g.restore()
+  }
+}
 const bands = (cols, v) => (g, w, h) => cols.forEach((c, i) => { g.fillStyle = c; if (v) g.fillRect((i * w) / cols.length, 0, w / cols.length + 1, h); else g.fillRect(0, (i * h) / cols.length, w, h / cols.length + 1) })
-const FLAG = {
+export const FLAG = {
   // 북한: 나라를 구별하는 표시로만 쓴다
   kp: (g, w, h) => { g.fillStyle = '#024fa2'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, h / 6, w, (h * 2) / 3); g.fillStyle = '#ed1c27'; g.fillRect(0, h * 0.195, w, h * 0.61); disc(g, w / 3, h / 2, h * 0.222, '#fff'); g.fillStyle = '#ed1c27'; star(g, w / 3, h / 2, h * 0.222) },
-  kr: (g, w, h) => {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); const r = h / 4, cx = w / 2, cy = h / 2; taeguk(g, cx, cy, r); g.fillStyle = '#111'
-    const a = Math.atan(2 / 3), d = r * 2 * 0.95 + r * 0.05, W = r, t = r / 6, gap = r / 12
-    // 건(왼쪽 위)·곤(오른쪽 아래)·감(오른쪽 위)·리(왼쪽 아래)
-    for (const [ang, bars] of [[Math.PI + a, [1, 1, 1]], [a, [0, 0, 0]], [-a, [0, 1, 0]], [Math.PI - a, [1, 0, 1]]]) { g.save(); g.translate(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d); g.rotate(ang + Math.PI / 2); bars.forEach((b, i) => { const y = (1 - i) * (t + gap) - t / 2; if (b) g.fillRect(-W / 2, -y - t, W, t); else { g.fillRect(-W / 2, -y - t, W / 2 - gap / 2, t); g.fillRect(gap / 2, -y - t, W / 2 - gap / 2, t) } }); g.restore() }
-  },
+  kr: taegukgi,
   us: (g, w, h) => { for (let i = 0; i < 13; i += 1) { g.fillStyle = i % 2 ? '#fff' : '#b22234'; g.fillRect(0, (i * h) / 13, w, h / 13 + 1) } const W = w * 0.4, H = (h * 7) / 13; g.fillStyle = '#3c3b6e'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; for (let j = 0; j < 9; j += 1) for (let i = 0; i < (j % 2 ? 5 : 6); i += 1) star(g, W * ((i * 2 + 1 + (j % 2)) / 12), H * ((j + 1) / 10), h * 0.03) },
   jp: (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); disc(g, w / 2, h / 2, h * 0.3, '#bc002d') },
   cn: (g, w, h) => { g.fillStyle = '#de2910'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffde00'; const u = w / 30; star(g, 5 * u, 5 * u, 3 * u); for (const [x, y] of [[10, 2], [12, 4], [12, 7], [10, 9]]) star(g, x * u, y * u, u, Math.atan2(5 - y, 5 - x)) },
@@ -35,26 +47,37 @@ const FLAG = {
 }
 export function flagTexture(n) { const k = 'f' + n; if (!cache.has(k)) cache.set(k, canvas(384, n === 'fr' || n === 'de' || n === 'ru' || n === 'kr' || n === 'cn' || n === 'jp' || n === 'it' ? 256 : n === 'kp' ? 192 : 224, FLAG[n] ?? FLAG.us)); return cache.get(k) }
 
+/** 태극기는 어느 쪽에서 보아도 앞면으로 보이게 한다: 뒷면에 그림을 뒤집지 않은 면을 한 장 더 붙인다 */
+function bothSides(geo) {
+  const n = geo.attributes.position.count, dbl = (a, f) => { const out = new Float32Array(a.array.length * 2); out.set(a.array); for (let i = 0; i < a.array.length; i += 1) out[a.array.length + i] = f(a.array[i], i % a.itemSize); return new THREE.BufferAttribute(out, a.itemSize) }
+  geo.setAttribute('position', dbl(geo.attributes.position, (v) => v)); geo.setAttribute('normal', dbl(geo.attributes.normal, (v) => -v)); geo.setAttribute('uv', dbl(geo.attributes.uv, (v, k) => (k ? v : 1 - v)))
+  const q = [...geo.index.array], b = []; for (let i = 0; i < q.length; i += 3) b.push(q[i] + n, q[i + 2] + n, q[i + 1] + n); geo.setIndex([...q, ...b])
+}
 /** 뒤로 나부끼는 깃발. 깃대가 원점, −X로 휘날린다 */
-export function flag(n, w = 3.6) {
+export function flagGeometry(n, w = 3.6) {
   const h = w / 1.5, geo = new THREE.PlaneGeometry(w, h, 14, 4), p = geo.attributes.position
   for (let i = 0; i < p.count; i += 1) { const x = p.getX(i) + w / 2, k = x / w; p.setXYZ(i, -x, p.getY(i) - k * k * h * 0.16 + Math.sin(k * 5) * h * 0.03, Math.sin(k * 7.5) * w * 0.07 * k) }
-  const uv = geo.attributes.uv; void uv; geo.computeVertexNormals()
-  const k = 'fm' + n; if (!cache.has(k)) cache.set(k, new THREE.MeshStandardMaterial({ map: flagTexture(n), side: THREE.DoubleSide, roughness: 0.85 }))
+  geo.computeVertexNormals()
+  if (n === 'kr') bothSides(geo)
+  return geo
+}
+export function flag(n, w = 3.6) {
+  const geo = flagGeometry(n, w)
+  const k = 'fm' + n; if (!cache.has(k)) cache.set(k, new THREE.MeshStandardMaterial({ map: flagTexture(n), side: n === 'kr' ? THREE.FrontSide : THREE.DoubleSide, roughness: 0.85 }))
   const m = new THREE.Mesh(geo, cache.get(k)); m.name = 'flag'; return m
 }
 
 const NAVY = '#1c2a5a', LOW = '#4d555c'
 const ringD = (g, x, y, ...rc) => { for (const [r, c] of rc) disc(g, x, y, r, c) }
 /** 국적 표식. 2:1 캔버스 가운데에 그린다. 요즘 전투기처럼 저시인성 회색을 쓰는 나라는 회색으로 */
-const MARK = {
+export const MARK = {
   // 한국 공군: 태극 원판과 양옆 날개 막대
-  kr: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = NAVY; g.fillRect(x - r * 2.32, y - r * 0.42, r * 4.64, r * 0.84); disc(g, x, y, r * 1.12, NAVY); g.fillStyle = '#eef0ee'; g.fillRect(x - r * 2.2, y - r * 0.31, r * 1.2, r * 0.62); g.fillRect(x + r, y - r * 0.31, r * 1.2, r * 0.62); g.fillStyle = '#c0303c'; g.fillRect(x - r * 2.2, y - r * 0.1, r * 1.2, r * 0.2); g.fillRect(x + r, y - r * 0.1, r * 1.2, r * 0.2); taeguk(g, x, y, r, 0, '#c0303c', '#23458c') },
+  kr: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = NAVY; g.fillRect(x - r * 2.32, y - r * 0.42, r * 4.64, r * 0.84); disc(g, x, y, r * 1.12, NAVY); g.fillStyle = '#eef0ee'; g.fillRect(x - r * 2.2, y - r * 0.31, r * 1.2, r * 0.62); g.fillRect(x + r, y - r * 0.31, r * 1.2, r * 0.62); g.fillStyle = '#c0303c'; g.fillRect(x - r * 2.2, y - r * 0.1, r * 1.2, r * 0.2); g.fillRect(x + r, y - r * 0.1, r * 1.2, r * 0.2); taeguk(g, x, y, r, TILT, '#c0303c', '#23458c') },
   // 한국 공군 전투기 저시인성 표식: 흰 회색 원판에 가는 태극 선, 양옆 세 줄 막대.
   //  근거: 공군 F-15K 지상 전시 영상 썸네일(youtube m-g0_X0VyY8, LfhEyglmKfc, 5GLrUcg8uv8)의 동체 표식. KF-21(uXeJ3hPbd8c)도 같은 꼴
   krlo: (g, w, h) => {
     const x = w / 2, y = h / 2, r = h * 0.4, W = '#dde1df', D = '#4a5157'; disc(g, x, y, r, W)
-    g.strokeStyle = D; g.lineWidth = r * 0.05; g.save(); g.translate(x, y); g.rotate(-Math.atan(2 / 3)); g.beginPath(); g.arc(-r / 2, 0, r / 2, Math.PI, 0, true); g.stroke(); g.beginPath(); g.arc(r / 2, 0, r / 2, Math.PI, 0); g.stroke(); g.restore()
+    g.strokeStyle = D; g.lineWidth = r * 0.05; taegukLine(g, x, y, r)
     g.fillStyle = W; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.13 : x - r * 2.13, y + r * (k * 0.31 - 0.1), r, r * 0.2)
   },
   us: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.38; g.fillStyle = LOW; g.fillRect(x - r * 2.05, y - r * 0.34, r * 4.1, r * 0.68); disc(g, x, y, r * 1.08, LOW); g.fillStyle = '#a3a9ad'; g.fillRect(x - r * 1.95, y - r * 0.22, r * 0.9, r * 0.44); g.fillRect(x + r * 1.05, y - r * 0.22, r * 0.9, r * 0.44); star(g, x, y, r) },
@@ -83,8 +106,9 @@ const MARK = {
   ae: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; ringD(g, x, y, [r, '#eceeed']); g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); ['#1c7a45', '#eceeed', '#1c1c1c'].forEach((c, i) => { g.fillStyle = c; g.fillRect(x - r, y - r + (i * r * 2) / 3, r * 2, (r * 2) / 3) }); g.fillStyle = '#c8303a'; g.fillRect(x - r, y - r, r * 0.6, r * 2); g.restore() },
 }
 const markMats = new Map()
+// 한국은 전투기도 헬기도 저시인성 흰 표식을 쓴다(F-15K·KF-21·수리온 공개 영상)
 export function markMaterial(n) {
-  const k = MARK[n] ? n : 'us'
+  const k = n === 'kr' ? 'krlo' : MARK[n] ? n : 'us'
   if (!markMats.has(k)) markMats.set(k, new THREE.MeshStandardMaterial({ map: canvas(512, 256, MARK[k]), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
   return markMats.get(k)
 }

@@ -140,8 +140,8 @@ function m1(hi) {
   t.cyl(0, -0.02, 0, 1.1, 0.14, 'y', S.dark, { seg: 36 })
   const g = new Bag(hi)
   g.sym([[-0.3, -0.3, 0.42], [-0.3, 0.32, 0.42], [0.42, -0.22, 0.3], [0.42, 0.2, 0.3]], S.paint, { c: 0.04 })
-  g.at(0.35, 0, 0, () => barrel(g, 4.1, 0.08, { evac: 0.5, evacR: 1.9 }))
-  return finish(hi, b, t, [0.05, 1.4, 0], g, [1.95, 0.4, 0], 4.5, { wheels: wheelsAt(2.4, -2.4, 7), r: 0.32, y: 0.43, z: 1.46, tw: 0.62, sprocket: [-3.3, 0.7, 0.31], idler: [3.2, 0.66, 0.3], rollers: [1.4, -1.2], ry: 0.98, pads: true })
+  g.at(0.35, 0, 0, () => barrel(g, 3.8, 0.08, { evac: 0.5, evacR: 1.9 }))
+  return finish(hi, b, t, [-0.3, 1.4, 0], g, [1.95, 0.4, 0], 4.2, { wheels: wheelsAt(2.4, -2.4, 7), r: 0.32, y: 0.43, z: 1.46, tw: 0.62, sprocket: [-3.3, 0.7, 0.31], idler: [3.2, 0.66, 0.3], rollers: [1.4, -1.2], ry: 0.98, pads: true })
 }
 
 function leo2(hi) {
@@ -215,8 +215,8 @@ function t90m(hi) {
   antenna(t, -1.9, 0.6, 0.85); antenna(t, -1.9, 0.6, -0.85, 1.8)
   const g = new Bag(hi)
   g.box(0.0, 0, 0, 0.6, 0.34, 0.5, S.paint, { c: 0.07 }); if (hi) g.box(0.25, 0, 0, 0.12, 0.42, 0.6, S.canvas, { c: 0.05 })
-  g.at(0.3, 0, 0, () => barrel(g, 5.0, 0.076, { evac: 0.62, evacR: 1.75 }))
-  return finish(hi, b, t, [0.15, 1.3, 0], g, [1.3, 0.3, 0], 5.3, { wheels: wheelsAt(2.0, -2.3, 6), r: 0.375, y: 0.48, z: 1.4, tw: 0.58, sprocket: [-2.95, 0.7, 0.29], idler: [2.75, 0.68, 0.27], rollers: [1.0, -0.8], ry: 0.95 })
+  g.at(0.3, 0, 0, () => barrel(g, 4.7, 0.076, { evac: 0.62, evacR: 1.75 }))
+  return finish(hi, b, t, [-0.1, 1.3, 0], g, [1.3, 0.3, 0], 5.0, { wheels: wheelsAt(2.0, -2.3, 6), r: 0.375, y: 0.48, z: 1.4, tw: 0.58, sprocket: [-2.95, 0.7, 0.29], idler: [2.75, 0.68, 0.27], rollers: [1.0, -0.8], ry: 0.95 })
 }
 
 function t99a(hi) {
@@ -278,8 +278,8 @@ function leclerc(hi) {
   t.cyl(0, -0.02, 0, 1.1, 0.14, 'y', S.dark, { seg: 36 })
   const g = new Bag(hi)
   g.box(0.15, 0, 0, 0.9, 0.46, 0.66, S.paint, { c: 0.05 })
-  g.at(0.5, 0, 0, () => barrel(g, 4.95, 0.08, { evac: 0 }))
-  return finish(hi, b, t, [0.1, 1.44, 0], g, [1.35, 0.4, 0], 5.45, { wheels: wheelsAt(2.05, -2.15, 6), r: 0.35, y: 0.46, z: 1.42, tw: 0.62, sprocket: [-2.9, 0.72, 0.3], idler: [2.8, 0.68, 0.29], rollers: [1, -1], ry: 1.0, pads: true })
+  g.at(0.5, 0, 0, () => barrel(g, 4.75, 0.08, { evac: 0 }))
+  return finish(hi, b, t, [-0.17, 1.44, 0], g, [1.35, 0.4, 0], 5.25, { wheels: wheelsAt(2.05, -2.15, 6), r: 0.35, y: 0.46, z: 1.42, tw: 0.62, sprocket: [-2.9, 0.72, 0.3], idler: [2.8, 0.68, 0.29], rollers: [1, -1], ry: 1.0, pads: true })
 }
 
 function merkava(hi) {
@@ -310,8 +310,8 @@ function merkava(hi) {
   t.cyl(-0.2, -0.02, 0, 1.15, 0.14, 'y', S.dark, { seg: 36 })
   const g = new Bag(hi)
   g.sym([[-0.2, -0.2, 0.34], [-0.2, 0.3, 0.34], [0.55, -0.16, 0.22], [0.55, 0.18, 0.22]], S.paint, { c: 0.04 })
-  g.at(0.4, 0, 0, () => barrel(g, 4.3, 0.082, { evac: 0.5, evacR: 1.9 }))
-  return finish(hi, b, t, [-0.75, 1.56, 0], g, [1.65, 0.34, 0], 4.7, { wheels: wheelsAt(2.15, -2.4, 6), r: 0.38, y: 0.49, z: 1.46, tw: 0.62, sprocket: [3.05, 0.76, 0.31], idler: [-3.2, 0.72, 0.29], rollers: [1, -1], ry: 1.02 })
+  g.at(0.4, 0, 0, () => barrel(g, 3.95, 0.082, { evac: 0.5, evacR: 1.9 }))
+  return finish(hi, b, t, [-0.75, 1.56, 0], g, [1.65, 0.34, 0], 4.35, { wheels: wheelsAt(2.15, -2.4, 6), r: 0.38, y: 0.49, z: 1.46, tw: 0.62, sprocket: [3.05, 0.76, 0.31], idler: [-3.2, 0.72, 0.29], rollers: [1, -1], ry: 1.02 })
 }
 
 function type10(hi) {
@@ -337,8 +337,8 @@ function type10(hi) {
   antenna(t, -2.1, 0.7, 0.85); antenna(t, -2.1, 0.7, -0.85)
   t.cyl(0, -0.02, 0, 1.05, 0.14, 'y', S.dark, { seg: 36 })
   const g = new Bag(hi)
-  g.box(0.1, 0, 0, 0.7, 0.42, 0.6, S.paint, { c: 0.05 }); g.at(0.4, 0, 0, () => barrel(g, 4.4, 0.078, { evac: 0.5 }))
-  return finish(hi, b, t, [0.15, 1.35, 0], g, [1.35, 0.36, 0], 4.8, { wheels: wheelsAt(1.95, -2.0, 5), r: 0.36, y: 0.47, z: 1.29, tw: 0.55, sprocket: [-2.8, 0.7, 0.29], idler: [2.7, 0.66, 0.28], rollers: [1, -1], ry: 0.96, pads: true })
+  g.box(0.1, 0, 0, 0.7, 0.42, 0.6, S.paint, { c: 0.05 }); g.at(0.4, 0, 0, () => barrel(g, 4.2, 0.078, { evac: 0.5 }))
+  return finish(hi, b, t, [0.15, 1.35, 0], g, [1.35, 0.36, 0], 4.6, { wheels: wheelsAt(1.95, -2.0, 5), r: 0.36, y: 0.47, z: 1.29, tw: 0.55, sprocket: [-2.8, 0.7, 0.29], idler: [2.7, 0.66, 0.28], rollers: [1, -1], ry: 0.96, pads: true })
 }
 
 /** 자주포 공통: 앞쪽 낮은 차체, 뒤쪽 큰 상자 포탑 */
@@ -363,7 +363,7 @@ function spg(hi, o) {
 }
 
 const k9 = (hi) => spg(hi, {
-  L: 7.44, W: 3.4, yd: 1.5, gl: 1.55, driver: 0.95, skirt: 0, gun: 6.6, evac: 0.33, tpos: [-1.35, 1.52, 0], gpos: [1.9, 0.62, 0],
+  L: 7.44, W: 3.4, yd: 1.5, gl: 1.55, driver: 0.95, skirt: 0, gun: 6.22, evac: 0.33, tpos: [-1.35, 1.52, 0], gpos: [1.9, 0.62, 0],
   gear: { wheels: wheelsAt(2.35, -2.5, 6), r: 0.35, y: 0.46, z: 1.38, tw: 0.55, sprocket: [3.05, 0.78, 0.31], idler: [-3.15, 0.66, 0.3], rollers: [1.2, -0.2, -1.6], ry: 1.0, pads: true },
   turret(t) {
     t.sym([[1.95, 0.05, 1.1], [1.75, 1.12, 0.95], [1.3, 0.02, 1.52], [1.15, 1.18, 1.36], [-2.2, 0.02, 1.52], [-2.2, 1.18, 1.36]], S.paint, { c: 0.03 })
@@ -380,7 +380,7 @@ const k9 = (hi) => spg(hi, {
   },
 })
 const pzh = (hi) => spg(hi, {
-  L: 7.9, W: 3.58, yd: 1.55, gl: 1.75, driver: 0.95, skirt: 1.2, gun: 6.6, evac: 0, tpos: [-1.6, 1.58, 0], gpos: [2.15, 0.68, 0],
+  L: 7.9, W: 3.58, yd: 1.55, gl: 1.75, driver: 0.95, skirt: 1.2, gun: 5.7, evac: 0, tpos: [-1.6, 1.58, 0], gpos: [2.15, 0.68, 0],
   gear: { wheels: wheelsAt(2.6, -2.7, 7), r: 0.33, y: 0.44, z: 1.46, tw: 0.55, sprocket: [3.3, 0.78, 0.31], idler: [-3.35, 0.66, 0.3], rollers: [1.4, 0, -1.6], ry: 1.0, pads: true },
   turret(t) {
     t.sym([[2.35, 0.05, 0.9], [2.0, 1.32, 0.85], [1.9, 0.02, 1.58], [1.55, 1.36, 1.38], [-2.2, 0.02, 1.6], [-2.2, 1.36, 1.4]], S.paint, { c: 0.03 })

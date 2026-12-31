@@ -1,5 +1,6 @@
 // 공중 무기 3D. 길이·날개폭·높이는 공개 제원, 평면형·꼬리·흡입구는 공개 3면도에서 보이는 겉모습만 단순화했다.
 // 기수 +x, 위 +y. 설정에서 d는 기수 끝에서 뒤로 잰 거리(m).
+import { fit } from './scale.js'
 import * as THREE from 'three'
 import { Bag, S, both } from './kit.js'
 import { ah64, ka52, md500 } from './attack.js'
@@ -299,7 +300,7 @@ export function stores(b) {
   return { stores: all.build(), ends, rails: order.map((r) => r.p) }
 }
 
-function jet(cfg) {
+function jet(cfg, id) {
   return (hi) => {
     const b = new Bag(hi)
     const { L } = cfg
@@ -309,7 +310,7 @@ function jet(cfg) {
     const m = { ...stores(b), hull: b.build(), glass: b.glass?.build(), marks: cfg.spots?.(L) ?? markSpots(b, L, cfg), decals: cfg.decals?.(L), nozzles: cfg.noz.map(([d, y, z, r]) => [L / 2 - d, y, z, r * 0.8, r * 8]), stand: cfg.h, gunAt: cfg.gun ? [L / 2 - cfg.gun[0] + 0.35, cfg.gun[1], cfg.gun[2]] : null, bay: [0, -0.9, 0.5] }
     if (hi) m.legs = legs(L, cfg.h, cfg.nose, cfg.main, cfg.wheel)
     m.muzzle = 3
-    return m
+    return fit(id, m, L / 2)
   }
 }
 const aamPair = (b, x, y, z, len = 3.6, r = 0.09) => { both((s) => { pylon(b, x, y, s * z, 1.7, 0.3); store(b, x + 0.2, y - 0.42, s * z, len, r, { mid: true }) }) }
@@ -397,15 +398,15 @@ const f16 = jet({
     body(b, L, [[5.4, 0.3, 0.86, 0.5, 0.3], [6.3, 0.4, 0.94, 0.5, 0.3], [7.8, 0.36, 0.78, 0.4, 0.2], [11.5, 0.26, 0.68, 0.3, 0.1], [13.8, 0.2, 0.55, 0.3, 0.1]], S.skin, 22, 18)
     // 몸통과 이어지는 앞전 연장부 + 뒤쪽 선반 + 주날개
     wing(b, L, [[0.42, 3.55, 13.9, 0.08, 0.018], [0.78, 4.9, 13.9, 0.08, 0.02], [1.0, 6.05, 13.9, 0.08, 0.022]]); b.wings.pop()
-    wing(b, L, [[0.98, 6.0, 11.17, 0.08, 0.03], [1.31, 7.48, 11.17, 0.07, 0.04], [4.22, 10.0, 11.17, 0.05, 0.036]])
+    wing(b, L, [[0.98, 6.0, 11.17, 0.08, 0.03], [1.31, 7.48, 11.17, 0.07, 0.04], [4.6, 10.36, 11.17, 0.05, 0.036]])
     if (b.hi) both((s) => { b.box(x(13.75), 0.14, s * 0.85, 0.6, 0.05, 0.4, S.skinDark, { c: 0.01 }); b.box(x(13.75), 0.0, s * 0.85, 0.6, 0.05, 0.4, S.skinDark, { c: 0.01 }) })
     wing(b, L, [[0.92, 12.05, 14.5, -0.04, 0.045], [2.45, 13.45, 14.58, -0.3, 0.035], [2.6, 13.7, 14.5, -0.33, 0.03]])
     fin(b, L, { r: [9.6, 14.55], t: [11.85, 14.35], y: 0.6, h: 0.56, th: 0.05, twin: false, cap: false })
     fin(b, L, { r: [11.8, 14.1], t: [13.95, 15.0], y: 1.12, h: 2.06, th: 0.05, twin: false }); b.cyl(x(14.6), 1.05, 0, 0.1, 0.9, 'x', S.skinPlain, { seg: 14, r2: 0.07 })
     both((s) => foil(b, [{ p: [x(10.8), -0.5, s * 0.5], c: 1.45, t: 0.04 }, { p: [x(11.25), -1.18, s * 0.74], c: 0.95, t: 0.04 }], [0, s * 0.33, 0.94]))
     nozzle(b, L, 13.75, 1.0, 0.56, 0, 0)
-    both((s) => { b.box(x(10.15), 0.05, s * 4.28, 2.5, 0.1, 0.12, S.skinPlain, { c: 0.03 }); store(b, x(10.0), 0.05, s * 4.42, 3.66, 0.085, { mid: true }) })
-    aamPair(b, x(10.0), 0.02, 3.55, 2.9, 0.064)
+    both((s) => { b.box(x(10.15), 0.05, s * 4.66, 2.5, 0.1, 0.12, S.skinPlain, { c: 0.03 }); store(b, x(10.0), 0.05, s * 4.8, 3.66, 0.085, { mid: true }) })
+    aamPair(b, x(10.0), 0.02, 3.86, 2.9, 0.064)
     both((s) => { pylon(b, x(9.6), 0.0, s * 1.85, 2.2, 0.42); body(b, L, [[7.0, 0.02, -0.76, -0.78, -0.8, 2, 2, s * 1.85], [8.2, 0.32, -0.46, -0.78, -1.1, 2, 2, s * 1.85], [10.8, 0.32, -0.46, -0.78, -1.1, 2, 2, s * 1.85], [12.4, 0.04, -0.74, -0.78, -0.82, 2, 2, s * 1.85]], S.skinPlain, 20, 14) })
   },
 })
@@ -543,7 +544,7 @@ const j20 = jet({
     fin(b, L, { r: [16.8, 19.2], t: [18.4, 19.4], z: 1.5, y: -0.35, h: -1.0, cant: -0.5, cap: false })
     both((s) => nozzle(b, L, 18.8, 1.4, 0.58, s * 0.72, 0))
   },
-})
+}, 'j20')
 const rafale = jet({
   mark: 'fr', radome: 1.7, gun: [5.4, -0.2, 1.16], pods: true, L: 15.27, h: 2.0, nose: [4.6, -0.55], main: [8.8, 1.35, -0.5], noz: [[14.6, 0, 0.5, 0.4], [14.6, 0, -0.5, 0.4]],
   build(b, L) {
@@ -558,7 +559,7 @@ const rafale = jet({
     both((s) => { nozzle(b, L, 13.4, 1.05, 0.46, s * 0.5, 0); b.box(L / 2 - 12.0, 0, s * 5.42, 2.2, 0.08, 0.08, S.skinPlain); store(b, L / 2 - 11.8, 0, s * 5.5, 3.1, 0.08, { mid: true }) })
     both((s) => { pylon(b, L / 2 - 10.0, 0.0, s * 3.0, 1.9, 0.35); store(b, L / 2 - 9.8, -0.5, s * 3.0, 3.1, 0.15, { surf: S.skinDark, mid: true, fins: 0.7 }) })
   },
-})
+}, 'rafale')
 const typhoon = jet({
   mark: 'eu', radome: 1.8, gun: [5.2, 0.0, 0.72], pods: true, L: 15.96, h: 2.05, nose: [4.8, -0.95], main: [9.6, 1.9, -0.2], noz: [[15.6, 0, 0.5, 0.42], [15.6, 0, -0.5, 0.42]],
   build(b, L) {
@@ -575,7 +576,7 @@ const typhoon = jet({
     both((s) => nozzle(b, L, 14.4, 1.05, 0.48, s * 0.5, 0))
     aamPair(b, L / 2 - 11.4, -0.12, 3.9, 2.95, 0.07); both((s) => { store(b, L / 2 - 8.4, -1.1, s * 0.75, 3.7, 0.09, { mid: true }); pylon(b, L / 2 - 11.0, -0.12, s * 2.7, 2.0, 0.35); store(b, L / 2 - 10.8, -0.62, s * 2.7, 3.7, 0.09, { mid: true }) })
   },
-})
+}, 'typhoon')
 
 const a10 = jet({
   mark: 'us', flank: [9.6, 0.05, 0.7, 0.3], gun: [-0.6, -0.4, 0.08], pods: true, L: 16.26, h: 2.0, nose: [3.4, -0.7], main: [7.9, 2.65, -0.7], noz: [],
@@ -600,7 +601,7 @@ const a10 = jet({
     fin(b, L, { r: [13.5, 15.8], t: [14.1, 15.7], z: 2.85, y: -0.4, h: 2.4, cant: 0, th: 0.08 })
     both((s) => { for (const [z, kind] of [[1.5, 0], [3.8, 1], [5.2, 2], [6.6, 0]]) { const y = z < 3.2 ? -0.75 : -0.62 + (z - 3.2) / 5.4 * 0.67 - 0.1; pylon(b, L / 2 - 7.9, y, s * z, 1.5, 0.26); if (kind === 0) store(b, L / 2 - 7.7, y - 0.45, s * z, 2.2, 0.15, { surf: S.skinDark, fins: 0.7 }); else if (kind === 1) { for (const [oy, oz] of [[-0.46, 0], [-0.32, 0.24], [-0.32, -0.24]]) store(b, L / 2 - 7.6, y + oy, s * z + oz, 2.5, 0.12, { fins: 0.9 }) } else b.cyl(L / 2 - 7.8, y - 0.44, s * z, 0.2, 1.6, 'x', S.paintDark, { seg: 18 }) } })
   },
-})
+}, 'a10')
 
 // ---- 미그·수호이 구형기 ----
 /** MiG-29: 떨어진 두 엔진, 쐐기로 자른 흡입구, 둥근 어깨 연장부 */
@@ -702,7 +703,7 @@ function mq9(hi, { L = 11, span = 10 } = {}) {
   p.lathe([[0.1, 0.2], [-0.25, 0.14], [-0.5, 0]], S.skinDark, { seg: 20 }); for (let i = 0; i < 4; i += 1) { const a = i / 4 * Math.PI * 2; p.box(-0.05, Math.sin(a) * 0.75, Math.cos(a) * 0.75, 0.05, 1.35, 0.16, S.dark, { c: 0.01, rot: [Math.PI / 2 - a, 0.5, 0] }) }
   const m = { ...stores(b), hull: b.build(), rotors: [{ geo: p.build(), pos: [L / 2 - 10.6, 0, 0], axis: 'x', v: 60 }], stand: 1.55, muzzle: 1 }
   if (hi) m.legs = legs(L, 1.55, [2.0, -0.3], [5.9, 1.1, -0.2], { r: 0.25, nr: 0.22, twin: false })
-  return m
+  return L === 11 ? fit('mq9', m, L / 2) : m
 }
 
 export const AIR = { f15k, f15j, kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, mig29, mig21, su25, b2, mq9, saet9: (hi) => mq9(hi, { L: 9.6, span: 10.5 }), md500, ah64, ka52, ...HELIS }

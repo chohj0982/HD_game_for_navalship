@@ -111,8 +111,8 @@ const heavySpg = (o) => (hi) => spg(hi, {
   },
 })
 const msta = heavySpg({ L: 7.15, W: 3.38, th: 1.45, gun: 6.5, evac: 0.36, driver: 0, extra(t, h) { t.box(-1.6, h + 0.12, 0, 0.9, 0.22, 1.1, S.paintDark, { c: 0.05 }) } })
-const plz05 = heavySpg({ L: 7.5, W: 3.38, th: 1.4, gun: 7.0, evac: 0, driver: 0.9, nose: 1.0, pads: true, extra(t, h, w) { both((s) => t.box(-2.35, h * 0.55, s * w * 0.65, 0.4, 0.75, 0.7, S.paint, { c: 0.04 })) } })
-const type99spg = heavySpg({ L: 7.4, W: 3.2, th: 1.6, gun: 6.6, evac: 0, driver: -0.85, nose: 0.85, pads: true, extra(t, h) { t.box(-1.3, h + 0.06, -0.3, 1.0, 0.12, 0.9, S.paintDark, { c: 0.03 }) } })
+const plz05 = heavySpg({ L: 7.5, W: 3.38, th: 1.4, gun: 5.63, evac: 0, driver: 0.9, nose: 1.0, pads: true, extra(t, h, w) { both((s) => t.box(-2.35, h * 0.55, s * w * 0.65, 0.4, 0.75, 0.7, S.paint, { c: 0.04 })) } })
+const type99spg = heavySpg({ L: 7.4, W: 3.2, th: 1.6, gun: 5.4, evac: 0, driver: -0.85, nose: 0.85, pads: true, extra(t, h) { t.box(-1.3, h + 0.06, -0.3, 1.0, 0.12, 0.9, S.paintDark, { c: 0.03 }) } })
 /** 트럭 자주포: 포가 짐칸에 얹혀 있고 뒤로 쏘지 않고 앞쪽 위로 쏜다 */
 function caesar(hi) {
   const b = new Bag(hi), W = 2.55, ax = [3.05, -1.7, -3.05], r = 0.6
