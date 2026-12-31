@@ -110,7 +110,7 @@ export class Ruin {
     const at = (dx, dz = 0) => [u.x + Math.cos(h) * dx - Math.sin(h) * dz, u.z + Math.sin(h) * dx + Math.cos(h) * dz]
     const root = m.root; root.position.set(u.x, u.y, u.z)
     this.pieces.push(root)
-    hear?.('kill', { x: u.x, y: 0, z: u.z })
+    hear?.('kill', { x: u.x, y: 0, z: u.z }, m.sub ? { land: { kind: 'torp' } } : undefined)
     if (m.sub) {
       // 물속에서 터진 뒤 큰 물마루와 기포, 떠오르는 기름띠
       fx.splash(u.x, u.z, 4.6); W.bump({ x: u.x, y: 0, z: u.z }, 2.4)

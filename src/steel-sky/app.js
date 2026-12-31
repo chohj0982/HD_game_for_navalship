@@ -10,7 +10,7 @@ import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
-import { sfx } from './sound.js'
+import { sfx, hear as sound, battleSound, stopBattle, warmBattle } from './sound.js'
 import { KIND, LEAN, gpu, readGpu, pixelRatio, fails, setFail } from './device.js'
 import { cfg, onSetting, openSettings, settingsOpen, addTab } from './settings.js'
 import { pollPad } from './pad.js'
@@ -111,17 +111,14 @@ function loop(now) {
       while (acc >= TICK && n < 8) { hud.events(world.advance(hear)); acc -= TICK; n += 1 }
       if (n === 8) acc = 0
     }
+    battleSound(world, dt, { paused: paused || sim.over, speed })
     world.frame(paused ? 0 : dt * (sim.over ? 0.5 : speed), Math.min(1, acc / TICK), hud.sel, dt)
     hud.frame(dt)
     if (sim.over && !ended) finish()
   }
 }
 
-const hear = (name, p) => {
-  if (!p) return sfx(name)
-  const c = world.camera.position, d = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z)
-  sfx(name, Math.min(1, 1.15 / (1 + (d / 260) ** 1.5)))
-}
+const hear = (name, p, info) => (p ? sound(name, p, info, world.camera) : sfx(name))
 
 // ---- 화면 ----
 let current = 'k2'
@@ -130,7 +127,7 @@ function go(name) {
   document.body.dataset.screen = name
   labels.innerHTML = ''
   ui.scrollTop = 0
-  if (name !== 'battle' && mode === 'battle') { mode = 'studio'; hud?.dispose(); hud = null; world.clear(); sim = null; renderer.toneMappingExposure = 1.18 }
+  if (name !== 'battle' && mode === 'battle') { mode = 'studio'; stopBattle(); hud?.dispose(); hud = null; world.clear(); sim = null; renderer.toneMappingExposure = 1.18 }
   if (studio) studio.controls.enabled = mode === 'studio' && name !== 'plan'
   screens[name]?.()
   if (name !== 'battle') { if (studio?.unit && name === 'title') show('k2'); resize() }
@@ -300,7 +297,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   loadBox.innerHTML = `<div><h2>${op.name}</h2><p>${op.text}</p><p>${op.tip}</p><span>전장을 펼치고 있어요</span></div>`
   loadBox.classList.add('on')
   await new Promise((ok) => setTimeout(ok, 60))
-  hud?.dispose(); hud = null
+  hud?.dispose(); hud = null; stopBattle(); warmBattle()
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   world.nations = op.nations ? [save.mine, save.rival] : null
   sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
