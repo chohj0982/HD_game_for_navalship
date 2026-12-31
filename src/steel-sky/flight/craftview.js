@@ -37,7 +37,8 @@ export class CraftView {
       this.eye = new THREE.Vector3(e[0] - craft.cg, e[1] + this.inner.position.y, m.eye?.[2] ?? (craft.id === 'b2' ? -0.45 : 0))
       const X = -craft.L / 2 - craft.cg, y = this.inner.position.y
       this.lightDef = { nav: [[-craft.L * 0.2 - craft.cg, y, -craft.span / 2, 0xff2a1a], [-craft.L * 0.2 - craft.cg, y, craft.span / 2, 0x22ff55], [X, y + 0.3, 0, 0xffffff]], beacon: [[-craft.cg - craft.L * 0.1, y + 1.1, 0]], land: [[craft.L * 0.2, -craft.h * 0.6, 0]] }
-      if (craft.heli) this.lightDef.nav.forEach((n, i) => { if (i < 2) { n[2] = (i ? 1 : -1) * ({ ch47: 1.95, uh60: 1.28, kuh: 1.4 }[craft.id] ?? 2.4); if (m.eye) n[0] = craft.L * 0.2 - craft.cg } })
+      if (craft.heli) this.lightDef.nav.forEach((n, i) => { if (i < 2) { n[2] = (i ? 1 : -1) * ({ ch47: 1.95, uh60: 1.28, kuh: 1.1 }[craft.id] ?? 2.4); if (m.eye) n[0] = craft.L * 0.2 - craft.cg } })
+      if (craft.id === 'kuh') this.lightDef.nav.forEach((n, i) => { n[0] = craft.L / 2 - (i < 2 ? 5.6 : 15.05) - craft.cg; n[1] = y + (i < 2 ? -0.9 : 2.3) })
     } else {
       const l = this.l = buildLiner(craft, livery, { hi: true, real })
       this.inner.add(l.root); this.inner.position.x = -craft.cg; this.radius = l.radius
