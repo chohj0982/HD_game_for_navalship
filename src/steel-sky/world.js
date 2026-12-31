@@ -384,7 +384,7 @@ export class World {
           if (show) launch(fx, a, p, d, at)
           if (s.kind === 'shell') v.rec = 0.6
           tracer(fx, a, p, dir, D, s.T, e.n)
-          if (s.kind === 'shell') hear?.('shell', p); else if (e.n % 3 === 0) hear?.('gun', p)
+          hear?.(s.kind, p, { fire: s.q, n: e.n, cls: v.u.cls })
         } else {
           const big = s.kind === 'sam' || s.kind === 'rocket' || s.kind === 'bomb'
           const o = new THREE.Mesh(s.kind === 'arc' ? this.msl.shell : s.kind === 'tbm' ? this.msl.tbm : s.kind === 'torp' ? this.msl.torp : s.kind === 'asm' || s.kind === 'cruise' ? this.msl.asm : big ? this.msl.big : this.msl.small, this.msl.mat)
@@ -392,7 +392,8 @@ export class World {
           this.scene.add(o)
           this.missiles.set(s.id, { o, s, a, p0: p.clone(), d0: d.clone(), last: p.clone(), acc: 0, vertical: vertical ?? v.m.model.vertical, show, v, seed: Math.random() * 6 })
           if (show) launch(fx, a, p, d, at)
-          if (s.kind === 'arc') { v.rec = 0.9; hear?.('arc', p) } else if (s.kind !== 'bomb') hear?.(a.muzzle === 'capsule' || a.muzzle === 'cold' ? 'dirt' : s.kind === 'torp' || !s.guided ? 'rocket' : 'missile', p)
+          if (s.kind === 'arc') v.rec = 0.9
+          hear?.(s.kind, p, { fire: s.q, cls: v.u.cls, cold: a.muzzle === 'capsule' || a.muzzle === 'cold' })
         }
       } else if (e.k === 'land') {
         const m = this.missiles.get(e.s)
@@ -402,8 +403,8 @@ export class World {
         const shooter = this.units.get(e.uid)?.u, a = m?.a ?? armLook(e.q, shooter ? this.flagOf(shooter) ?? shooter.d.nation : 'us')
         const from = shooter ?? { x: e.x - 1, z: e.z }, L = Math.hypot(e.x - from.x, e.z - from.z) || 1, d = { x: (e.x - from.x) / L, y: slant(e.kind), z: (e.z - from.z) / L }
         if (e.int) { if (e.kind !== 'gun') collide(fx, a, e.x, e.y, e.z, 0.6, d, true); continue }
-        if (e.kind === 'torp') { underwater(fx, e.x, e.z, (e.sea ? 2.1 : 1) * a.size); if (e.sea) this.bump({ x: e.x, y: 4, z: e.z }, 2.6); hear?.('boom', at); continue }
-        if (e.water && !e.air && !e.sea) { const k = { gun: 0.25, shell: 0.8, arc: 1.2, rocket: 1.2, bomb: 2 }[e.kind] ?? 1.4; if (e.kind !== 'gun' || Math.random() < 0.5) fx.splash(e.x, e.z, k * (e.kind === 'gun' ? 0.6 + a.size * 0.5 : 1)); if (e.kind !== 'gun') hear?.('dirt', at); continue }
+        if (e.kind === 'torp') { underwater(fx, e.x, e.z, (e.sea ? 2.1 : 1) * a.size); if (e.sea) this.bump({ x: e.x, y: 4, z: e.z }, 2.6); hear?.('boom', at, { land: e }); continue }
+        if (e.water && !e.air && !e.sea) { const k = { gun: 0.25, shell: 0.8, arc: 1.2, rocket: 1.2, bomb: 2 }[e.kind] ?? 1.4; if (e.kind !== 'gun' || Math.random() < 0.5) fx.splash(e.x, e.z, k * (e.kind === 'gun' ? 0.6 + a.size * 0.5 : 1)); if (e.kind !== 'gun') hear?.('dirt', at, { land: e }); continue }
         if (e.sea && e.kind !== 'gun') { this.hitShip(e, hear, a, d); continue }
         const on = !e.hit ? null : e.air ? 'air' : e.sea ? 'ship' : ['tank', 'ifv', 'spg'].includes(e.tc) ? 'armor' : 'soft'
         if (e.kind === 'gun') { if (!e.air || e.hit) strike(fx, a, { ...at, y: e.sea ? 5 + Math.random() * 5 : y, on, d, snow: this.snow }); continue }
@@ -413,15 +414,15 @@ export class World {
           if (!(on === 'armor' && e.kind === 'shell')) this.scenery.scorch(e.x, e.z, r, 0.85)
         }
         this.bump(at, { arc: 1.05, rocket: 1.25, bomb: 2.1, shell: 0.35, atgm: 0.7, agm: 1, tbm: 3.4, cruise: 2.3, sam: 0.7, aam: 0.6 }[e.kind] ?? 1)
-        hear?.(e.kind === 'shell' ? (e.hit ? 'hit' : 'dirt') : 'boom', at)
+        hear?.('boom', at, { land: e })
       } else if (e.k === 'intercept') {
         const by = this.missiles.get(e.by), a = by?.a ?? armLook(e.q), t = by ? V().set(1, 0, 0).applyQuaternion(by.o.quaternion) : undefined
         for (const id of [e.s, e.by]) { const m = this.missiles.get(id); if (m) { this.scene.remove(m.o); this.missiles.delete(id) } }
         if (e.gun) fx.explode(e.x, e.y, e.z, 1.1, { air: true }); else { collide(fx, a, e.x, e.y, e.z, e.kind === 'tbm' ? 1.6 : 1, t); if (a.hit !== 'kinetic') fx.explode(e.x, e.y, e.z, e.kind === 'tbm' ? 1.7 : 1, { air: true }) }
-        hear?.('boom', { x: e.x, y: e.y, z: e.z })
+        hear?.('boom', { x: e.x, y: e.y, z: e.z }, { land: { kind: 'sam', air: true } })
       } else if (e.k === 'kill') this.kill(e, hear)
       else if (e.k === 'raze') this.forts.raze(e, hear)
-      else if (e.k === 'flare') { const v = this.units.get(e.u); if (v) for (let i = 0; i < 7; i += 1) { const a = Math.random() * 6.28; fx.add(v.x, v.y - 1, v.z, { vx: Math.cos(a) * 14, vy: -3 - Math.random() * 6, vz: Math.sin(a) * 14, g: -5, drag: 0.6, s0: 3.2, s1: 1.4, life: 2.1, tile: 3, add: 1, c: [9, 7, 4.6], a: 1 }); fx.add(v.x, v.y, v.z, { vx: Math.cos(a) * 12, vy: -3, vz: Math.sin(a) * 12, drag: 0.8, s0: 1, s1: 6, life: 2.6, c: [0.9, 0.9, 0.92], a: 0.4, tile: 1 }) } } else if (e.k === 'cap') hear?.(e.side ? 'lost' : 'cap', null)
+      else if (e.k === 'flare') { const v = this.units.get(e.u); if (v) hear?.('flare', v); if (v) for (let i = 0; i < 7; i += 1) { const a = Math.random() * 6.28; fx.add(v.x, v.y - 1, v.z, { vx: Math.cos(a) * 14, vy: -3 - Math.random() * 6, vz: Math.sin(a) * 14, g: -5, drag: 0.6, s0: 3.2, s1: 1.4, life: 2.1, tile: 3, add: 1, c: [9, 7, 4.6], a: 1 }); fx.add(v.x, v.y, v.z, { vx: Math.cos(a) * 12, vy: -3, vz: Math.sin(a) * 12, drag: 0.8, s0: 1, s1: 6, life: 2.6, c: [0.9, 0.9, 0.92], a: 0.4, tile: 1 }) } } else if (e.k === 'cap') hear?.(e.side ? 'lost' : 'cap', null)
     }
   }
 
@@ -437,7 +438,7 @@ export class World {
     if (v && k > 1) v.hurtAt = [o, y, 0]
     if (k > 1.2) fx.splash(x, z, 1.2)
     this.bump({ x, y, z }, k)
-    hear?.('boom', { x: e.x, y: 0, z: e.z })
+    hear?.('boom', { x: e.x, y: 0, z: e.z }, { land: e })
   }
 
   bump(p, k) { const d = this.camera.position.distanceTo(p); const s = k * 170 / (d + 60); this.shake = Math.min(3.4, this.shake + s); if (s > 0.5) rumble(s * 0.35, 120 + s * 90) }

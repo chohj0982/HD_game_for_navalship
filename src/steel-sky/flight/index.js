@@ -363,7 +363,7 @@ class Sim3 {
     if (this.view === 'cockpit' && this.ck && this.mode === 'fly') { this.ck.frame(f, ap, RO, { x: st.x, y: st.y, range: this.range }, dt); const q = QI.copy(f.q).invert(); this.sun2.position.copy(sun).applyQuaternion(q).multiplyScalar(10); this.cam2.quaternion.copy(this.headQ); this.cam2.position.copy(this.headP); this.cam2.fov = c.fov; this.cam2.updateProjectionMatrix() }
     const inside = this.view === 'cockpit' && this.mode === 'fly' && this.ck; this.pass2.enabled = !!inside
     if (this.comp) this.comp.render(dt); else { this.r.autoClear = true; this.r.render(sky.scene, c); if (inside) { this.r.autoClear = false; this.r.clearDepth(); this.r.render(this.scene2, this.cam2); this.r.autoClear = true } }
-    this.audio?.frame(f, { inside, near: inside ? 1 : clamp(60 / (c.position.length() + 10), 0.12, 1) * (this.hush ? 0.02 : 1), paused: !run })
+    this.audio?.frame(f, { inside, near: inside ? 1 : clamp(60 / (c.position.length() + 10), 0.12, 1) * (this.hush ? 0.02 : 1), paused: !run, cam: c.position, right: (this.earR ??= new THREE.Vector3()).setFromMatrixColumn(c.matrixWorld, 0), hush: this.hush, warp: this.warp, dt, rain: WEATHER[this.pick.wx].rain ?? 0 })
     if (this.mode === 'fly') this.hud(dt)
     if (this.map) this.drawMap()
   }
@@ -415,7 +415,7 @@ class Sim3 {
     if (f.wow) this.shake = Math.max(this.shake, Math.min(0.12, f.gs / 700) * (f.gnd.kind === 'pave' ? 1 : 4)); if (f.stall) this.shake = Math.max(this.shake, 0.35)
   }
   onTouch(e) {
-    this.shake = clamp(e.sink * 0.22, 0.1, 1); this.audio?.thump(clamp(e.sink * 0.25, 0.15, 0.9)); const r = this.homeArr; if (!this.took) return
+    this.shake = clamp(e.sink * 0.22, 0.1, 1); this.audio?.touch(clamp(e.sink * 0.25, 0.15, 0.9), !this.f.c.heli && this.f.gs > 15); const r = this.homeArr; if (!this.took) return
     const E = Object.keys(APT).flatMap((a) => ends(a)).map((q) => { const dx = e.x - q.x, dz = e.z - q.z; return { q, along: dx * Math.sin(q.hdg) - dz * Math.cos(q.hdg), off: dx * Math.cos(q.hdg) + dz * Math.sin(q.hdg) } }).filter((q) => q.along > -60 && q.along < q.q.len && Math.abs(q.off) < 45 && Math.abs(angle(q.q.hdg - this.f.hdg)) < 1.2)[0]
     if (!this.touchE || e.sink > this.touchE.sink) this.touchE = { ...e, on: E, auto: this.ap.on, bounce: (this.touchE?.bounce ?? 0) + 1 }; void r
   }
@@ -430,7 +430,7 @@ class Sim3 {
   crash() {
     const f = this.f; this.setWarp(1); this.shake = 1
     if (!set.get('damage')) { const y = f.gnd.y + 400, h = f.hdg; f.over = null; f.place({ x: f.p.x, z: f.p.z, y: Math.max(y, this.sky.geo.floor(f.p.x, f.p.z) + 300), hdg: h, V: f.c.heli ? 40 : f.c.vclean * 1.15 * KT, air: true }); this.ap.engage(false); if (!f.c.heli) this.ap.athr = true; this.snap = true; this.say2('부딪힌 자리 위에서 이어서 날아요'); return }
-    this.crashT = 0.01; this.audio?.thump(1); this.audio?.beep([[90, 0.6]], 0.3); this.$('.fs-fade').style.opacity = 0.55; this.why = f.over.why
+    this.crashT = 0.01; this.audio?.crash(); this.$('.fs-fade').style.opacity = 0.55; this.why = f.over.why
   }
   crashCard() { this.$('.fs-fade').style.opacity = 0; this.card(`<h3>비행이 끝났어요</h3><p>${this.why}</p><div class="g"><button class="go" data-x="again">다시 하기</button><button data-x="menu">다른 비행 고르기</button></div>`) }
 
