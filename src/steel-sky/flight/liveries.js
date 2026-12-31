@@ -1,6 +1,6 @@
 // 항공사 도장: 색·글자·꼬리 그림을 모두 코드로 직접 그린다(로고 파일을 가져다 쓰지 않음).
 // USE_REAL을 false로 바꾸거나 화면의 도장 설정을 바꾸면 실제 항공사 대신 가상 항공사 도장이 나온다.
-import { flagKr, markKr } from './kr.js'
+import { flagKr, markKr, markKrColor } from './kr.js'
 
 export const USE_REAL = true
 
@@ -122,7 +122,8 @@ export const listOf = (id, maker, real, any = false) => {
 }
 
 const MIL = {
-  p8: { base: '#8e979d', belly: '#8e979d', title: null, num: '430', eng: 0x8a9399 },
+  // 해군 P-8A 인수식·포항 도착 영상 썸네일(국방홍보원, 디펜스타임즈)에서 본 자리: 밝은 회색, 뒤쪽 동체에 색 태극 표식과 '해군', 코 옆 세 자리 번호, 꼬리에 부대 마크와 여섯 자리 번호
+  p8: { base: '#c0c6c8', belly: '#c0c6c8', title: null, num: '230927', navy: true, noseNum: '927', at: [25.3, -0.08, 0.26], eng: 0xbcc2c4, kr: true },
   // 실기 영상 썸네일(공군 '피스아이 공중급유 훈련')에서 본 자리: 꼬리에 국기는 없고 앞전 아래에 ROKAF와 번호, 표식은 뒤쪽 동체에 작게
   e737: { base: '#b0b8bc', belly: '#b0b8bc', title: { t: '대한민국공군', c: '#4b555c', s: 0.72, w: 600, y: 0.3 }, num: '700', rok: true, noseNum: '700', at: [24.6, -0.08, 0.23], eng: 0xb4bbc0, kr: true },
   kc330: { base: '#a3acb1', belly: '#a3acb1', title: { t: '대한민국공군', c: '#4b555c', s: 0.62, w: 700, y: 0.36 }, title2: ['REPUBLIC OF KOREA AIR FORCE', 15.2, 0.32, 0.62], num: '001', rok: true, noseNum: '001', at: [49.6, 0.04, 0.17], eng: 0x9ba4a9, kr: true },
@@ -191,9 +192,9 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       g.restore()
     }
     if (liv.sub) { g.fillStyle = liv.sub[1]; g.font = `800 ${R * 0.2}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.sub[0], X(fus.nose * 0.98), Y(-0.2)); g.textAlign = 'left' }
-    if (liv.kr) { const [d, y, k] = liv.at ?? [L * 0.66, -0.14, 0.34]; markKr(g, X(d), Y(y), R * k, '#59636a', '#a9b2b7') }
+    if (liv.kr) { const [d, y, k] = liv.at ?? [L * 0.66, -0.14, 0.34]; if (liv.navy) { markKrColor(g, X(d), Y(y), R * k); g.fillStyle = '#20262b'; g.font = `800 ${R * 0.46}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('해군', X(d + 3.3), Y(y - 0.02)); g.textAlign = 'left'; g.textBaseline = 'alphabetic' } else markKr(g, X(d), Y(y), R * k, '#59636a', '#a9b2b7') }
     else if (craft.cls === 'mil') star(g, X(L * 0.68), Y(0.05), R * 0.42)
-    if (liv.noseNum) { g.fillStyle = '#59636a'; g.font = `600 0.34px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.noseNum, X(fus.nose * 0.58), Y(0.03)); g.textAlign = 'left' }
+    if (liv.noseNum) { g.fillStyle = liv.navy ? '#20262b' : '#59636a'; g.font = liv.navy ? `700 0.56px ${FONT}` : `600 0.34px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.noseNum, liv.navy ? X(2.2) : X(fus.nose * 0.58), Y(liv.navy ? -0.24 : 0.03)); g.textAlign = 'left' }
     if (liv.title2) { const [t, d, y, k] = liv.title2; g.fillStyle = '#59636a'; g.font = `800 ${R * k * 0.4}px ${FONT}`; const w = g.measureText(t).width; g.fillText(t, side > 0 ? L - d - w : d, Y(y)) }
     // 배기 그을음과 배 쪽 때
     const grd = g.createLinearGradient(0, Y(-0.5), 0, Y(-1)); grd.addColorStop(0, 'rgba(60,60,55,0)'); grd.addColorStop(1, 'rgba(60,60,55,.2)'); g.fillStyle = grd; aft(-0.5)
@@ -247,6 +248,10 @@ export function paintFin(craft, liv, px = 512, S = { asp: 1, cx: () => 0.6, ch: 
     } else if (liv.num) { // 국기와 기체 번호: 꼬리 시위 가운데에, 가장자리에 잘리거나 찌그러지지 않는 크기로
       if (liv.rok) { // 앞전 아래쪽에 작은 ROKAF와 번호. 국기는 없다
         const u = 0.17, cx = S.cx(u) * 0.86; g.save(); g.translate(side > 0 ? 1 - cx : cx, 1 - u); g.scale(1 / S.asp, 1); g.fillStyle = '#59636a'; g.textBaseline = 'alphabetic'; g.textAlign = 'right'; g.scale(0.001, 0.001); g.font = `600 34px ${FONT}`; g.fillText('ROKAF', -8, 0); g.textAlign = 'left'; g.font = `600 85px ${FONT}`; g.fillText(liv.num, 4, 0); g.restore()
+      } else if (liv.navy) { // 부대 마크는 색과 자리만 살린 단순한 모양으로
+        const u = 0.36, k = S.ch(u) * 0.17; g.save(); g.translate(side > 0 ? 1 - S.cx(u) : S.cx(u), 1 - u); g.scale(1 / S.asp, 1)
+        g.beginPath(); g.arc(0, 0, k, 0, TAU); g.fillStyle = '#1b1c1e'; g.fill(); g.save(); g.clip(); g.fillStyle = '#9c2a30'; g.fillRect(-k, -k, k * 2, k * 0.95); g.restore()
+        g.scale(0.001, 0.001); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#eceeee'; g.font = `800 ${k * 1500}px ${FONT}`; g.fillText('1', 0, k * 60); g.fillStyle = '#33393e'; g.font = `700 ${k * 640}px ${FONT}`; g.fillText(liv.num, 0, k * 1480); g.textBaseline = 'alphabetic'; g.restore()
       } else {
         const put = (u, fn) => { g.save(); g.translate(side > 0 ? 1 - S.cx(u) : S.cx(u), 1 - u); g.scale(1 / S.asp, 1); fn(S.ch(u)); g.restore() }
         put(0.3, (ch) => { g.fillStyle = '#33393e'; g.font = `700 ${Math.min(0.13, ch * 0.21)}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0, 0.04) })

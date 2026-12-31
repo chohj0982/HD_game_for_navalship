@@ -14,3 +14,8 @@ export function markKr(g, x, y, r, dark, light) {
   g.fillStyle = dark
   for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.18 : x - r * 2.13, y + r * (k * 0.31 - 0.095), r * 0.95, r * 0.19)
 }
+/** 색을 살린 표식: 빨강 위, 파랑 아래, 검은 막대(해군 P-8A 실기 사진) */
+export function markKrColor(g, x, y, r) {
+  taeguk(g, x, y, r, A, '#c0303a', '#1d3f78'); g.fillStyle = '#20262b'
+  for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.25 : x - r * 2.05, y + r * (k * 0.31 - 0.085), r * 0.8, r * 0.17)
+}
