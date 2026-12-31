@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { CRAFT, LINER_IDS, SUPPORT_IDS, KT } from './craft.js'
 import { Flight, tasOf, air } from './physics.js'
@@ -16,17 +17,20 @@ import { readout, drawOverlay } from './instruments.js'
 import { buildLiner } from './airliners.js'
 import { listOf, DEFAULT } from './liveries.js'
 import { Input } from './input.js'
+import { HeatShader } from './airflow.js'
+import { limits, standard, fit, preview, PAX } from './load.js'
 import { FlightAudio } from './audio.js'
 import { FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings as set, keyName } from './settings.js'
 import { CSS } from './style.js'
 export { FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings, keyName } from './settings.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), D = 180 / Math.PI
-const FIGHTERS = ['kf21', 'f15ex', 'f15', 'f15se', 'f16', 'f35', 'f22', 'rafale', 'typhoon', 'su57', 'su35', 'j20', 'a10', 'b2', 'mq9'], HELI = ['ah64', 'ka52']
+const FIGHTERS = ['kf21', 'f15k', 'f15ex', 'f15', 'f15j', 'f15se', 'f16', 'f35', 'f22', 'rafale', 'typhoon', 'su57', 'su35', 'j20', 'a10', 'b2', 'mq9'], HELI = ['ch47', 'uh60', 'kuh', 'ah64', 'ka52']
 const GROUPS = [['보잉', LINER_IDS.filter((i) => CRAFT[i].maker === 'boeing')], ['에어버스', LINER_IDS.filter((i) => CRAFT[i].maker === 'airbus')], ['전투기·폭격기', FIGHTERS], ['수송·초계', SUPPORT_IDS], ['헬리콥터', HELI]]
 const STARTS = { rwy: '활주로에서 이륙', air: '순항 중', final: '착륙 직전' }
 const VIEWS = ['chase', 'cockpit', 'wing', 'tower', 'fly'], VNAME = { chase: '뒤에서 보기', cockpit: '조종석', wing: '날개 창가', tower: '관제탑', fly: '지나가는 모습' }
 const PICK = 'steel-sky-flight-pick'
+const ton = (v) => (v >= 1e4 ? `${(v / 1000).toFixed(0)} t` : v >= 1000 ? `${(v / 1000).toFixed(1)} t` : `${Math.round(v)} kg`)
 const html = (s) => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild }
 
 /** 비행 시뮬레이션 시작. frame(dt)를 매 프레임 불러 준다. scene·camera는 안에서 관리한다. */
@@ -37,7 +41,7 @@ class Sim3 {
     Object.assign(this, { r: renderer, canvas, onExit, shared: setup }); this.high = quality >= 1
     this.keepR = { tm: renderer.toneMapping, ex: renderer.toneMappingExposure, ac: renderer.autoClear }
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.pick = { craft: 'b738', liv: {}, dep: 'RKPK', arr: 'RKPC', start: 'rwy', time: 'day', wx: 'clear', grp: 0 }
+    this.pick = { craft: 'b738', liv: {}, dep: 'RKPK', arr: 'RKPC', load: {}, start: 'rwy', time: 'day', wx: 'clear', grp: 0 }
     try { Object.assign(this.pick, JSON.parse(localStorage.getItem(PICK) ?? '{}')) } catch { /* 저장소 없음 */ }
     Object.assign(this.pick, pick)
     if (!CRAFT[this.pick.craft]) this.pick.craft = 'b738'
@@ -96,7 +100,7 @@ class Sim3 {
     if (!this.high || !set.get('bloom') || this.slow > 1) return
     const pr = this.r.getPixelRatio(), t = new THREE.WebGLRenderTarget(this.w * pr, this.h * pr, { type: THREE.HalfFloatType, samples: 4 })
     const c = this.comp = new EffectComposer(this.r, t); c.setPixelRatio(pr); c.setSize(this.w, this.h)
-    c.addPass(this.pass1); c.addPass(this.pass2)
+    c.addPass(this.pass1); this.heat = new ShaderPass(HeatShader); this.heat.enabled = false; c.addPass(this.heat); c.addPass(this.pass2)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(this.w / 2, this.h / 2), 0.26, 0.5, 1.5); c.addPass(this.bloom); c.addPass(new OutputPass())
   }
   resize(w, h) {
@@ -128,6 +132,7 @@ class Sim3 {
         </div><div class="fs-form t"><label>시작 위치<select data-s="start">${opt(Object.entries(STARTS), p.start)}</select></label><label>시간<select data-s="time">${opt(Object.entries(TIMES).map(([k, v]) => [k, v.name]), p.time)}</select></label>
         <label>날씨<select data-s="wx">${opt(Object.entries(WEATHER).map(([k, v]) => [k, v.name]), p.wx)}</select></label>
       </div>
+      <button class="fs-ld" data-x="load">${this.loadLine()}</button>
       <div class="fs-start"><button class="go" data-x="go">직접 조종하기</button><button data-x="auto">자동항법으로 가기</button></div>
       <p class="fs-credit">지형 AWS Terrain Tiles · 위성사진 Copernicus Sentinel-2, ESA WorldCover 2021(CC BY 4.0) · 공항 OurAirports, © OpenStreetMap contributors(ODbL), Overture Maps. 항공사 이름과 도장은 각 회사의 상표이며 이 게임과 제휴 관계가 아니에요.</p></section>`)
     this.lay.append(m); this.$('.fs-list').scrollTop = scr
@@ -135,9 +140,28 @@ class Sim3 {
       const b = e.target.closest('button'); if (!b) return
       if (b.dataset.g) { p.grp = +b.dataset.g; if (!GROUPS[p.grp][1].includes(p.craft)) p.craft = GROUPS[p.grp][1][0]; this.save(); this.setup(); this.drawMenu(); this.$(`[data-g="${p.grp}"]`).focus() }
       if (b.dataset.c) { p.craft = b.dataset.c; this.save(); this.setup(); this.drawMenu(); this.$(`[data-c="${p.craft}"]`).focus({ preventScroll: true }) }
-      const x = b.dataset.x; if (x === 'exit') this.exit(); if (x === 'go') this.begin(false); if (x === 'auto') this.begin(true); if (x === 'set') this.settings(() => this.drawMenu())
+      const x = b.dataset.x; if (x === 'exit') this.exit(); if (x === 'go') this.begin(false); if (x === 'auto') this.begin(true); if (x === 'set') this.settings(() => this.drawMenu()); if (x === 'load') this.loads()
     }
     m.onchange = (e) => { const k = e.target.dataset.s; if (!k) return; const v = e.target.value; if (k === 'liv') p.liv[p.craft] = v; else p[k] = v; if (k === 'dep' && p.arr === v) p.arr = v === 'RKPK' ? 'RKPC' : 'RKPK'; if (k === 'arr' && p.dep === v) p.dep = v === 'RKPK' ? 'RKPC' : 'RKPK'; this.save(); if (k === 'time' || k === 'wx') this.applySky(); else this.setup(); this.drawMenu(); this.$(`[data-s="${k}"]`)?.focus() }
+  }
+  /** 고른 기종의 연료·승객·화물 */
+  loadOf(c = CRAFT[this.pick.craft]) { return fit(c, { ...standard(c), ...this.pick.load[c.id] }, 'fuel').load }
+  loadLine() { const c = CRAFT[this.pick.craft], l = this.loadOf(c), m = limits(c), v = preview(c, l); return `<b>연료${m.pax ? '·승객' : ''}${m.cargo ? '·화물' : ''} 싣기</b><span>연료 ${Math.round(l.fuel / m.fuel * 100)}%${m.pax ? `, ${l.pax}명` : ''}${m.cargo ? `, 화물 ${ton(l.cargo)}` : ''} · 무게 ${ton(v.mass)}</span>` }
+  loads() {
+    const c = CRAFT[this.pick.craft], m = limits(c); let l = this.loadOf(c)
+    const row = (k, n, max, step) => `<div class="s"><label for="ld-${k}">${n}<small class="v-${k}"></small></label><input id="ld-${k}" data-k="${k}" type="range" min="${k === 'pos' ? -1 : 0}" max="${max}" step="${step}"></div>`
+    const d = this.card(`<h3>${nameOf(c)}에 싣기</h3><div class="fs-set one">${row('fuel', '연료', m.fuel, m.fuel > 3e4 ? 500 : 50)}${m.pax ? row('pax', '승객', m.pax, 1) : ''}${m.cargo ? row('cargo', '화물', m.cargo, m.cargo > 9000 ? 250 : 50) : ''}${m.pax || m.cargo ? row('pos', '짐을 싣는 자리', 1, 0.1) : ''}</div><div class="fs-bar"><i></i><b></b></div><dl class="ld"></dl><p class="ldm" role="status"></p><div class="g"><button class="go" data-x="ok">이대로 싣기</button><button data-x="std">기본값으로</button></div>`)
+    const show = (cut) => {
+      const v = preview(c, l); d.querySelectorAll('input').forEach((i) => { i.value = l[i.dataset.k] })
+      const T = { fuel: `${ton(l.fuel)} (${Math.round(l.fuel / m.fuel * 100)}%)`, pax: `${l.pax}명 / ${m.pax}석, ${ton(l.pax * PAX)}`, cargo: `${ton(l.cargo)} / ${ton(m.cargo)}`, pos: Math.abs(l.pos) < 0.15 ? '가운데' : `${Math.abs(l.pos) > 0.6 ? '많이 ' : '조금 '}${l.pos < 0 ? '앞으로. 기수가 무거워 천천히 들려요' : '뒤로. 기수가 가볍게 들리고 예민해져요'}` }
+      for (const k of Object.keys(T)) { const e = d.querySelector(`.v-${k}`); if (e) e.textContent = T[k] }
+      d.querySelector('.fs-bar i').style.width = `${v.mass / v.mtow * 100}%`; d.querySelector('.fs-bar b').textContent = `이륙 무게 ${ton(v.mass)} / 최대 ${ton(v.mtow)}`
+      d.querySelector('.ld').innerHTML = c.heli ? `<dt>날 수 있는 시간</dt><dd>약 ${Math.floor(v.hours)}시간 ${Math.round(v.hours % 1 * 60)}분</dd><dt>가장 빠른 상승</dt><dd>초당 ${v.climb.toFixed(1)} m</dd>` : `<dt>기수를 드는 속도</dt><dd>${v.vr} 노트</dd><dt>이륙 활주 거리</dt><dd>약 ${Math.round(v.run / 10) * 10} m</dd>${c.ab ? `<dt>에프터버너를 켜면</dt><dd>약 ${Math.round(preview(c, l, 0, true).run / 10) * 10} m</dd>` : ''}<dt>갈 수 있는 거리</dt><dd>약 ${Math.round(v.range / 10) * 10} km</dd><dt>착륙 접근 속도</dt><dd>${v.vref} 노트</dd>`
+      d.querySelector('.ldm').textContent = cut ? '최대이륙중량을 넘지 않는 만큼만 실었어요.' : ''
+    }
+    d.addEventListener('input', (e) => { const k = e.target.dataset.k; if (!k) return; const r = fit(c, { ...l, [k]: +e.target.value }, k); l = r.load; show(r.cut) })
+    d.addEventListener('click', (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'std') { l = standard(c); show() } if (x === 'ok') { this.pick.load[c.id] = l; this.save(); this.setup(); this.drawMenu(); this.$('.fs-ld')?.focus() } })
+    show()
   }
   livKey() { const c = CRAFT[this.pick.craft], L = listOf(c.id, c.maker, set.get('real')).map(([k]) => k), v = this.pick.liv[c.id]; return L.includes(v) ? v : L.includes(DEFAULT[c.id]) ? DEFAULT[c.id] : L[0] }
 
@@ -145,9 +169,9 @@ class Sim3 {
   setup() {
     const p = this.pick, c = CRAFT[p.craft], geo = this.sky.geo, floor = (x, z) => geo.floor(x, z)
     const key = c.ext ? c.id : `${c.id}/${this.livKey()}/${set.get('real')}`
-    if (this.vkey !== key) { this.cv?.dispose(); this.cv = new CraftView(c, this.livKey(), { high: this.high, real: set.get('real') }); this.sky.scene.add(this.cv.root); this.vkey = key }
+    if (this.vkey !== key) { this.cv?.dispose(); this.cv = new CraftView(c, this.livKey(), { high: this.high, real: set.get('real') }); this.sky.scene.add(this.cv.root); if (this.cv.flow) this.sky.scene.add(this.cv.flow.world); this.vkey = key }
     if (this.ck?.id !== c.id) { this.ck?.dispose(); if (this.ck) this.scene2.remove(this.ck.root); this.ck = null }
-    const f = this.f = new Flight(c, (x, z) => geo.ground(x, z)), ap = this.ap = new Autopilot(f)
+    const f = this.f = new Flight(c, (x, z) => geo.ground(x, z), this.loadOf(c)), ap = this.ap = new Autopilot(f)
     // 바람을 안고 뜨고 내린다: 옆바람 날씨가 아니면 기본 활주로
     const dep = prefDep(p.dep), arr = prefArr(p.arr)
     const R = plan(dep, arr, c, { floor }); ap.setRoute(R); ap.copilot = set.get('copilot')
@@ -156,13 +180,13 @@ class Sim3 {
       f.place({ x: a.x, z: a.z, y, hdg: h, V: c.heli ? c.cruise : Math.min(tasOf(Math.min(c.climb, y < 3000 ? 250 : 999) * KT, air(y)), c.mach * air(y).a), air: true }); ap.setRoute(R, 1); ap.from = { x: a.x, z: a.z }
     } else {
       const d = c.heli ? 2500 : 11000, u = { x: Math.sin(arr.hdg), z: -Math.cos(arr.hdg) }, y = arr.el + c.h + (d + 300) * Math.tan(3 / D)
-      f.place({ x: arr.x - u.x * d, z: arr.z - u.z * d, y, hdg: arr.hdg, V: c.heli ? c.cruise * 0.7 : (c.vref + 12) * KT, air: true, gamma: c.heli ? 0 : -0.052 }); f.in.gear = true; f.gear = 1; if (!c.heli) { f.in.flap = f.flap = 2 }
+      f.place({ x: arr.x - u.x * d, z: arr.z - u.z * d, y, hdg: arr.hdg, V: c.heli ? c.cruise * 0.7 : (f.c.vref + 12) * KT, air: true, gamma: c.heli ? 0 : -0.052 }); f.in.gear = true; f.gear = 1; if (!c.heli) { f.in.flap = f.flap = 2 }
       ap.setRoute(R, R.wps.length - 1); ap.from = { x: arr.x - u.x * 17000, z: arr.z - u.z * 17000 }; ap.phase = 'approach'
     }
     this.applySky(); f.derive()
-    if (!f.wow && !c.heli) { for (let i = 0; i < 3; i += 1) f.step(1 / 240); f.in.thr = f.n1 = clamp(f.thrForForce(f.D + c.mass * 9.8 * f.v.y / f.V), 0.1, 0.9); ap.managed = true }
+    if (!f.wow && !c.heli) { for (let i = 0; i < 3; i += 1) f.step(1 / 240); f.in.thr = f.n1 = clamp(f.thrForForce(f.D + f.c.mass * 9.8 * f.v.y / f.V), 0.1, 0.9); ap.managed = true }
     this.over = null; this.touchE = null; this.result = null; this.took = !f.wow; this.minAgl = 9e9; this.called = f.agl / FT; this.gateList = null; this.snap = true; this.crashT = 0; this.man = 0; this.step1 = 0
-    this.homeDep = dep; this.homeArr = arr
+    this.homeDep = dep; this.homeArr = arr; this.cv.flow?.clear(); this.super = 0; this.boomed = null; this.lowF = false
   }
 
   begin(auto) {
@@ -182,11 +206,11 @@ class Sim3 {
     u.innerHTML = `<div class="fs-top"><button data-a="pause">메뉴</button><button data-a="view" class="v">시점</button><button data-a="map">지도</button><button data-a="panel" class="pn">자동조종</button></div>
       <div class="fs-time"><button data-a="slow" aria-label="시간 느리게">−</button><button class="w" data-a="fast" aria-label="시간 빠르게">1배속</button></div>
       <div class="fs-coach" role="status" hidden></div>
-      <div class="fs-act">${c.heli ? '' : `<button data-a="gear" class="gr">바퀴${k('gear')}</button><button data-a="flapUp">플랩 −${k('flapUp')}</button><button data-a="flapDn" class="fl">플랩 +${k('flapDn')}</button><button data-a="spoil" class="sp">감속판${k('spoil')}</button><button data-a="rev" class="rv">역추력${k('rev')}</button>`}<button data-h="brake" class="bk">브레이크${k('brake')}</button></div>
+      <div class="fs-act">${c.heli ? '' : `<button data-a="gear" class="gr">바퀴${k('gear')}</button><button data-a="flapUp">플랩 −${k('flapUp')}</button><button data-a="flapDn" class="fl">플랩 +${k('flapDn')}</button>${c.ab ? `<button data-a="ab" class="ab">에프터<br>버너${k('ab')}</button>` : ''}<button data-a="spoil" class="sp">감속판${k('spoil')}</button><button data-a="rev" class="rv">역추력${k('rev')}</button>`}<button data-h="brake" class="bk">브레이크${k('brake')}</button></div>
       <div class="fs-ap" role="group" aria-label="자동조종 패널"><div class="m"><button data-a="ap" class="a1">오토<br>파일럿</button><button data-a="nav" class="a2">자동<br>항법</button><button data-a="athr" class="a3">자동<br>추력</button></div>
         ${[['spd', '속도'], ['hdg', '방위'], ['alt', '고도'], ['vs', '상승률']].map(([i, n]) => `<div class="r"><span>${n}</span><button data-n="${i}" data-d="-1" aria-label="${n} 내리기">−</button><output class="o-${i}"></output><button data-n="${i}" data-d="1" aria-label="${n} 올리기">+</button></div>`).join('')}
         <div class="m" style="grid-template-columns:1fr 1fr"><button data-a="land">자동 착륙</button><button data-a="spdauto" class="a4">속도 자동</button></div></div>
-      <div class="fs-thr" role="slider" tabindex="0" aria-label="추력" aria-valuemin="0" aria-valuemax="100"><span>${c.heli ? '상승' : '추력'}</span><i></i>${c.ab ? '<em style="bottom:88%"></em>' : ''}<b></b></div>
+      <div class="fs-thr" role="slider" tabindex="0" aria-label="추력" aria-valuemin="0" aria-valuemax="100"><span>${c.heli ? '상승' : '추력'}</span><i></i><b></b></div>
       ${t ? '<div class="fs-stick" aria-label="조종 스틱"><i></i></div><div class="fs-rud" aria-label="방향타"><i>방향타</i></div>' : `<div class="fs-keys"><span><kbd>←↑↓→</kbd> 조종간 <kbd>${keyName(set.key('thrUp'))}</kbd><kbd>${keyName(set.key('thrDn'))}</kbd> 추력 <kbd>${keyName(set.key('yawL'))}</kbd><kbd>${keyName(set.key('yawR'))}</kbd> 방향타</span><span>끌어서 둘러보기 · 휠로 확대 · <kbd>${keyName(set.key('steer'))}</kbd> 마우스 조종</span></div>`}`
     u.onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { this.act(b.dataset.a); if (!t) b.blur() } }
     const bk = u.querySelector('.bk'); bk.onpointerdown = (e) => { bk.setPointerCapture(e.pointerId); this.input.touchBrake = true }; bk.onpointerup = bk.onpointercancel = () => { this.input.touchBrake = false }
@@ -224,10 +248,17 @@ class Sim3 {
     if (k === 'view') this.setView(VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length], true)
     else if (k === 'cockpit') this.setView(this.view === 'cockpit' ? 'chase' : 'cockpit', true)
     else if (k === 'panel') { this.panel = !this.panel; if (this.touch && this.panel) this.say2('') } else if (k === 'gear') { if (f.wow) this.say2('땅에서는 바퀴를 올릴 수 없어요'); else if (!I.gear && f.ias > 285 && f.c.fbw !== 'fighter') this.say2('너무 빨라요. 270노트 아래에서 바퀴를 내리세요'); else I.gear = !I.gear } else if (k === 'flapDn' && !f.c.heli) { if (I.flap < 2 && f.ias > (f.c.vclean ?? 0) * 1.35) this.say2(`너무 빨라요. ${Math.round(f.c.vclean * 1.3)}노트 아래에서 플랩을 내리세요`); else I.flap = Math.min(2, I.flap + 1) } else if (k === 'flapUp' && !f.c.heli) I.flap = Math.max(0, I.flap - 1)
+    else if (k === 'ab') this.burner()
     else if (k === 'spoil') I.spoil = I.spoil ? 0 : 1
     else if (k === 'rev') { if (f.wow) I.rev = !I.rev; else this.say2('역추력은 땅에 닿은 뒤에만 쓸 수 있어요') } else if (k === 'ap') { if (ap.on) this.apOff(); else if (f.wow) { ap.takeoff(); this.say2('자동 이륙을 시작해요') } else { if (ap.lat === 'nav' && !ap.route) ap.lat = 'hdg'; if (ap.ver === 'vnav' && ap.lat !== 'nav') ap.ver = 'alt'; ap.lat = 'hdg'; ap.ver = 'alt'; ap.engage(true); ap.path0 = null; this.say2('지금 방위와 고도를 지켜요') } } else if (k === 'nav') { if (ap.on && ap.lat === 'nav') { ap.lat = 'hdg'; ap.sel.hdg = f.track; ap.ver = 'alt'; ap.sel.alt = Math.round(f.p.y / FT / 100) * 100; this.say2('자동항법을 끄고 지금 방위를 지켜요') } else this.navOn() } else if (k === 'land') { this.approach(); } else if (k === 'spdauto') { ap.managed = !ap.managed; if (!ap.managed) ap.sel.spd = Math.round(f.ias) } else if (k === 'athr') { ap.athr = !ap.athr; if (!ap.athr && f.ap) f.ap.thr = undefined; if (!ap.athr && !ap.on) f.ap = null } else if (k === 'fast' || k === 'slow') this.setWarp(k === 'fast' ? (this.warp >= 16 ? 1 : this.warp * 2) : Math.max(1, this.warp / 2))
     else if (k === 'steer') { const L = ['off', 'point', 'drag'], n = L[(L.indexOf(set.get('steer')) + 1) % 3]; set.set('steer', n); this.say2({ off: '마우스 조종을 껐어요', point: '마우스 위치로 조종해요. 아래로 내리면 기수가 올라가요', drag: '왼쪽 단추로 끌어서 조종해요. 둘러보기는 오른쪽 단추예요' }[n]) }
     this.uiT = 0
+  }
+  /** 에프터버너: 달린 기종만. 켜면 추력 레버도 끝까지 민다 */
+  burner() {
+    const f = this.f, I = f.in; if (!f.c.ab) return this.say2(f.c.heli || f.c.cls === 'airliner' ? '이 기종에는 에프터버너가 없어요' : `${nameOf(f.c)}에는 에프터버너가 없어요`)
+    if (f.load.fuel <= 0) return this.say2('연료가 없어요')
+    I.ab = !I.ab; if (I.ab) { if (!(this.ap.on && this.ap.athr)) { this.ap.athr = false; if (!this.ap.on) f.ap = null; I.thr = 1 } this.say2('에프터버너를 켰어요. 추력이 크게 늘고 연료가 빠르게 줄어요') } else this.say2('에프터버너를 껐어요')
   }
   setWarp(n) { if (n > 1 && !this.ap.on) { this.say2('시간 빠르게는 오토파일럿으로 날 때만 쓸 수 있어요'); n = 1 } this.warp = n }
   apOff(why) { this.ap.engage(false); this.ap.athr = this.ap.athr && !this.f.wow && !this.f.c.heli; this.setWarp(1); this.audio?.beep([[880, 0.12, 0.05], [660, 0.12, 0.05], [880, 0.12]]); this.say2(why ?? '오토파일럿을 껐어요. 이제 직접 조종해요') }
@@ -318,7 +349,8 @@ class Sim3 {
     this.cv.root.visible = true
     this.cv.frame(f, run ? dt : 0, this.t, night, this.cam)
     this.camera(dt, st)
-    const c = this.cam; c.updateMatrixWorld(); sky.frame(c, f.p, f.agl + c.position.y * 0, this.t)
+    const c = this.cam; c.updateMatrixWorld(); sky.frame(c, f.p, f.agl + c.position.y * 0, this.t, dt)
+    this.air3(run ? dt * this.warp : 0)
     for (const A of sky.apts.values()) if (!A.parked) { this.parkAt(A); break }
     const R = this.cv.radius * 1.25; sky.shadow(R); const gy = f.gnd.y - f.p.y, sun = sky.u.uSun.value
     const low = -gy < 500 && f.gnd.kind !== 'water'; this.shade.visible = low; if (low) { this.shade.position.set(0, gy + 0.03, 0); this.shade.scale.setScalar(R * 14); void sun } sky.sun.castShadow = true
@@ -329,12 +361,35 @@ class Sim3 {
     if (this.view === 'cockpit' && this.ck && this.mode === 'fly') { this.ck.frame(f, ap, RO, { x: st.x, y: st.y, range: this.range }, dt); const q = QI.copy(f.q).invert(); this.sun2.position.copy(sun).applyQuaternion(q).multiplyScalar(10); this.cam2.quaternion.copy(this.headQ); this.cam2.position.copy(this.headP); this.cam2.fov = c.fov; this.cam2.updateProjectionMatrix() }
     const inside = this.view === 'cockpit' && this.mode === 'fly' && this.ck; this.pass2.enabled = !!inside
     if (this.comp) this.comp.render(dt); else { this.r.autoClear = true; this.r.render(sky.scene, c); if (inside) { this.r.autoClear = false; this.r.clearDepth(); this.r.render(this.scene2, this.cam2); this.r.autoClear = true } }
-    this.audio?.frame(f, { inside, near: inside ? 1 : clamp(60 / (c.position.length() + 10), 0.12, 1), paused: !run })
+    this.audio?.frame(f, { inside, near: inside ? 1 : clamp(60 / (c.position.length() + 10), 0.12, 1) * (this.hush ? 0.02 : 1), paused: !run })
     if (this.mode === 'fly') this.hud(dt)
     if (this.map) this.drawMap()
   }
+  /** 공기 흐름, 구름 속, 아지랑이, 소닉붐 */
+  air3(dt) {
+    const f = this.f, s = this.sky, u = s.u, c = this.cam, W = WEATHER[this.pick.wx], fl = this.cv.flow, on = set.get('flow') && this.view !== 'cockpit'
+    const h = clamp(W.hum + 0.35 * s.inK + (s.dens > 0.002 ? 0.2 : 0) + (f.p.y < 2500 ? 0.04 : 0), 0, 1)
+    const S = this.fs ??= { sky: new THREE.Color(), wind: f.wind }; Object.assign(S, { p: f.p, q: f.q, V: f.V, mach: f.mach, alt: f.p.y, T: f.at.T, rho: f.at.rho, CL: f.CL ?? 0, alpha: f.wow ? 0 : f.alpha ?? 0, h, abl: f.abl, n1: f.n1, flap: Math.min(1, f.flap), wind: f.wind, cam: c, sun: u.uSunC.value, sunI: u.uSunI.value, amb: u.uAmb.value, sunDir: u.uSun.value, night: s.T.night }); S.sky.copy(u.uZen.value).lerp(u.uHor.value, 0.6)
+    if (fl) { fl.world.visible = !!set.get('flow'); fl.frame(S, dt, this.t); fl.body.visible = this.view !== 'cockpit'; if (!on && fl.vap) fl.vap.visible = false }
+    if (this.heat) { this.heat.enabled = !!(on && fl && f.n1 > 0.1 && !f.c.prop && fl.heat(this.heat.uniforms, S, c, this.w, this.h)); this.heat.uniforms.uT.value = this.t % 60 }
+    f.turb = W.turb + s.inK * 0.9
+    // 기체와 카메라 사이의 안개
+    const m = this.mist ??= (() => { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: u.uLayC, uK: { value: 0 }, uT: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `uniform vec3 uC; uniform float uK,uT; varying vec2 v; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } void main(){ float r=length(v), a=atan(v.y,v.x); float k=n(vec2(a*3.,log(r+.05)*2.4-uT*3.))*.6+n(vec2(a*7.,log(r+.05)*4.-uT*5.))*.4; gl_FragColor=vec4(uC,uK*(.72+.5*k)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` })); q.frustumCulled = false; q.renderOrder = 40; s.scene.add(q); return q })()
+    const k = s.dens > 0 ? (1 - Math.exp(-s.dens * Math.min(90, this.view === 'cockpit' ? 60 : c.position.length()))) * 0.85 : 0; m.visible = k > 0.02; m.material.uniforms.uK.value = Math.min(0.92, k); m.material.uniforms.uT.value = (m.material.uniforms.uT.value + dt * f.V / 90) % 900
+    this.sonic()
+  }
+  /** 소닉붐은 원뿔 모양 충격파가 듣는 사람을 지나는 순간에 들린다. 그 전에는 아무 소리도 나지 않는다 */
+  sonic() {
+    const f = this.f, out = this.view === 'fly' || this.view === 'tower', M = f.mach; this.hush = false
+    if (this.mode !== 'fly') return
+    if (M > 1.02 && !this.super) { this.super = 1; if (!out) this.say2('음속을 넘었어요. 소닉붐은 우리가 지나간 뒤 땅에 있는 사람에게 들려요') } else if (M < 0.97) this.super = 0
+    if (!out || M <= 1.01) { this.boomed = null; return }
+    const c = this.cam.position, v = QV.copy(f.v).normalize(), s = -c.dot(v), r = Math.sqrt(Math.max(0, c.lengthSq() - s * s)), in1 = s > 0 && s * Math.tan(Math.asin(1 / M)) >= r
+    if (in1 && this.boomed === false) { const k = clamp(1.3 - r / 5000, 0.25, 1); this.audio?.boom(k, clamp(f.c.L / f.V * 2.2, 0.05, 0.16)); this.shake = Math.max(this.shake, 0.9 * k); this.say2('소닉붐이에요. 기체가 먼저 지나가고 충격파가 뒤따라와요') }
+    this.boomed = in1; this.hush = !in1
+  }
   /** 땅에서 멀수록 그림자 판을 해 방향으로 옮겨 그림자를 붙잡는다 */
-  shadeFar(gy) { const s = this.sky.sun, d = this.sky.u.uSun.value; if (!this.shade.visible) return; const k = -gy / Math.max(0.12, d.y); this.shade.position.x = -d.x * k; this.shade.position.z = -d.z * k; s.shadow.camera.far = this.cv.radius * 1.25 * 7 + k; s.shadow.camera.updateProjectionMatrix(); this.shade.material.opacity = 0.52 * clamp(1.4 + gy / 420, 0, 1) * (1 - this.sky.T.night * 0.75) * (this.pick.wx === 'fog' ? 0.4 : 1) }
+  shadeFar(gy) { const s = this.sky.sun, d = this.sky.u.uSun.value; if (!this.shade.visible) return; const k = -gy / Math.max(0.12, d.y); this.shade.position.x = -d.x * k; this.shade.position.z = -d.z * k; s.shadow.camera.far = this.cv.radius * 1.25 * 7 + k; s.shadow.camera.updateProjectionMatrix(); this.shade.material.opacity = 0.52 * clamp(1.4 + gy / 420, 0, 1) * (1 - this.sky.T.night * 0.75) }
 
   fly1(dt, st) {
     const f = this.f, ap = this.ap, I = f.in
@@ -378,6 +433,7 @@ class Sim3 {
   crashCard() { this.$('.fs-fade').style.opacity = 0; this.card(`<h3>비행이 끝났어요</h3><p>${this.why}</p><div class="g"><button class="go" data-x="again">다시 하기</button><button data-x="menu">다른 비행 고르기</button></div>`) }
 
   warnings(dt) {
+    { const f = this.f, m = limits(f.c), k = f.load.fuel / m.fuel, min = f.load.fuel / Math.max(1e-4, f.flow) / 60; if (f.load.fuel <= 0) { if (this.lowF !== 2) { this.lowF = 2; this.audio?.beep([[500, 0.3, 0.1], [500, 0.3]], 0.2); this.say2(f.c.heli ? '연료가 떨어졌어요. 자동 회전으로 내려가요. 평평한 곳에 앉으세요' : '연료가 떨어져 엔진이 멈췄어요. 활공으로 내려가요') } } else if (!this.lowF && !f.wow && (k < 0.06 || min < 6)) { this.lowF = 1; this.audio?.beep([[740, 0.15, 0.08], [740, 0.15]], 0.15); this.say2(`연료가 ${Math.max(1, Math.round(min))}분쯤 남았어요`) } }
     const f = this.f, a = this.audio, ra = f.agl / FT, c = f.c; this.wT = (this.wT ?? 0) - dt; this.warn = ''
     if (!f.wow) {
       if (f.stall) { this.warn = '실속이에요. 조종간을 앞으로 밀고 추력을 올리세요'; if (this.wT < 0) { a?.beep([[420, 0.18, 0.04], [420, 0.18]], 0.18); a?.say('Stall'); this.wT = 1.6 } } else if (!c.heli) {
@@ -434,13 +490,13 @@ class Sim3 {
   sync(show = true) {
     const f = this.f, ap = this.ap, e = this.el, q = (s) => this.fly.querySelector(s), press = (s, v) => { const b = q(s); if (b && b.getAttribute('aria-pressed') !== String(!!v)) b.setAttribute('aria-pressed', !!v) }, txt = (el, t) => { if (el && el.innerHTML !== t && el._t !== t) { el.innerHTML = t; el._t = t } }
     this.fly.style.visibility = show ? '' : 'hidden'; e.ap.hidden = !this.panel
-    press('.pn', this.panel); press('.a1', ap.on); press('.a2', ap.on && ap.lat === 'nav'); press('.a3', ap.athr); press('.a4', ap.managed); press('.gr', f.in.gear); press('.sp', f.in.spoil > 0); press('.rv', f.in.rev); press('.fl', f.in.flap > 0)
+    press('.pn', this.panel); press('.a1', ap.on); press('.a2', ap.on && ap.lat === 'nav'); press('.a3', ap.athr); press('.a4', ap.managed); press('.gr', f.in.gear); press('.sp', f.in.spoil > 0); press('.ab', f.in.ab); press('.rv', f.in.rev); press('.fl', f.in.flap > 0)
     q('.gr')?.classList.toggle('mid', f.gear > 0.02 && f.gear < 0.98)
     if (q('.fl')) txt(q('.fl'), `플랩 ${f.c.flapNames[f.in.flap]}${this.touch ? '' : `<small>${keyName(set.key('flapDn'))}</small>`}`)
     const o = (k, t, a) => { const el = q(`.o-${k}`); txt(el, t); el.classList.toggle('auto', !!a) }
     o('spd', ap.managed ? `자동 ${ap.spd ? Math.round(ap.spd) : ''}` : Math.round(ap.sel.spd), ap.managed); o('hdg', ap.on && ap.lat === 'nav' ? '경로' : String(Math.round(ap.sel.hdg * D) % 360).padStart(3, '0'), ap.on && ap.lat === 'nav')
     o('alt', ap.on && (ap.ver === 'vnav' || ap.ver === 'gs' || ap.ver === 'flare') ? (ap.ver === 'vnav' ? '경로' : '착륙') : Math.round(ap.sel.alt), ap.on && ap.ver !== 'alt' && ap.ver !== 'vs'); o('vs', ap.ver === 'vs' ? Math.round(ap.sel.vs) : '자동', ap.ver !== 'vs')
-    const t = f.ap?.thr ?? f.in.thr; e.thrI.style.height = `${t * 100}%`; e.thrB.style.bottom = `${6 + t * 88}%`; e.thrB.textContent = Math.round(t * 100); e.thr.setAttribute('aria-valuenow', Math.round(t * 100))
+    const t = f.ap?.thr ?? f.in.thr; e.thrI.style.height = `${t * 100}%`; e.thrB.style.bottom = `${6 + t * 88}%`; e.thrB.textContent = Math.round(t * 100); e.thr.classList.toggle('hot', f.abl > 0.05); e.thr.setAttribute('aria-valuenow', Math.round(t * 100))
     txt(q('.w'), `${this.warp}배속`)
     const line = this.warn || (this.msgT > 0 ? this.msg : set.get('coach') ? this.coach() : ''); e.coach.hidden = !line; e.coach.classList.toggle('warn', !!this.warn); txt(e.coach, line || '')
   }
@@ -511,8 +567,9 @@ class Sim3 {
     if (this.dead) return; this.dead = true
     this.unset(); this.input.dispose(); this.audio?.dispose(); this.cv?.dispose(); this.ck?.dispose(); this.park?.forEach((p) => p.l.dispose()); this.comp?.dispose(); this.sky?.dispose(); this.root.remove()
     if (this.gates) { this.gates.geometry.dispose(); this.gates.material.dispose(); this.shade.geometry.dispose(); this.shade.material.dispose() }
+    this.mist?.geometry.dispose(); this.mist?.material.dispose()
     Object.assign(this.r, { toneMapping: this.keepR.tm, toneMappingExposure: this.keepR.ex, autoClear: this.keepR.ac })
   }
 }
-const QI = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), QX = new THREE.Quaternion(), E = new THREE.Vector3(), AY = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0)
+const QV = new THREE.Vector3(), QI = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), QX = new THREE.Quaternion(), E = new THREE.Vector3(), AY = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0)
 void end

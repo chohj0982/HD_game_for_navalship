@@ -21,7 +21,7 @@ export class FlightAudio {
     if (x.state === 'suspended') x.resume().catch(() => {})
     const t = x.currentTime, on = !paused && soundOn() && !document.hidden, S = (p, v) => p.setTargetAtTime(v, t, 0.09)
     S(this.out.gain, on ? 0.94 * cfg.master / 100 : 0)
-    const n = f.n1, v = set.get('engineVol') * near, i = inside ? 0.55 : 1, ab = f.c.ab && n > 0.89 ? (n - 0.88) / 0.12 : 0
+    const n = f.n1, v = set.get('engineVol') * near, i = inside ? 0.55 : 1, ab = f.abl ?? 0
     S(this.roar.g.gain, v * i * (0.12 + n * n * 0.75 + ab * 0.6)); S(this.roar.b.frequency, (inside ? 130 : 220) + n * n * (inside ? 260 : 900) + ab * 500)
     S(this.hiss.g.gain, v * i * n * 0.09 * (f.c.heli ? 0.4 : 1)); S(this.hiss.b.frequency, 900 + n * 2200)
     const jet = !f.c.prop && !f.c.heli
@@ -32,6 +32,11 @@ export class FlightAudio {
     S(this.roll.g.gain, f.wow ? Math.min(1, f.gs / 60) * 0.9 : 0)
   }
   beep(list, vol = 0.12) { const x = this.x; if (!x || !soundOn()) return; let t = x.currentTime; for (const [hz, dur, gap = 0] of list) { const o = x.createOscillator(), g = x.createGain(); o.frequency.value = hz; o.type = 'triangle'; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.02); t += dur + gap } }
+  /** 소닉붐: 앞뒤 충격파가 잇달아 지나가는 두 번의 폭음 */
+  boom(k = 1, gap = 0.09) {
+    const x = this.x; if (!x || !soundOn()) return
+    for (const [d, g0] of [[0, 1], [gap, 0.85]]) { const t = x.currentTime + d, s = x.createBufferSource(); s.buffer = this.nb; const b = x.createBiquadFilter(); b.type = 'lowpass'; b.frequency.setValueAtTime(2600, t); b.frequency.exponentialRampToValueAtTime(90, t + 0.22); const g = x.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(2.2 * k * g0, t + 0.004); g.gain.exponentialRampToValueAtTime(0.02, t + 0.35); g.gain.exponentialRampToValueAtTime(0.0008, t + 1.8); s.connect(b).connect(g).connect(this.out); s.start(t, Math.random(), 2); const o = x.createOscillator(), h = x.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(24, t + 0.3); h.gain.setValueAtTime(1.3 * k * g0, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(h).connect(this.out); o.start(t); o.stop(t + 0.5) }
+  }
   thump(k = 1) { const x = this.x; if (!x || !soundOn()) return; const t = x.currentTime, s = x.createBufferSource(); s.buffer = this.nb; const b = x.createBiquadFilter(); b.type = 'lowpass'; b.frequency.setValueAtTime(700, t); b.frequency.exponentialRampToValueAtTime(70, t + 0.4); const g = x.createGain(); g.gain.setValueAtTime(k, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); s.connect(b).connect(g).connect(this.out); s.start(t, 0, 0.6) }
   say(t) { if (!set.get('voice') || !soundOn() || !window.speechSynthesis) return; try { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; u.rate = 1.25; u.pitch = 0.8; u.volume = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u) } catch { /* 말하기 없음 */ } }
   dispose() { try { speechSynthesis?.cancel() } catch { /* 없음 */ } this.x?.close().catch(() => {}); this.x = null }

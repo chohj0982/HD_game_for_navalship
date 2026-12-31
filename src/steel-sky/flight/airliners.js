@@ -2,6 +2,7 @@
 // 단위 m, 기수 +x, 위 +y, 오른쪽 +z. 원점은 동체 길이의 가운데, 동체 중심선 높이.
 import * as THREE from 'three'
 import { Bag, S, both, paintMaterial } from '../kit.js'
+import { NOSES, windows } from './noses.js'
 import { paintFuselage, paintFin, liveryOf } from './liveries.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -36,21 +37,17 @@ DEF.kc330 = { ...DEF.a333, wing: { ...DEF.a333.wing, d: 18.0 } }
 
 /** 동체 단면: d에서 반폭 w, 등 t, 중심 c, 배 b */
 function fuselage(craft, D) {
-  const { L } = craft, ln = D.nose, lt = D.tail, up = D.up ?? 0
-  const smoothNose = craft.id === 'b789' || craft.id === 'a359'
-  const top0 = craft.id === 'a388' ? [[0, -0.24], [0.02, -0.14], [0.12, 0.0], [0.24, 0.07], [0.36, 0.3], [0.55, 0.66], [0.78, 0.92], [1, 1]] : D.hump ? [[0, -0.24], [0.02, -0.1], [0.12, 0.17], [0.3, 0.52], [0.5, 0.82], [0.7, 0.95], [1, 1]] : smoothNose ? [[0, -0.24], [0.02, -0.1], [0.12, 0.09], [0.27, 0.29], [0.42, 0.56], [0.64, 0.83], [1, 1]] : [[0, -0.24], [0.02, -0.1], [0.12, 0.07], [0.27, 0.215], [0.42, 0.58], [0.62, 0.86], [1, 1]]
+  const { L } = craft, ln = NOSES[craft.id].ln, lt = D.tail, up = D.up ?? 0
+  const N = NOSES[craft.id], sq = (P, v0) => [[0, v0], ...P.map(([d, v]) => [Math.sqrt(d / N.ln), v])]
+  const nt = sq(N.top, N.tip), nb = sq(N.bot, N.tip), nw = sq(N.w, 0)
   const at = (d) => {
     d = clamp(d, 0, L)
     let w = D.r, t = D.t, b = -D.b, c = 0
-    if (d < ln) {
-      const u = d / ln
-      const e = (p, q) => (1 - (1 - u) ** p) ** (1 / q)
-      w = D.r * e(2.1, 1.75); b = -D.b * lerp(0.28, 1, e(2.4, 1.7))
-      // 앞유리에서 한 번 꺾이는 등선
-      t = D.t * curve(top0, u); c = Math.min(lerp(-0.26, 0, e(2, 1.6)) * D.t, t - 0.05)
-      if (d < 0.02) { w = 0.02; t = -0.24 * D.t; b = -0.28 * D.b; c = -0.26 * D.t }
+    if (D.hump) { const [h, l] = D.hump; t += h * (1 - smooth(clamp((d - l + 5) / 10, 0, 1))) }
+    if (d < ln) { // 앞부분은 기종마다 적어 둔 윤곽
+      const u = Math.sqrt(d / ln)
+      t = curve(nt, u); b = curve(nb, u); w = curve(nw, u); c = lerp(N.tip, 0, smooth(Math.min(1, u * 1.1)))
     }
-    if (D.hump) { const [h, l] = D.hump; t += h * clamp((d - 2.0) / 5.5, 0, 1) ** 1.4 * (1 - clamp((d - l + 5) / 9, 0, 1) ** 1.8 * (3 - 2 * clamp((d - l + 5) / 9, 0, 1) ** 1)) }
     if (d > L - lt) {
       const u = (d - L + lt) / lt, k = u ** 1.75
       w = D.r * (1 - k * 0.93); b = lerp(-D.b, D.t * 0.42, u ** 1.55); t = lerp(t, D.t * 0.7, u ** 2.2)
@@ -60,38 +57,16 @@ function fuselage(craft, D) {
     if (t - b < 0.05) t = b + 0.05
     return { w: Math.max(0.02, w), t, b, c: clamp(c, b + 0.01, t - 0.01) }
   }
-  // 조종석 창: 높이 띠와 기둥 위치로 유리(1)·테두리(3)·검은 눈가(2)를 가른다
-  const h = D.t + (D.hump ? D.hump[0] * 0.92 : 0)
-  const bot = craft.id === 'a388' ? 0.05 * h : D.hump ? 0.56 * h : craft.id === 'c17' ? 0.3 * h : 0.2 * h
-  const top = bot + (craft.L < 48 ? 0.72 : D.hump ? 0.72 : 0.95)
-  let d0 = 0.2; while (d0 < ln && at(d0).t < bot) d0 += 0.05
-  const dEnd = d0 + (craft.L < 48 ? 2.3 : D.hump ? 2.6 : 3.1), mask = craft.id === 'a359' || craft.id === 'a333' && false
-  const panes = craft.id === 'b789' || craft.id === 'a359' ? 1 : 2
-  const cockpit = (d, y, z) => {
-    if (d > dEnd + 0.5) return 0
-    const slope = bot + clamp((d - d0 - 0.9) * 0.1, 0, 0.3), q = top - clamp((d - d0 - 1.2) * 0.14, 0, 0.3)
-    const back = dEnd - Math.max(0, (y - slope) * 0.45)
-    if (y > slope && y < q && d < back) {
-      if (z < 0.05) return 3
-      const zp = at(d0 + 0.6).w * 0.66
-      const a = d0 + 0.75 + (y - slope) * 0.35 // 앞유리와 옆유리 사이 기둥
-      if (Math.abs(z - zp) < 0.05 && d < a + 0.6) return 3
-      if (z > zp) { if (Math.abs(d - (a + (back - a) * (panes === 2 ? 0.52 : 2))) < 0.05) return 3 }
-      return 1
-    }
-    if (mask && y > slope - 0.2 && y < q + 0.16 && d < back + 0.3) return 2
-    if (y > slope - 0.05 && y < q + 0.05 && d < back + 0.05) return 3
-    return 0
-  }
-  return { L, R: (D.r + D.t) / 2, nose: ln, at, cockpit, finRoot: L - (D.fin[1] + (D.ttail ? 5 : 3)), eye: [d0 + 1.0, (bot + top) / 2 + 0.05] }
+  return { L, R: (D.r + D.t) / 2, nose: ln, at, cockpit: windows(N), N, finRoot: L - (D.fin[1] + (D.ttail ? 5 : 3)), eye: [N.ax - 0.35, (N.win[0][0][1] + N.win[0][1][1]) / 2 + 0.12] }
 }
 const smooth = (t) => t * t * (3 - 2 * t)
 
-function hullGeo(f, hi) {
+function hullGeo(f, hi, A0 = 0, A1 = f.L) {
   const seg = hi ? 26 : 12, n = hi ? 96 : 40, { L } = f
   const pos = [], nor = [], uv = [], idx = []
   const ds = []
   for (let i = 0; i <= n; i += 1) { const u = i / n; ds.push(u < 0.4 ? f.nose * 1.05 * (u / 0.4) ** 1.8 : f.nose * 1.05 + (L - f.nose * 1.05) * ((u - 0.4) / 0.6)) }
+  if (A1 < L) { ds.length = 0; for (let i = 0; i <= n; i += 1) ds.push(A1 * (i / n) ** 1.6) } else if (A0 > 0) { ds.length = 0; for (let i = 0; i <= n; i += 1) ds.push(A0 + (L - A0) * i / n) }
   const P = (d, a) => { const s = f.at(d), sn = Math.sin(a); return [L / 2 - d, s.c + (sn >= 0 ? s.t - s.c : s.c - s.b) * sn, s.w * Math.cos(a)] }
   const A = new THREE.Vector3(), B = new THREE.Vector3()
   for (const side of [1, -1]) {
@@ -104,7 +79,7 @@ function hullGeo(f, hi) {
         if (B.lengthSq() < 0.5) B.set(1, 0, 0)
         pos.push(p[0], p[1], p[2] * side); nor.push(B.x, B.y, B.z * side)
         const v = j / seg // 배 0 → 등 1
-        uv.push(side > 0 ? 1 - d / L : d / L, side > 0 ? 0.5 + v * 0.5 : v * 0.5)
+        uv.push(side > 0 ? 1 - d / A1 : d / A1, side > 0 ? 0.5 + v * 0.5 : v * 0.5)
       }
     })
     for (let i = 0; i < n; i += 1) for (let j = 0; j < seg; j += 1) { const a = o + i * (seg + 1) + j, b = a + seg + 1; if (side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1) }
@@ -133,13 +108,16 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   const px = hi ? 4096 : 2048
   const [cv, ev] = paintFuselage(craft, liv, f, px)
   const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
-  const mapT = tex(cv), litT = tex(ev), finT = tex(paintFin(craft, liv, hi ? 512 : 256))
+  const mapT = tex(cv), litT = tex(ev), FIN = (() => { const [h, r, t, a] = D.fin, tn = Math.tan(a * RAD), W = Math.max(r, h * tn + t); return { asp: W / h, cx: (u) => (u * h * tn + lerp(r, t, u) / 2) / W, ch: (u) => lerp(r, t, u) / h } })(), finT = tex(paintFin(craft, liv, hi ? 1024 : 256, FIN))
   const skin = new THREE.MeshPhysicalMaterial({ map: mapT, emissiveMap: litT, emissive: 0xffffff, emissiveIntensity: 0, roughness: mil ? 0.55 : 0.34, metalness: 0.05, clearcoat: mil ? 0.1 : 0.7, clearcoatRoughness: 0.18, envMapIntensity: 1 })
   const metal = paintMaterial({ mode: 'plain', c: [mil ? parseInt(liv.base.slice(1), 16) : 0xc9ced2], dust: 0, panel: 0.45 }, { quality: 1 })
   const finM = new THREE.MeshPhysicalMaterial({ map: finT, roughness: mil ? 0.55 : 0.36, metalness: 0.05, clearcoat: mil ? 0.1 : 0.6, clearcoatRoughness: 0.2 })
   const trash = [mapT, litT, finT, skin, metal, finM]
   const add = (geo, mat, parent = root) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); trash.push(geo); return m }
-  add(hullGeo(f, hi), skin)
+  if (hi) { // 앞부분은 따로 크게 그려 조종석 창을 또렷하게
+    const M = f.N.ax + 3.2, [a, e] = paintFuselage(craft, liv, f, 2048, M), nose = skin.clone(); nose.map = tex(a); nose.emissiveMap = tex(e); trash.push(nose, nose.map, nose.emissiveMap)
+    add(hullGeo(f, hi, 0, M), nose); add(hullGeo(f, hi, M), skin); skin.userData.twin = nose
+  } else add(hullGeo(f, hi), skin)
   const b = new Bag(hi)
   const EN = [liv.eng, 0.35, 0.1, 0, 0.25], WHITE = [mil ? liv.eng : 0xdfe3e6, 0.45, 0.1, 0, 0.3]
 
@@ -298,7 +276,9 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   const q = new THREE.Quaternion()
   let spin = 0
   return {
-    root, craft, livery: liv,
+    root, craft, livery: liv, nr: D.r,
+    /** 공기 흐름 효과가 쓰는 자리: 날개, 플랩 바깥 끝, 배기구 */
+    air: { r: D.r, wing: { x: X(w.d), cr: w.cr, ct: w.ct, tan, y: yw + 0.15, di: Math.tan(w.di * RAD) }, edges: [-1, 1].map((s) => { const e = secAt(w.semi * 0.68); return [e.p[0] - e.c * 0.95, e.p[1], s * e.p[2]] }), jets: [...D.eng].flatMap(([z, r, len, fwd]) => [-1, 1].map((s) => { const e = secAt(z); return [e.p[0] + fwd - len, D.high ? e.p[1] - r * 1.25 : e.p[1] - r * (D.flat ? 0.92 : 1.12) - 0.15, s * z, r * 0.8] })) },
     lights: { nav: [[tipS.p[0] - 0.4, tipS.p[1] + 0.15, -(tipS.p[2] + 0.3), 0xff2a1a], [tipS.p[0] - 0.4, tipS.p[1] + 0.15, tipS.p[2] + 0.3, 0x22ff55], [X(L), D.t * 0.55, 0, 0xffffff]], beacon: [[X(L * 0.45), D.t + 0.15, 0], [X(L * 0.45), -D.b - 0.25, 0]], land: [[X(w.d + D.r * tan), yw + 0.1, -D.r * 1.15], [X(w.d + D.r * tan), yw + 0.1, D.r * 1.15], [X(craft.nose) + 0.2, -craft.h * 0.62, 0]] },
     eye: [X(f.eye[0]) - 0.9, f.eye[1] + 0.12, D.r * -0.32], radius: Math.max(L, craft.span) / 2, top: fy + fh,
     /** 조종면·바퀴·팬을 비행 상태에 맞춘다 */
@@ -314,7 +294,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
       for (const l of legs) { l.g.visible = gear > 0.02; const k = (1 - gear) * Math.PI / 2; if (l.kind === 'nose') l.g.rotation.z = k * 1.05; else if (l.kind === 'main') l.g.rotation.x = l.s * k; else l.g.rotation.z = k }
       spin += dt * (4 + n1 * 34)
       for (const p of fans) p.m.rotation.x = spin * p.k
-      skin.emissiveIntensity = night * 1.4
+      skin.emissiveIntensity = night * 1.4; if (skin.userData.twin) skin.userData.twin.emissiveIntensity = night * 1.4
     },
     dispose() { for (const t of trash) t.dispose?.() },
   }

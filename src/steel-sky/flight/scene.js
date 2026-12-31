@@ -22,10 +22,11 @@ export const TIMES = {
 }
 /** 날씨: 구름 양, 안개(시정 km), 바람(m/s, 불어 가는 쪽), 난기류 */
 export const WEATHER = {
-  clear: { name: '맑음', cloud: 0.35, vis: 90, wind: [1.5, -1], turb: 0 },
-  cloudy: { name: '구름 많음', cloud: 1, vis: 45, wind: [4, -2], turb: 0.5 },
-  cross: { name: '강한 옆바람', cloud: 0.6, vis: 60, wind: [10, 3], turb: 1.1 },
-  fog: { name: '짙은 안개', cloud: 0.5, vis: 3.2, wind: [0.5, 0], turb: 0 },
+  clear: { name: '맑음', cloud: 0.35, vis: 90, wind: [1.5, -1], turb: 0, hum: 0.5 },
+  cloudy: { name: '구름 많음', cloud: 1, vis: 45, wind: [4, -2], turb: 0.5, hum: 0.8 },
+  deck: { name: '낮은 구름층', cloud: 0.25, vis: 34, wind: [3, -2], turb: 0.3, hum: 0.86, layer: [620, 1080, 0.022, 0.75] },
+  cross: { name: '강한 옆바람', cloud: 0.6, vis: 60, wind: [10, 3], turb: 1.1, hum: 0.62 },
+  fog: { name: '짙은 안개', cloud: 0.2, vis: 32, wind: [0.5, 0], turb: 0, hum: 0.97, layer: [-60, 170, 0.0036, 0.5] },
 }
 
 const NOISE = `
@@ -40,7 +41,13 @@ uniform vec3 uSun,uZen,uHor,uSunC,uFogB,uFogC; uniform float uGlow,uNight;
 float side(vec3 d){ vec2 a=normalize(d.xz+1e-5),b=normalize(uSun.xz+1e-5); return pow(dot(a,b)*.5+.5,1.6); }
 vec3 haze(vec3 d){ return mix(uFogB,uFogC,side(d)); }
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); vec3 hr=mix(uFogB*1.05,uHor,side(d)); vec3 c=mix(hr,uZen,pow(smoothstep(0.,.62,y),.62)); float m=max(dot(d,uSun),0.); c+=uSunC*uGlow*(pow(m,8.)*.22+pow(m,64.)*.35)*(1.-uNight*.8); return c; }`
+// 안개층·구름층: 높이 uLay.x~uLay.y 사이를 지나는 길이만큼 가린다. uLay.z 짙기, uLay.w 울퉁불퉁함
+const SLAB = `
+uniform vec4 uLay; uniform vec3 uLayC; 
+float slabL(vec3 V,float hc,float dist,out float t0){ float vy=abs(V.y)<1e-4?1e-4:V.y; float ta=(uLay.x-hc)/vy,tb=(uLay.y-hc)/vy; t0=max(min(ta,tb),0.); return max(0.,min(max(ta,tb),dist)-t0); }
+vec4 slab(vec3 V,vec3 pc,float dist,float t){ if(uLay.z<=0.) return vec4(0.); float t0; float l=slabL(V,pc.y,dist,t0); vec2 P=(pc.xz+V.xz*t0)/700.+t*.004; float far=smoothstep(9000.,45000.,t0); float n=mix(fbm(P)*1.05+fbm(P*4.7)*.22,.58,far); float out1=smoothstep(0.,60.,t0); l*=mix(1.,.25+1.5*smoothstep(.22,.62,n),uLay.w*out1); float k=1.-exp(-l*uLay.z); vec3 c=uLayC*mix(1.,.42+1.02*smoothstep(.1,.95,n),out1*min(1.,uLay.w*1.3)*(1.-.5*far)); return vec4(c,k); }`
 
+const TC1 = new THREE.Color()
 export class Sky3 {
   constructor(renderer, { high = true } = {}) {
     this.r = renderer; this.high = high
@@ -50,6 +57,7 @@ export class Sky3 {
     this.u = {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uGlow: { value: 0.3 }, uNight: { value: 0 },
       uFogC: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFog: { value: 0.00002 }, uSunI: { value: 3 }, uAmb: { value: 1 }, uT: { value: 0 }, uCloud: { value: 0.4 },
+      uLay: { value: new THREE.Vector4() }, uLayC: { value: new THREE.Color() }, uOrg: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() },
     }
   }
 
@@ -75,12 +83,12 @@ export class Sky3 {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u,
       vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.); gl_Position=p.xyww; }',
-      fragmentShader: `varying vec3 d; uniform float uCloud,uT,uFog; ${NOISE} ${SKY}
+      fragmentShader: `varying vec3 d; uniform float uCloud,uT,uFog; uniform vec3 uCam,uOrg; ${NOISE} ${SKY} ${SLAB}
         void main(){ vec3 n=normalize(d); vec3 c=skyCol(n); float m=dot(n,uSun);
         float disk=smoothstep(.99988,.99996,m); c+=uSunC*disk*mix(30.,2.2,uNight)+uSunC*pow(max(m,0.),900.)*mix(1.6,.1,uNight);
         if(n.y>.02){ vec2 q=n.xz/(n.y+.12); float ci=smoothstep(.5,.95,fbm(q*vec2(1.1,3.)+uT*.002)*.7+fbm(q*4.)*.35)*smoothstep(.02,.25,n.y); c=mix(c,mix(vec3(1.),uSunC,.35)*mix(1.,.06,uNight),ci*.42*(.4+uCloud*.6)); 
           vec2 gg=vec2(atan(n.z,n.x)*160.*sqrt(1.-n.y*n.y),n.y*190.); vec2 g=floor(gg); vec2 sp=fract(gg)-.5-(vec2(h21(g+5.),h21(g+8.))-.5)*.5; float st=step(.985,h21(g))*exp(-dot(sp,sp)*60.)*1.6*uNight*uNight*smoothstep(.03,.3,n.y); c+=vec3(.9,.95,1.)*st*h21(g+3.)*(1.-ci); }
-        float hz=1.-smoothstep(-.02,.06+clamp(uFog*900.,0.,.5),n.y); vec3 hzc=haze(n); c=mix(c,hzc,hz*.85); if(n.y<0.) c=hzc;
+        float hz=1.-smoothstep(-.02,.06+clamp(uFog*900.,0.,.5),n.y); vec3 hzc=haze(n); c=mix(c,hzc,hz*.85); if(n.y<0.) c=hzc; { vec4 q=slab(n,uOrg+uCam,1e6,uT); c=mix(c,mix(q.rgb,hzc,smoothstep(.07,0.,abs(n.y))*.6),q.a); }
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -101,14 +109,15 @@ export class Sky3 {
     const a = T.az * Math.PI / 180, e = T.el * Math.PI / 180
     u.uSun.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
     const dull = Math.max(0, w.cloud - 0.6)
-    u.uZen.value.set(T.zen).lerp(new THREE.Color(T.fog), wx === 'fog' ? 0.85 : dull * 0.5); u.uHor.value.set(T.hor).lerp(new THREE.Color(T.fog), wx === 'fog' ? 0.9 : dull * 0.4); u.uFogC.value.set(T.fog); u.uFogB.value.set(T.fogB)
-    u.uSunC.value.set(T.sun); u.uGlow.value = T.glow * (wx === 'fog' ? 0.3 : 1); u.uNight.value = T.night
+    u.uZen.value.set(T.zen).lerp(new THREE.Color(T.fog), dull * 0.5); u.uHor.value.set(T.hor).lerp(new THREE.Color(T.fog), dull * 0.4); u.uFogC.value.set(T.fog); u.uFogB.value.set(T.fogB)
+    u.uSunC.value.set(T.sun); u.uGlow.value = T.glow; u.uNight.value = T.night
     u.uFog.value = 2.4 / (w.vis * 1000); u.uCloud.value = w.cloud
-    const k = wx === 'fog' ? 0.35 : 1 - dull * 0.5
+    const k = this.sunK = 1 - dull * 0.5
     u.uSunI.value = T.sunI * k; u.uAmb.value = T.amb
     this.sun.color.set(T.sun); this.sun.intensity = T.sunI * k
     this.hemi.color.copy(u.uZen.value).lerp(u.uHor.value, 0.7).lerp(new THREE.Color(T.sun), 0.25 * (1 - T.night)); this.hemi.intensity = T.amb * 0.55
     this.exposure = T.expo
+    this.layer(this.origin.y + 2)
     // 하늘을 반사 환경으로
     const pm = new THREE.PMREMGenerator(this.r), s = new THREE.Scene()
     const d = new THREE.Mesh(this.dome.geometry, this.dome.material), g = new THREE.Mesh(new THREE.CircleGeometry(900, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.fog).multiplyScalar(0.33) }))
@@ -118,6 +127,24 @@ export class Sky3 {
     this.scene.environment = this.env.texture; this.scene.environmentIntensity = id === 'night' ? 0.9 : 0.85
     if (this.bNight) this.bNight.value = T.night
     this.cloudCount()
+  }
+
+  /** 안개층과 구름 속: 카메라 높이와 가까운 구름 덩이로 정한다 */
+  layer(h, dt = 1) {
+    const u = this.u, L = this.wx.layer, T = this.T, q = u.uLay.value, C = u.uLayC.value; let up = 0
+    if (L) { q.set(...L); up = Math.max(0, L[1] - Math.max(h, L[0])) * L[2] } else q.set(0, 0, 0, 0)
+    const lit = 0.16 + 0.84 * Math.exp(-up * 0.22), day = this.sunI = T.sunI * this.sunK
+    const e = this.inK = (this.inK ?? 0) + (this.cloudAt(h) - (this.inK ?? 0)) * Math.min(1, dt * 2.5)
+    if (e > 0.02 && !(L && h > L[0] && h < L[1])) { if (e * 0.03 > q.z * 0.02 || !L) q.set(h - 500, h + 500, 0.028 * e * e, 0) }
+    this.dens = h > q.x && h < q.y ? q.z : 0
+    C.set(T.sun).multiplyScalar(day * 0.2 * lit).add(TC1.copy(u.uZen.value).lerp(u.uHor.value, 0.6).multiplyScalar(T.amb * 0.5)); const g = C.r * 0.3 + C.g * 0.6 + C.b * 0.1; C.lerp(TC1.setRGB(g, g, g), 0.45)
+    const s = 0.1 + 0.9 * Math.exp(-up * 0.45); u.uSunI.value = day * s; this.sun.intensity = day * s
+  }
+  cloudAt(h) {
+    const P = this.cloudP; if (!P || !this.clouds.visible) return 0
+    const k = this.clouds.material.uniforms.uK.value, n = Math.min(this.cloudMax, this.clouds.geometry.instanceCount), f = (v) => v - Math.floor(v); let d = 0
+    for (let i = 0; i < n * 4; i += 4) { const w = P[i + 3], y = (P[i + 1] - h) / (w * 0.36); if (y > 1 || y < -1) continue; const x = (f(P[i] - k.x) - 0.5) * 52000 / (w * 0.66), z = (f(P[i + 2] - k.y) - 0.5) * 52000 / (w * 0.66), r = x * x + y * y + z * z; if (r < 1) d += 1 - r }
+    return Math.min(1, d * 1.6)
   }
 
   // ---- 지형: 카메라를 따라다니는 겹친 격자(가까울수록 촘촘) ----
@@ -139,7 +166,7 @@ export class Sky3 {
         void main(){ vec2 g=position.xz; float m=max(abs(g.x),abs(g.y))/${(n / 2).toFixed(1)}; float k=smoothstep(.72,.95,m); vec2 o=mod(g,2.); g-=o*k; 
         wp=uC+g*uS; vh=hc(wp); if(abs(wp.x)>${(W / 2 - 900).toFixed(1)}||abs(wp.y)>${(H / 2 - 900).toFixed(1)}) vh=0.;
         vec2 r=wp-uOrg.xz; float d=max(0.,length(r)-20000.); vp=vec3(r.x,vh-uOrg.y-d*d/12742000.,r.y); gl_Position=projectionMatrix*viewMatrix*vec4(vp,1.); }`,
-      fragmentShader: `precision highp float; uniform sampler2D tH,tC,tW,tV,tP,tPW; uniform vec4 uP; uniform vec3 uCam,uOrg; uniform float uFog,uSunI,uAmb,uT,uCloud; varying vec2 wp; varying vec3 vp; varying float vh; ${NOISE} ${SKY}
+      fragmentShader: `precision highp float; uniform sampler2D tH,tC,tW,tV,tP,tPW; uniform vec4 uP; uniform vec3 uCam,uOrg; uniform float uFog,uSunI,uAmb,uT,uCloud; varying vec2 wp; varying vec3 vp; varying float vh; ${NOISE} ${SKY} ${SLAB}
         float luma(vec3 c){ return dot(c,vec3(.3,.6,.1)); }
         void main(){ vec2 uv=wp/vec2(${W.toFixed(2)},${H.toFixed(2)})+.5; float inb=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
         vec3 V=vp-uCam; float dist=length(V); V/=dist;
@@ -174,7 +201,7 @@ export class Sky3 {
         if(uNight>0.){ vec2 lg=wp/mix(38.,150.,smoothstep(3000.,30000.,dist)); vec2 lc=floor(lg); float r=h21(lc); float on=step(1.-cov.r*.75,r)*(1.-wt); vec2 lp=fract(lg)-.5-(vec2(h21(lc+7.),h21(lc+13.))-.5)*.6; float fw=clamp(fwidth(lg.x)*.9,.04,.9); float pt=exp(-dot(lp,lp)/(fw*fw*.5+.0014))*min(1.,.05/fw+.12); vec3 lcx=mix(vec3(1.,.62,.28),vec3(.95,.95,1.),step(.6,h21(lc+3.)));
           lit+=(lcx*pt*on*2.6+vec3(1.,.66,.36)*cov.r*cov.r*.10)*uNight*(1.-wt)*(1.-af)*smoothstep(60.,900.,dist); }
         // 공기 원근
-        float hh=max(uOrg.y+uCam.y,0.); float dn=uFog*mix(1.,.28,smoothstep(0.,9000.,hh)); float fg=1.-exp(-pow(dist*dn,1.25)); vec3 fc=mix(haze(V),skyCol(normalize(vec3(V.x,.03,V.z))),.45); lit=mix(lit,fc,clamp(fg,0.,1.));
+        float hh=max(uOrg.y+uCam.y,0.); float dn=uFog*mix(1.,.28,smoothstep(0.,9000.,hh)); float fg=1.-exp(-pow(dist*dn,1.25)); vec3 fc=mix(haze(V),skyCol(normalize(vec3(V.x,.03,V.z))),.45); lit=mix(lit,fc,clamp(fg,0.,1.)); { vec4 q=slab(V,uOrg+uCam,dist,uT); float t0; slabL(V,uOrg.y+uCam.y,dist,t0); lit=mix(lit,mix(q.rgb,fc,1.-exp(-pow(t0*dn,1.25))),q.a); }
         gl_FragColor=vec4(lit,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -200,7 +227,7 @@ export class Sky3 {
     const t = new THREE.CanvasTexture(c)
     const max = this.high ? 900 : 380, geo = new THREE.InstancedBufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -0.62, 0, 1, -0.62, 0, 1, 0.62, 0, -1, 0.62, 0], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3])
-    const a = new Float32Array(max * 4), b = new Float32Array(max * 2)
+    const a = this.cloudP = new Float32Array(max * 4), b = new Float32Array(max * 2)
     let cx = 0, cz = 0, cy = 0
     for (let i = 0; i < max; i += 1) { if (i % 5 === 0) { cx = r(); cz = r(); cy = 1300 + r() * 900 } a.set([cx + (r() - 0.5) * 0.035, cy + (r() - 0.4) * 260, cz + (r() - 0.5) * 0.035, 420 + r() * 900], i * 4); b.set([Math.floor(r() * 4), r()], i * 2) }
     geo.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); geo.setAttribute('aV', new THREE.InstancedBufferAttribute(b, 2))
@@ -208,11 +235,11 @@ export class Sky3 {
       transparent: true, depthWrite: false, uniforms: { ...this.u, tK: { value: t }, uK: { value: new THREE.Vector2() } },
       vertexShader: `attribute vec4 aP; attribute vec2 aV; uniform vec3 uCam,uOrg; uniform vec2 uK; varying vec2 vu; varying float va; varying vec3 vd;
         void main(){ float D=52000.; vec2 w=(fract(aP.xz-uK)-.5)*D; vec3 c=vec3(w.x,aP.y-uOrg.y,w.y)+vec3(uCam.x,0.,uCam.z); vec3 to=c-uCam; float dist=length(to); vec3 f=to/dist; vec3 rt=normalize(cross(f,vec3(0.,1.,0.))); vec3 up=cross(rt,f); vec3 p=c+(rt*position.x*(aV.y>.5?1.:-1.)+up*position.y)*aP.w; vu=vec2((uv.x+aV.x)*.25,uv.y);
-        va=smoothstep(.5,.4,length(w)/D)*smoothstep(150.,1100.,dist); vd=to; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: `uniform sampler2D tK; uniform float uSunI,uAmb,uFog; varying vec2 vu; varying float va; varying vec3 vd; ${SKY}
+        va=smoothstep(.5,.4,length(w)/D)*smoothstep(25.,380.,dist); vd=to; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+      fragmentShader: `uniform sampler2D tK; uniform float uSunI,uAmb,uFog; varying vec2 vu; varying float va; varying vec3 vd; uniform float uT; uniform vec3 uCam,uOrg; ${NOISE} ${SKY} ${SLAB}
         void main(){ vec4 k=texture2D(tK,vu); float a=smoothstep(.04,.75,k.a)*va; if(a<.01) discard; vec3 V=normalize(vd); float b=pow(max(dot(V,uSun),0.),6.); float sh=smoothstep(.72,1.,k.r);
         vec3 c=uSunC*uSunI*(.10+.17*sh)+mix(uZen,uHor,.6)*uAmb*.5+uSunC*b*uSunI*.12*(1.-a*.5); float d=length(vd); c=mix(c,skyCol(normalize(vec3(V.x,max(V.y,.03),V.z))),1.-exp(-pow(d*uFog*.8,1.2)));
-        gl_FragColor=vec4(c,a*.86);
+        a*=1.-slab(V,uOrg+uCam,d,uT).a; gl_FragColor=vec4(c,a*.86);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,
@@ -227,9 +254,9 @@ export class Sky3 {
     this.bNight = { value: 0 }
     const mat = this.cityMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, envMapIntensity: 0.28 })
     const fog = this.fogPatch = (sh) => {
-      Object.assign(sh.uniforms, { uFog: this.u.uFog, uFogC: this.u.uFogC, uFogB: this.u.uFogB, uSun: this.u.uSun, uCam: this.u.uCam, uOrg: this.u.uOrg })
+      Object.assign(sh.uniforms, { uFog: this.u.uFog, uFogC: this.u.uFogC, uFogB: this.u.uFogB, uSun: this.u.uSun, uCam: this.u.uCam, uOrg: this.u.uOrg, uLay: this.u.uLay, uLayC: this.u.uLayC })
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvWp=(modelMatrix*wq).xyz;')
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uFogC,uFogB,uSun,uCam,uOrg; uniform float uFog;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n{ float dd=length(vWp-uCam); float dn=uFog*mix(1.,.28,smoothstep(0.,9000.,max(uOrg.y+uCam.y,0.))); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(uFogB,uFogC,pow(dot(normalize((vWp-uCam).xz),normalize(uSun.xz+1e-5))*.5+.5,1.6)),1.-exp(-pow(dd*dn,1.25))); }')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform vec3 uFogC,uFogB,uSun,uCam,uOrg,uLayC; uniform vec4 uLay; uniform float uFog;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n{ float dd=length(vWp-uCam); float dn=uFog*mix(1.,.28,smoothstep(0.,9000.,max(uOrg.y+uCam.y,0.))); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(uFogB,uFogC,pow(dot(normalize((vWp-uCam).xz),normalize(uSun.xz+1e-5))*.5+.5,1.6)),1.-exp(-pow(dd*dn,1.25))); if(uLay.z>0.){ float hc=uOrg.y+uCam.y,vy=(vWp.y-uCam.y)/dd; vy=abs(vy)<1e-4?1e-4:vy; float ta=(uLay.x-hc)/vy,tb=(uLay.y-hc)/vy; float l=max(0.,min(max(ta,tb),dd)-max(min(ta,tb),0.)); gl_FragColor.rgb=mix(gl_FragColor.rgb,uLayC,1.-exp(-l*uLay.z)); } }')
     }
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uNt = this.bNight; fog(sh)
@@ -307,7 +334,7 @@ export class Sky3 {
   buildLights() {
     this.lampMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { ...this.u, uPx: { value: 1 } },
-      vertexShader: 'attribute vec3 aC; attribute float aS; uniform float uNight,uFog,uPx; uniform vec3 uCam; varying vec3 vC; void main(){ vec4 w=modelMatrix*vec4(position,1.); vec4 mv=viewMatrix*w; float d=length(w.xyz-uCam); mv.xyz*=1.-min(.04,.002+d*4e-6); float s=aS*mix(620.,1500.,uNight)/d; float a=pow(min(1.,s/1.6),mix(.8,.42,uNight)); gl_PointSize=clamp(s,mix(1.8,2.6,uNight),mix(9.,26.,uNight))*uPx; vC=aC*a*mix(.7,1.7,uNight)*exp(-pow(d*uFog*.55,1.25))*smoothstep(26000.,9000.,d); gl_Position=projectionMatrix*mv; }',
+      vertexShader: 'attribute vec3 aC; attribute float aS; uniform float uNight,uFog,uPx; uniform vec3 uCam,uOrg; uniform vec4 uLay; varying vec3 vC; void main(){ vec4 w=modelMatrix*vec4(position,1.); vec4 mv=viewMatrix*w; float d=length(w.xyz-uCam); mv.xyz*=1.-min(.04,.002+d*4e-6); float s=aS*mix(620.,1500.,uNight)/d; float a=pow(min(1.,s/1.6),mix(.8,.42,uNight)); gl_PointSize=clamp(s,mix(1.8,2.6,uNight),mix(9.,26.,uNight))*uPx; vC=aC*a*mix(.7,1.7,uNight)*exp(-pow(d*uFog*.55,1.25))*smoothstep(26000.,9000.,d); if(uLay.z>0.){ float hc=uOrg.y+uCam.y,vy=(w.y-uCam.y)/d; vy=abs(vy)<1e-4?1e-4:vy; float ta=(uLay.x-hc)/vy,tb=(uLay.y-hc)/vy; vC*=exp(-max(0.,min(max(ta,tb),d)-max(min(ta,tb),0.))*uLay.z*.6); } gl_Position=projectionMatrix*mv; }',
       fragmentShader: 'varying vec3 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=exp(-r*r*3.2)-.04; gl_FragColor=vec4(vC*max(a,0.)*1.5,1.); }',
     })
     this.trash.push(this.lampMat)
@@ -387,11 +414,12 @@ export class Sky3 {
   }
 
   /** 카메라(원점 기준 위치)와 비행기 위치로 화면을 갱신 */
-  frame(cam, pos, agl, t) {
+  frame(cam, pos, agl, t, dt = 0.03) {
     const u = this.u, o = this.origin.copy(pos)
     u.uT.value = t; u.uOrg.value.copy(o); u.uCam.value.copy(cam.position)
     const cx = o.x + cam.position.x, cz = o.z + cam.position.z
     this.clouds.material.uniforms.uK.value.set((((cx - t * this.wx.wind[0]) / 52000) % 1 + 1) % 1, (((cz - t * this.wx.wind[1]) / 52000) % 1 + 1) % 1)
+    this.layer(o.y + cam.position.y, dt)
     const y = Math.max(0, agl)
     let skip = 0; while (skip < 5 && this.rings[skip].cell * 24 < y * 0.35) skip += 1
     this.rings.forEach((r, i) => {
@@ -407,7 +435,7 @@ export class Sky3 {
       A.g.position.set(A.p.x - o.x, A.p.el - o.y, A.p.z - o.z)
       for (const q of A.papi) { const d = Math.hypot(cx - q.x, cz - q.z), a = Math.atan2(o.y + cam.position.y - A.p.el, d) * 57.296, w = a > 2.5 + (3 - q.k) * 0.33; q.w !== w && (q.w = w, A.lc.setXYZ(q.i, 1, w ? 0.96 : 0.08, w ? 0.88 : 0.05), A.lc.needsUpdate = true) }
     }
-    const low = agl < 5200
+    const low = agl < 5200 && !(this.wx.layer && this.wx.layer[2] * (this.wx.layer[1] - this.wx.layer[0]) > 4 && o.y + cam.position.y > this.wx.layer[1])
     this.city.visible = low; this.trees.visible = agl < 1100
     if (low && Math.hypot(cx - this.cityAt.x, cz - this.cityAt.y) > 900) { this.cityAt.set(cx, cz); this.plantCity(cx, cz) }
     if (agl < 1100 && Math.hypot(cx - this.treeAt.x, cz - this.treeAt.y) > 260) { this.treeAt.set(cx, cz); this.plantTrees(cx, cz) }

@@ -16,6 +16,7 @@ export const FLIGHT_SETTINGS = [
   { id: 'fov', group: '화면', name: '시야각', type: 'range', min: 40, max: 85, step: 1, def: 58 },
   { id: 'shake', group: '화면', name: '화면 흔들림', type: 'toggle', def: true },
   { id: 'bloom', group: '화면', name: '빛 번짐', type: 'toggle', def: true },
+  { id: 'flow', group: '화면', name: '공기 흐름 효과', type: 'toggle', def: true, note: '응결 구름, 와류, 비행운, 아지랑이를 그려요.' },
   { id: 'hud', group: '화면', name: '바깥 시점 계기 표시', type: 'toggle', def: true },
   { id: 'real', group: '화면', name: '실제 항공사 도장', type: 'toggle', def: true, note: '끄면 가상 항공사 도장으로 바뀌어요.' },
   { id: 'engineVol', group: '소리', name: '엔진 소리', type: 'range', min: 0, max: 1, step: 0.05, def: 0.6 },
@@ -24,7 +25,7 @@ export const FLIGHT_SETTINGS = [
 export const FLIGHT_KEYS = [
   ['down', '기수 내리기', 'ArrowUp'], ['up', '기수 올리기', 'ArrowDown'], ['left', '왼쪽으로 기울이기', 'ArrowLeft'], ['right', '오른쪽으로 기울이기', 'ArrowRight'],
   ['yawL', '방향타 왼쪽', 'KeyA'], ['yawR', '방향타 오른쪽', 'KeyD'], ['thrUp', '추력 올리기', 'KeyW'], ['thrDn', '추력 내리기', 'KeyS'],
-  ['gear', '바퀴 올리기·내리기', 'KeyG'], ['flapDn', '플랩 더 내리기', 'KeyF'], ['flapUp', '플랩 올리기', 'KeyR'], ['brake', '바퀴 브레이크', 'Space'], ['spoil', '스피드브레이크', 'KeyB'], ['rev', '역추력', 'KeyT'],
+  ['gear', '바퀴 올리기·내리기', 'KeyG'], ['flapDn', '플랩 더 내리기', 'KeyF'], ['flapUp', '플랩 올리기', 'KeyR'], ['brake', '바퀴 브레이크', 'Space'], ['spoil', '스피드브레이크', 'KeyB'], ['rev', '역추력', 'KeyT'], ['ab', '에프터버너', 'KeyE'],
   ['ap', '오토파일럿', 'KeyZ'], ['nav', '자동항법', 'KeyN'], ['athr', '자동 추력', 'KeyK'], ['steer', '마우스 조종 바꾸기', 'KeyY'],
   ['view', '시점 바꾸기', 'KeyV'], ['cockpit', '조종석 보기', 'KeyC'], ['map', '지도', 'KeyM'], ['panel', '자동조종 패널', 'KeyP'], ['fast', '시간 빠르게', 'Period'], ['slow', '시간 느리게', 'Comma'], ['pause', '일시정지', 'Escape'],
 ].map(([id, name, code]) => ({ id, name, code }))

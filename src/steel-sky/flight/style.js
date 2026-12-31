@@ -19,7 +19,11 @@ export const CSS = `
 .fs select{pointer-events:auto;font:inherit;font-size:15px;color:inherit;min-height:44px;width:100%;padding:6px 8px;border:1px solid var(--l);border-radius:8px;background:#1a242d;color-scheme:dark}
 .fs-menu .fs-start{margin-top:auto}.fs-start{display:grid;grid-template-columns:1fr 1.1fr;gap:8px;margin-top:auto;position:sticky;bottom:0}.fs-start button{min-height:56px;font-size:16.5px;white-space:nowrap;padding:6px}
 .fs-credit{font-size:11.5px;color:#93a2ad;margin:0}
+.fs button.fs-ld{display:grid;gap:1px;text-align:left;font-size:14.5px}.fs-ld span{font-size:13px;color:#b9c6cf}
+.fs-set.one{grid-template-columns:1fr}.fs-set.one .s{grid-template-columns:minmax(0,1fr) minmax(130px,46%)}
+.fs-bar{position:relative;height:30px;margin:12px 0 8px;border-radius:7px;background:#05090c;overflow:hidden}.fs-bar i{position:absolute;inset:0 auto 0 0;background:#8a5a18}.fs-bar b{position:relative;display:block;text-align:center;font-size:14px;line-height:30px}.ldm{min-height:22px;margin:4px 0;font-size:14px;color:var(--a)}
 /* 비행 화면 */
+.fs button.ab[aria-pressed=true]{background:#a63c0a;border-color:#ff9a4a}.fs-thr.hot i{background:linear-gradient(0deg,rgba(255,120,30,.75),rgba(255,220,150,.75))}
 .fs-top{position:absolute;left:calc(10px + var(--sl));top:calc(10px + var(--st));display:flex;gap:6px}.fs-top button,.fs-time button{min-width:44px;padding:6px 11px;font-size:14px}
 .fs-time{position:absolute;right:calc(10px + var(--sr));top:calc(10px + var(--st));display:flex;gap:6px}
 .fs-coach{position:absolute;left:50%;top:calc(66px + var(--st));transform:translateX(-50%);max-width:min(560px,calc(100vw - 28px));padding:8px 16px;border-radius:8px;background:rgba(10,16,21,.8);text-align:center;font-size:15.5px;text-wrap:balance;word-break:keep-all}
@@ -29,7 +33,7 @@ export const CSS = `
 .fs-ap .m{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.fs-ap .m button{padding:4px 2px;font-size:13.5px;min-height:46px}
 .fs-ap .r{display:grid;grid-template-columns:52px 44px 1fr 44px;gap:5px;align-items:center;font-size:14px}.fs-ap .r button{padding:0;min-height:40px;font-size:19px}
 .fs-ap .r output{font:600 17px/40px Menlo,Consolas,monospace;text-align:center;background:#05090c;border-radius:6px;color:#ffcf83;height:40px;white-space:nowrap}.fs-ap .r output.auto{color:#7fe6a4;font-size:14px}
-.fs-act{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;gap:6px}.fs-act button{padding:5px 10px;font-size:14px;min-width:62px;text-align:center}
+.fs-act{width:max-content;max-width:calc(100vw - 20px);word-break:keep-all;position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);display:flex;gap:6px}.fs-act button{padding:5px 10px;font-size:14px;min-width:62px;text-align:center}
 .fs-act button.mid{background:#6b4a10;border-color:var(--a)}
 .fs-thr{position:absolute;left:calc(16px + var(--sl));bottom:calc(16px + var(--sb));width:58px;height:210px;border-radius:12px;background:var(--p);border:1px solid var(--l);pointer-events:auto;touch-action:none;cursor:ns-resize}
 .fs-thr i{position:absolute;left:0;right:0;bottom:0;border-radius:11px;background:rgba(255,180,84,.34)}.fs-thr b{position:absolute;left:-5px;right:-5px;height:26px;margin-bottom:-13px;border-radius:7px;background:#e9eef1;color:#10181e;font:700 13px/26px Menlo,Consolas,monospace;text-align:center}.fs-thr span{position:absolute;left:0;right:0;top:-21px;text-align:center;font-size:12.5px;text-shadow:0 1px 3px #000}.fs-thr em{position:absolute;left:0;right:0;border-top:2px dashed #ff7a4a}

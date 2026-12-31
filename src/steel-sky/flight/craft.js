@@ -43,10 +43,15 @@ const F = {
   b2: jet({ L: 21, span: 52.4, S: 478, mass: 115000, thrust: 4 * 77e3, vref: 140, nose: 4.4, main: 11, track: 7.2, h: 2.5, nMax: 2.5, nMin: 0, pMax: 25, mach: 0.8, mcr: 0.84, mmo: 0.88, vmo: 380, climb: 290, cd0: 0.012, vsMax: 14, kAlpha: 2, rate: 5, spool: 3, bankAP: 30 }),
   mq9: jet({ L: 11, span: 20, S: 24, mass: 3800, thrust: 9e3, power: 0.6e6, vref: 85, prop: true, nose: 2, main: 5.9, track: 2.2, h: 1.55, nMax: 3, nMin: 0, pMax: 40, mach: 0.3, mcr: 0.5, mmo: 0.45, vmo: 210, climb: 115, cd0: 0.028, vsMax: 6, kAlpha: 2.5, rate: 6, spool: 1.6, bankAP: 30, fl: 150, ceil: 50000 }),
   ah64: { cls: 'mil', ext: true, heli: true, L: 15.06, span: 14.6, mass: 8000, vne: 81, cruise: 68, nose: 14.2, main: 5.2, track: 2.2, h: 1.79, pMax: 60, fl: 30, ceil: 15000 },
+  ch47: { name: 'CH-47F 치누크', cls: 'mil', ext: true, heli: true, L: 15.46, span: 18.3, mass: 16500, vne: 87, cruise: 75, nose: 5.3, main: 12.35, cgd: 8.6, track: 3.0, h: 1.8, pMax: 45, fl: 30, ceil: 18000, note: '회전날개 두 개가 앞뒤로 반대로 돌아 꼬리 회전날개가 필요 없어요. 병력 33명이나 화물 10톤을 옮겨요.' },
+  uh60: { name: 'UH-60 블랙호크', cls: 'mil', ext: true, heli: true, L: 15.26, span: 16.36, mass: 7300, vne: 82, cruise: 77, nose: 12.85, main: 3.75, cgd: 5.35, track: 2.9, h: 1.32, pMax: 60, fl: 30, ceil: 19000, note: '무장 병력 11명을 태우는 기동헬기. 낮고 납작한 동체라 수송기에도 실려요.' },
+  kuh: { name: 'KUH-1 수리온', cls: 'mil', ext: true, heli: true, L: 15.09, span: 15.8, mass: 7200, vne: 80, cruise: 72, nose: 2.25, main: 6.98, cgd: 5.5, track: 2.6, h: 1.57, pMax: 60, fl: 30, ceil: 14000, note: '우리나라가 처음으로 개발한 기동헬기. 병력 9명을 태우고 산악 지형에서도 제자리 비행을 해요.' },
   ka52: { cls: 'mil', ext: true, heli: true, L: 14.2, span: 14.5, mass: 9000, vne: 86, cruise: 72, nose: 2.8, main: 7.6, track: 2.6, h: 1.9, pMax: 60, fl: 30, ceil: 15000 },
 }
 F.f15ex = jet({ ...F.f15, mass: 23500, thrust: 2 * 76e3, ab: 2 * 131e3 })
 F.f15se = jet({ ...F.f15, mass: 23500 })
+F.f15k = jet({ ...F.f15, mass: 23600, ab: 2 * 129e3 })
+F.f15j = jet({ ...F.f15, mass: 22500, thrust: 2 * 65e3, ab: 2 * 106e3 })
 
 export const CRAFT = { ...LINERS, ...SUPPORT, ...F }
 export const LINER_IDS = Object.keys(LINERS), SUPPORT_IDS = Object.keys(SUPPORT)
@@ -57,10 +62,10 @@ for (const [id, c] of Object.entries(CRAFT)) {
   const x = (d) => c.L / 2 - d
   // 무게중심은 주륜 조금 앞(공중에서도 땅에서도 자연스럽게 앉는 자리)
   const wb = c.heli ? Math.abs(c.main - c.nose) : c.main - c.nose
-  c.cg = x(c.main) + wb * 0.09 * (c.heli && c.nose > c.main ? -1 : 1)
+  c.cg = c.cgd ? x(c.cgd) : x(c.main) + wb * 0.09 * (c.heli && c.nose > c.main ? -1 : 1)
   c.pts = [[x(c.nose) - c.cg, -c.h, 0], [x(c.main) - c.cg, -c.h, -c.track / 2], [x(c.main) - c.cg, -c.h, c.track / 2]]
   c.wb = wb
-  c.share = [0.09, 0.455, 0.455]
+  { const n = c.cgd ? Math.abs(c.main - c.cgd) / wb : 0.09; c.share = [n, (1 - n) / 2, (1 - n) / 2] }
   c.ky2 = (0.2 * c.L) ** 2; c.kx2 = (0.17 * c.span) ** 2; c.kz2 = (0.24 * c.L) ** 2
   if (c.heli) continue
   const q = 0.5 * 1.225 * (c.vref * KT / 1.23) ** 2

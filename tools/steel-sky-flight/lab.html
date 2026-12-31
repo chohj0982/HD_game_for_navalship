@@ -2,11 +2,17 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { buildLiner } from '/src/steel-sky/flight/airliners.js'
+import { CraftView } from '/src/steel-sky/flight/craftview.js'
 import { CRAFT } from '/src/steel-sky/flight/craft.js'
 const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.1
 const pm=new THREE.PMREMGenerator(r),env=pm.fromScene(new RoomEnvironment(),.04).texture
-window.shot=(list,{w=1600,h=900,cols=2,az=.9,el=.12,k=1,pose={},real=true,hi=true,off}={})=>{r.setSize(w,h);r.setScissorTest(true);const rows=Math.ceil(list.length/cols),W=w/cols,H=h/rows
+window.shot=(list,{w=1600,h=900,cols=2,az=.9,el=.12,k=1,pose={},nose,tail,real=true,hi=true,off}={})=>{r.setSize(w,h);r.setScissorTest(true);const rows=Math.ceil(list.length/cols),W=w/cols,H=h/rows
  list.forEach(([id,key],i)=>{const s=new THREE.Scene();s.background=new THREE.Color(0x9fc0dc);s.environment=env;s.environmentIntensity=.7;const d=new THREE.DirectionalLight(0xfff2e0,3);d.position.set(3,6,5*(Math.sin(az)<0?-1:1));s.add(d);const u=buildLiner(CRAFT[id],key,{real,hi});u.pose(pose);s.add(u.root)
- const cam=new THREE.PerspectiveCamera(24,W/H,1,900),R=u.radius*2.75*k;const t=new THREE.Vector3(...(off??[0,1,0]));cam.position.set(Math.cos(az)*Math.cos(el)*R,Math.sin(el)*R,Math.sin(az)*Math.cos(el)*R).add(t);cam.lookAt(t)
+ const cam=new THREE.PerspectiveCamera(24,W/H,1,900);let R=u.radius*2.75*k;const t=new THREE.Vector3(...(off??[0,1,0]));if(nose){t.x=CRAFT[id].L/2-u.nr*1.25;t.y=.2;R=u.nr*nose}if(tail){t.x=-CRAFT[id].L/2+u.nr*3.2;t.y=u.top*.5;R=u.top*tail}cam.position.set(Math.cos(az)*Math.cos(el)*R,Math.sin(el)*R,Math.sin(az)*Math.cos(el)*R).add(t);cam.lookAt(t)
+ const x=i%cols*W,y=h-(Math.floor(i/cols)+1)*H;r.setViewport(x,y,W,H);r.setScissor(x,y,W,H);r.render(s,cam);u.dispose()})}
+window.mil=(list,{w=1600,h=900,cols=3,az=2.4,el=.5,k=1,pose={},ab=0}={})=>{r.setSize(w,h);r.setScissorTest(true);const rows=Math.ceil(list.length/cols),W=w/cols,H=h/rows
+ list.forEach((id,i)=>{const s=new THREE.Scene();s.background=new THREE.Color(0x9fc0dc);s.environment=env;s.environmentIntensity=.7;const d=new THREE.DirectionalLight(0xfff2e0,3);d.position.set(3,6,5*(Math.sin(az)<0?-1:1));s.add(d);const c=CRAFT[id],u=new CraftView(c);s.add(u.root);const cam=new THREE.PerspectiveCamera(24,W/H,1,900)
+ const f={q:new THREE.Quaternion(),in:{roll:0,pitch:0,yaw:0,flap:0},flap:0,spoil:0,gear:0,n1:ab?1:.5,alpha:0,c,...pose};if(pose.ctl)[f.in.roll,f.in.pitch,f.in.yaw]=pose.ctl
+ for(let j=0;j<40;j++)u.frame(f,.05,j*.05,0,cam);const R=u.radius*2.75*k;cam.position.set(Math.cos(az)*Math.cos(el)*R,Math.sin(el)*R,Math.sin(az)*Math.cos(el)*R);cam.lookAt(0,0,0)
  const x=i%cols*W,y=h-(Math.floor(i/cols)+1)*H;r.setViewport(x,y,W,H);r.setScissor(x,y,W,H);r.render(s,cam);u.dispose()})}
 window.ok=1</script>
