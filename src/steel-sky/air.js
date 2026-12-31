@@ -47,7 +47,16 @@ function stations(L, st, steps) {
 }
 function body(b, L, st, surf = S.skin, n = 36, steps = 46) {
   const m = b.hi ? n : 14
-  return b.loft(stations(L, st, b.hi ? steps : 14).map(([x, s]) => ring(x, s, m)), surf)
+  const rings = stations(L, st, b.hi ? steps : 14).map(([x, s]) => ring(x, s, m))
+  if (b.hi && b.radome && st[0][0] < 0.5 && surf === S.skin) {
+    // 기수 레이돔은 전파가 통하는 다른 재질이라 색과 이음선이 다르다
+    const k = rings.findIndex((r) => r[0][0] < L / 2 - b.radome)
+    b.loft(rings.slice(0, k + 1), S.nose)
+    const e = rings[k], c = e.reduce((q, v) => [0, q[1] + v[1] / m, q[2] + v[2] / m], [0, 0, 0])
+    b.loft([0.008, -0.008].map((dx) => e.map((v) => [v[0] + dx, c[1] + (v[1] - c[1]) * 1.004, c[2] + (v[2] - c[2]) * 1.004])), S.dark, { caps: false })
+    return b.loft(rings.slice(k), surf)
+  }
+  return b.loft(rings, surf)
 }
 /** 흡입구 덕트: 앞 고리에 어두운 입구를 낸다 */
 function duct(b, L, st, { rake = 0.25, surf = S.skin } = {}) {
@@ -61,29 +70,37 @@ function duct(b, L, st, { rake = 0.25, surf = S.skin } = {}) {
   b.loft([inset(0.9, 0.03), inset(0.9, -0.03)], S.black)
   if (b.hi) b.loft([inset(1.015, 0.035), inset(1.02, -0.1)], S.skinDark, { caps: false })
 }
-const FOIL = [[0, 0], [0.012, 0.2], [0.05, 0.42], [0.15, 0.74], [0.35, 1], [0.6, 0.84], [0.82, 0.42], [1, 0.03]]
+const FOIL = [[0, 0], [0.012, 0.2], [0.05, 0.42], [0.15, 0.74], [0.35, 1], [0.6, 0.84], [0.82, 0.42], [0.984, 0.07], [1, 0.03]]
 /** 날개·꼬리: secs [{p:[x,y,z] 앞전, c 시위, t 두께비}], n 두께 방향 */
 function foil(b, secs, nrm, surf = S.skin) {
-  const f = b.hi ? FOIL : FOIL.filter((_, i) => i % 2 === 0 || i === 7)
+  const f = b.hi ? FOIL : FOIL.filter((_, i) => i % 2 === 0)
   b.loft(secs.map(({ p, c, t }) => [
     ...f.map(([u, v]) => [p[0] - u * c, p[1] + nrm[1] * v * t * c / 2, p[2] + nrm[2] * v * t * c / 2]),
     ...f.slice(1, -1).reverse().map(([u, v]) => [p[0] - u * c, p[1] - nrm[1] * v * t * c / 2, p[2] - nrm[2] * v * t * c / 2]),
   ]), surf)
 }
+/** 날개 표면의 점: z 위치, 시위 비율 u, 위(1)·아래(-1) */
+function foilAt(pts, L, z, u, side) {
+  for (let i = 0; i < pts.length - 1; i += 1) if (z >= pts[i][0] - 1e-6 && z <= pts[i + 1][0] + 1e-6) {
+    const t = (z - pts[i][0]) / (pts[i + 1][0] - pts[i][0]), g = (k, d = 0) => lerp(pts[i][k] ?? d, pts[i + 1][k] ?? d, t), c = g(2) - g(1)
+    let f = 0; for (let k = 0; k < FOIL.length - 1; k += 1) if (u >= FOIL[k][0]) f = lerp(FOIL[k][1], FOIL[k + 1][1], (u - FOIL[k][0]) / (FOIL[k + 1][0] - FOIL[k][0]))
+    return { c, x: L / 2 - (g(1) + c * u), y: g(3) + side * f * g(4, 0.045) * c / 2 }
+  }
+  return null
+}
 /** 평면형 날개. pts: [[z, d앞전, d뒷전, y, t]] */
 function wing(b, L, pts, surf) {
+  (b.wings ??= []).push(pts)
   both((s) => {
     foil(b, pts.map(([z, d0, d1, y = 0, t = 0.045]) => ({ p: [L / 2 - d0, y, s * z], c: Math.max(0.05, d1 - d0), t })), [0, 1, 0], surf)
     // 플랩·에일러론 경계
     if (b.hi && pts.length > 1) {
-      const [z0, a0, c0, y0 = 0] = pts.at(-2), [z1, a1, c1, y1 = 0] = pts.at(-1)
+      const [z0, a0, c0] = pts.at(-2), [z1] = pts.at(-1)
       const seam = (u0, u1, k) => {
-        const q = (u, dy) => { const z = lerp(z0, z1, u); return [L / 2 - lerp(lerp(a0, a1, u), lerp(c0, c1, u), k), lerp(y0, y1, u) + dy, s * z] }
-        const A = q(u0, 0), B = q(u1, 0)
-        const len = Math.hypot(A[0] - B[0], A[2] - B[2])
-        b.box((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, len, 0.045 * (c0 - a0) * 0.62 * (pts.at(-2)[4] ?? 0.045) / 0.045 + 0.004, 0.018, S.dark, { c: 0, rot: [0, -Math.atan2(B[2] - A[2], B[0] - A[0]), 0] })
+        const q = (u, side) => { const z = lerp(z0, z1, u), p = foilAt(pts, L, z, k, side); return [p.x, p.y + side * 0.002, s * z] }
+        for (const side of [1, -1]) b.tube([q(u0, side), q((u0 + u1) / 2, side), q(u1, side)], 0.009, S.dark, 4)
       }
-      seam(0.04, 0.5, 0.78); seam(0.54, 0.9, 0.78)
+      seam(0.04, 0.5, 0.78); seam(0.54, 0.9, 0.78); if (c0 - a0 > 2.4) seam(0.05, 0.94, 0.09)
     }
   })
 }
@@ -100,6 +117,27 @@ function fin(b, L, { r, t, z = 0, y, h, cant = 0, th = 0.045, surf = S.skin, twi
   if (twin) both(one)
   else one(0)
 }
+/** 유리 안쪽: 문턱, 계기판, 전방시현기, 사출좌석, 조종사 */
+function cockpit(b, L, d0, d1, w, y, h, bow, peak) {
+  const n = 16, rings = []
+  const wide = (u) => (u < peak ? Math.sin(Math.min(1, u / peak) * Math.PI / 2) ** 0.55 : Math.cos((u - peak) / (1 - peak) * Math.PI / 2) ** 0.55)
+  for (let i = 0; i <= n; i += 1) { const u = 0.02 + i / n * 0.96; rings.push(ring(L / 2 - lerp(d0, d1, u), { w: Math.max(0.02, w * 0.93 * wide(u)), t: y + 0.13 + (u > peak + 0.25 ? h * 0.3 * Math.sin(Math.min(1, (1 - u) / 0.25) * 1.57) : 0), c: y - 0.02, b: y - 0.12, nt: 5, nb: 2 }, 20)) }
+  b.loft(rings, S.pit)
+  const len = d1 - d0, two = len > 4.4, x = (d) => L / 2 - d
+  const seats = two ? [d0 + len * 0.31, d0 + len * 0.62] : [d0 + Math.min(len * 0.42, 1.55)]
+  seats.forEach((d, i) => {
+    const lift = i * 0.12, top = y + h * 0.62
+    // 사출좌석: 등받이, 머리받이, 노란 손잡이
+    b.box(x(d + 0.3), y + 0.2 + lift, 0, 0.16, 0.62, 0.5, S.seat, { c: 0.04, rot: [0, 0, 0.2] }); b.box(x(d + 0.37), top - 0.14 + lift, 0, 0.18, 0.26, 0.34, S.dark, { c: 0.05 }); b.tube([[x(d + 0.3), top - 0.02 + lift, -0.12], [x(d + 0.34), top + 0.03 + lift, 0], [x(d + 0.3), top - 0.02 + lift, 0.12]], 0.018, S.yellow, 8)
+    // 조종사
+    b.sphere(x(d + 0.14), top - 0.16 + lift, 0, 0.145, S.helmet, { seg: 18, scale: [1.05, 1, 0.95] }); b.sphere(x(d + 0.065), top - 0.18 + lift, 0, 0.108, S.lens, { seg: 14 }); b.tube([[x(d + 0.05), top - 0.28 + lift, 0], [x(d - 0.02), top - 0.42 + lift, 0.06], [x(d + 0.08), y + 0.12 + lift, 0.14]], 0.028, S.dark, 8)
+    b.box(x(d + 0.13), y + 0.17 + lift, 0, 0.26, 0.38, 0.42, S.suit, { c: 0.1 }); both((s) => b.tube([[x(d + 0.12), y + 0.3 + lift, s * 0.22], [x(d - 0.06), y + 0.13 + lift, s * 0.27], [x(d - 0.26), y + 0.12 + lift, s * 0.2]], 0.055, S.suit, 8))
+    // 계기판과 전방시현기
+    const p = d - 0.62; b.poly([[x(p), y + 0.1 + lift, 0.3 * w / 0.5], [x(p), y + 0.1 + lift, -0.3 * w / 0.5], [x(p), y + 0.28 + lift, 0.22 * w / 0.5], [x(p), y + 0.28 + lift, -0.22 * w / 0.5], [x(p - 0.42), y + 0.12 + lift, 0.2 * w / 0.5], [x(p - 0.42), y + 0.12 + lift, -0.2 * w / 0.5]], S.pit, { c: 0.02 })
+    both((s) => b.box(x(p + 0.012), y + 0.18 + lift, s * 0.1, 0.012, 0.11, 0.13, S.screen, { c: 0 }))
+    if (i === 0) { b.box(x(p - 0.1), y + 0.33, 0, 0.16, 0.08, 0.14, S.dark, { c: 0.02 }); b.box(x(p - 0.07), y + 0.43, 0, 0.01, 0.17, 0.16, S.hud, { c: 0, rot: [0, 0, 0.5] }) }
+  })
+}
 function canopy(b, L, d0, d1, w, y, h, mat = G.tint, { bow = [0.32], peak = 0.42 } = {}) {
   const st = []
   const n = b.hi ? 22 : 8
@@ -112,7 +150,10 @@ function canopy(b, L, d0, d1, w, y, h, mat = G.tint, { bow = [0.32], peak = 0.42
     rings.push(ring(L / 2 - lerp(d0, d1, u), s, m))
     st.push(s)
   }
-  b.loft(rings, mat)
+  if (b.hi) {
+    ;(b.glass ??= new Bag(true)).loft(rings, mat)
+    cockpit(b, L, d0, d1, w, y, h, bow, peak)
+  } else b.loft(rings, mat)
   if (b.hi) for (const u of bow) {
     const i = Math.round(u * n)
     const r = rings[i].filter((p) => p[1] >= y - 0.02)
@@ -121,17 +162,29 @@ function canopy(b, L, d0, d1, w, y, h, mat = G.tint, { bow = [0.32], peak = 0.42
   }
   return b
 }
-function nozzle(b, L, d, len, r, z, y = 0, { petals = 15, flat = 1, surf = S.nozzle } = {}) {
+function nozzle(b, L, d, len, r, z, y = 0, { petals = 15, flat = 1, surf = S.nozzle, bare = false } = {}) {
   const x = L / 2 - d
-  b.lathe([[0.25, r * 1.04], [0, r * 1.05], [-len * 0.35, r * 1.0], [-len, r * 0.78], [-len, r * 0.7], [-len * 0.3, r * 0.82], [-len * 0.3, 0]], surf, { pos: [x, y, z], seg: 32, scale: [1, flat, 1] })
-  b.cyl(x - len * 0.45, y, z, r * 0.72, 0.03, 'x', S.black, { seg: 24 })
-  if (b.hi) for (let i = 0; i < petals; i += 1) { const a = i / petals * Math.PI * 2; b.box(x - len * 0.62, y + Math.sin(a) * r * 0.92 * flat, z + Math.cos(a) * r * 0.92, len * 0.7, 0.02, 0.035, S.hot, { c: 0, rot: [-a - Math.PI / 2, 0, 0.0] }) }
+  b.lathe([[0.25, r * 1.04], [0, r * 1.05], [-len * 0.35, r * 1.0], [-len, r * 0.78], [-len, r * 0.73], [-len * 0.55, r * 0.84], [0.1, r * 0.8], [0.1, 0]], surf, { pos: [x, y, z], seg: 44, scale: [1, flat, 1] })
+  if (!b.hi) { b.cyl(x - len * 0.45, y, z, r * 0.72, 0.03, 'x', S.black, { seg: 24 }); return }
+  b.torus(x + 0.02, y, z, r * 1.05, 0.022, 'x', S.bare, { seg: 40 })
+  // 재연소기 불꽃 안정기와 터빈
+  b.cyl(x + 0.02, y, z, r * 0.78, 0.03, 'x', S.black, { seg: 28 }); for (const k of [0.3, 0.52]) b.torus(x - 0.06, y, z, r * k, 0.02, 'x', S.hot, { seg: 24 }); b.lathe([[-0.3, 0], [-0.05, r * 0.16], [0.05, r * 0.2]], S.hot, { pos: [x, y, z], seg: 16 })
+  for (let i = 0; i < 12; i += 1) { const a = i / 12 * 6.283; b.box(x - 0.05, y + Math.sin(a) * r * 0.42, z + Math.cos(a) * r * 0.42, 0.03, r * 0.72, 0.018, S.hot, { c: 0, rot: [Math.PI / 2 - a, 0, 0] }) }
+  for (let i = 0; i < petals; i += 1) {
+    const a = (i + 0.5) / petals * 6.283, w = r * 6.283 / petals
+    const seg = (d0, r0, d1, r1, wd, t, sf) => { const A = [-d0, r0], B = [-d1, r1], l = Math.hypot(B[0] - A[0], B[1] - A[1]); const g = new THREE.BoxGeometry(l, t, wd); g.rotateZ(Math.atan2(B[1] - A[1], B[0] - A[0])); g.translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, 0); g.rotateX(a); b.push(g, sf, [x, y, z], [0, 0, 0], [1, flat, 1]) }
+    seg(len * 0.33, r * 1.012, len * 0.99, r * 0.795, w * 0.74, 0.016, bare ? S.bare : surf); seg(len * 0.02, r * 1.062, len * 0.36, r * 1.012, w * 0.86, 0.014, bare ? S.steel : S.skinDark)
+    if (bare) seg(0.02, r * 1.1, len * 0.7, r * 0.96, 0.03, 0.03, S.steel)
+  }
 }
 /** 미사일·폭탄 (겉모습만) */
-export function store(b, x, y, z, len, r, { fins = 0.6, surf = S.white, nose = 0.16, mid = false, band = true } = {}) {
+export function store(b0, x, y, z, len, r, { fins = 0.6, surf = S.white, nose = 0.16, mid = false, band = true } = {}) {
+  let b = b0
+  if (b0.rails) { b = new Bag(b0.hi); b0.rails.push({ p: [x, y, z], bomb: surf !== S.white, bag: b }) }
   b.lathe([[len / 2, 0], [len / 2 - len * nose * 0.4, r * 0.6], [len / 2 - len * nose, r], [-len / 2 + 0.04, r], [-len / 2, r * 0.8], [-len / 2, 0]], surf, { pos: [x, y, z], seg: 14 })
   const put = (px, c, h) => { for (let i = 0; i < 4; i += 1) { const a = Math.PI / 4 + i * Math.PI / 2; b.box(px, y + Math.sin(a) * (r + h / 2), z + Math.cos(a) * (r + h / 2), c, h, 0.012, surf, { c: 0, rot: [Math.PI / 2 - a, 0, 0] }) } }
   put(x - len / 2 + 0.14, 0.26, r * 2.2 * fins); if (mid) put(x + len * 0.08, 0.34, r * 2.4 * fins)
+  if (b.hi) { b.sphere(x + len / 2 - 0.02, y, z, r * 0.28, S.dark, { seg: 8 }); b.torus(x + len * 0.02, y, z, r * 1.005, 0.006, 'x', S.dark, { seg: 16 }); b.cyl(x - len / 2 - 0.01, y, z, r * 0.6, 0.03, 'x', S.black, { seg: 12 }) }
   if (band && b.hi) { b.cyl(x + len * 0.22, y, z, r * 1.02, 0.05, 'x', S.yellow, { seg: 14 }); b.cyl(x - len * 0.1, y, z, r * 1.02, 0.05, 'x', [0x6b4a22, 0.5, 0, 0, 0], { seg: 14 }) }
 }
 function pylon(b, x, y, z, len, h) { b.poly([[x + len / 2, y, z - 0.05], [x + len / 2, y, z + 0.05], [x - len / 2, y, z - 0.05], [x - len / 2, y, z + 0.05], [x + len / 2 - 0.25, y - h, z - 0.05], [x + len / 2 - 0.25, y - h, z + 0.05], [x - len / 2 + 0.1, y - h, z - 0.05], [x - len / 2 + 0.1, y - h, z + 0.05]], S.skinPlain, { c: 0.012 }) }
@@ -152,12 +205,58 @@ function legs(L, h, nose, main, { r = 0.36, nr = 0.27, twin = true } = {}) {
   return b.build()
 }
 
+const wingAt = (b, L, z, u, side = 1) => { let best = null; for (const p of b.wings ?? []) { const q = foilAt(p, L, z, u, side); if (q && !(best && best.c > q.c)) best = q } return best }
+/** 저시인성 국적 표지: 날개 위에 얇은 도형으로 얹는다 */
+function insignia(b, kind, x, y, z, r, tilt = 0) {
+  const flat = (shape, surf, dy) => { const g = new THREE.ShapeGeometry(shape, 24); g.rotateX(-Math.PI / 2); g.rotateY(-Math.PI / 2); g.rotateX(tilt); b.push(g, surf, [x, y + dy, z]) }
+  const disc = (q) => { const s = new THREE.Shape(); s.absarc(0, 0, q, 0, 6.2832); return s }
+  const star = (q) => { const s = new THREE.Shape(); for (let i = 0; i < 10; i += 1) { const a = Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? q * 0.39 : q; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * k, Math.sin(a) * k) } return s }
+  const bar = (x0, x1, h) => { const s = new THREE.Shape(); s.moveTo(x0, -h); s.lineTo(x1, -h); s.lineTo(x1, h); s.lineTo(x0, h); return s }
+  const D = S.mark, P = [0x9ba1a6, 0.6, 0.1, 0, 0]
+  if (kind === 'us') { flat(bar(-r * 2, r * 2, r * 0.3), D, 0.002); flat(disc(r), D, 0.003); flat(star(r * 0.96), P, 0.005); both((s) => flat(bar(s > 0 ? r * 1.02 : -r * 1.92, s > 0 ? r * 1.92 : -r * 1.02, r * 0.16), P, 0.005)) } else if (kind === 'ru') { flat(star(r * 1.2), P, 0.002); flat(star(r * 1.02), [0x7d1a18, 0.6, 0, 0, 0], 0.004) } else if (kind === 'cn') { flat(bar(-r * 2, r * 2, r * 0.22), D, 0.002); flat(star(r * 1.1), D, 0.004) } else if (kind === 'kr') { flat(bar(-r * 2, r * 2, r * 0.3), D, 0.002); flat(disc(r), P, 0.003); const a = new THREE.Shape(); a.absarc(0, 0, r * 0.92, 0, Math.PI); a.absarc(-r * 0.46, 0, r * 0.46, Math.PI, 0, true); a.absarc(r * 0.46, 0, r * 0.46, Math.PI, 0); flat(a, D, 0.005) } else if (kind === 'jp') flat(disc(r), [0x8c2b2b, 0.6, 0, 0, 0], 0.003)
+  else { flat(disc(r), D, 0.002); flat(disc(r * 0.7), P, 0.004); flat(disc(r * 0.36), D, 0.006) }
+}
+/** 모든 전투기에 공통으로 붙는 세부: 국적 표지, 항법등, 편대등, 정전기 방전침, 플랩 작동기, 기관포 구멍, 무장창 톱니선 */
+function dress(b, L, cfg) {
+  const { mark, gun, pods, saw } = cfg
+  const main = b.wings.reduce((a, w) => (w.at(-1)[0] * (w.at(-2)[2] - w.at(-2)[1]) > a.at(-1)[0] * (a.at(-2)[2] - a.at(-2)[1]) ? w : a))
+  const tip = main.at(-1), span = tip[0], root = main.at(-2)[0]
+  const zm = span * 0.62, q = wingAt(b, L, zm, 0.4), qa = wingAt(b, L, zm - 0.4, 0.4), qb = wingAt(b, L, zm + 0.4, 0.4)
+  if (mark && q) both((s) => insignia(b, mark, q.x, q.y + 0.012, s * zm, Math.min(0.5, q.c * 0.17), -s * Math.atan2(qb.y - qa.y, 0.8)))
+  both((s) => {
+    const col = s > 0 ? S.green : S.red
+    b.sphere(L / 2 - tip[1] - 0.12, tip[3] ?? 0, s * (span + 0.005), 0.055, col, { seg: 10, scale: [1.8, 0.6, 0.5] })
+    // 뒷전 방전침
+    for (const pts of b.wings.slice(-2)) { const a = pts.at(-2), c = pts.at(-1); for (const t of [0.45, 0.65, 0.85]) b.cyl(L / 2 - lerp(a[2], c[2], t) - 0.09, lerp(a[3] ?? 0, c[3] ?? 0, t), s * lerp(a[0], c[0], t), 0.006, 0.2, 'x', S.black, { seg: 5 }) }
+    if (pods) for (const t of [0.2, 0.52]) { const z = lerp(root, span, t), k = wingAt(b, L, z, 0.78, -1); if (k) b.lathe([[0.45, 0], [0.25, 0.055], [-0.35, 0.05], [-0.6, 0]], S.skinPlain, { pos: [k.x, k.y - 0.01, s * z], seg: 10 }) }
+  })
+  if (gun) { const [d, y, z] = gun; b.box(L / 2 - d - 0.25, y, z, 0.95, 0.12, 0.09, S.black, { c: 0.03 }); b.box(L / 2 - d - 0.62, y, z, 0.7, 0.17, 0.05, S.steel, { c: 0.02 }) }
+  for (const [d0, d1, y, z1] of saw ?? []) {
+    // 무장창 문: 앞뒤가 톱니 모양이라 전파를 엉뚱한 곳으로 흩는다
+    const pt = (d, z) => [L / 2 - d, -y - 0.004, z]
+    both((s) => { b.tube([pt(d0, s * z1), pt(d1, s * z1)], 0.011, S.dark, 1); for (const [d, k] of [[d0, 1], [d1, -1]]) b.tube([pt(d, s * z1), pt(d - k * 0.3, s * z1 * 0.75), pt(d, s * z1 * 0.5), pt(d - k * 0.3, s * z1 * 0.25), pt(d, 0)].map((p) => p), 0.011, S.dark, 10) }); b.tube([pt(d0, 0), pt(d1, 0)], 0.009, S.dark, 1)
+  }
+}
+/** 기체 아래 매단 무장을 한 덩어리로: ends[i]까지 그리면 i+1발 남은 모습 */
+function stores(b) {
+  const list = b.rails ?? []; if (!list.length) return {}
+  b.rails = null
+  const all = new Bag(b.hi), ends = []
+  let n = 0
+  // 안쪽 폭탄부터 버퍼 앞에, 바깥 미사일이 먼저 사라진다
+  const order = [...list].sort((a, c) => (c.bomb ? 1 : 0) - (a.bomb ? 1 : 0) || Math.abs(a.p[2]) - Math.abs(c.p[2]) || a.p[0] - c.p[0])
+  for (const r of order) { for (const q of r.bag.list) { all.list.push(q); n += q[0].attributes.position.count } ends.push(n) }
+  return { stores: all.build(), ends, rails: order.map((r) => r.p) }
+}
+
 function jet(cfg) {
   return (hi) => {
     const b = new Bag(hi)
     const { L } = cfg
+    b.rails = []; b.radome = cfg.radome
     cfg.build(b, L)
-    const m = { hull: b.build(), nozzles: cfg.noz.map(([d, y, z, r]) => [L / 2 - d, y, z, r * 0.8, r * 8]), stand: cfg.h }
+    if (hi) dress(b, L, cfg)
+    const m = { ...stores(b), hull: b.build(), glass: b.glass?.build(), nozzles: cfg.noz.map(([d, y, z, r]) => [L / 2 - d, y, z, r * 0.8, r * 8]), stand: cfg.h, gunAt: cfg.gun ? [L / 2 - cfg.gun[0] + 0.35, cfg.gun[1], cfg.gun[2]] : null, bay: [0, -0.9, 0.5] }
     if (hi) m.legs = legs(L, cfg.h, cfg.nose, cfg.main, cfg.wheel)
     m.muzzle = 3
     return m
@@ -166,7 +265,7 @@ function jet(cfg) {
 const aamPair = (b, x, y, z, len = 3.6, r = 0.09) => { both((s) => { pylon(b, x, y, s * z, 1.7, 0.3); store(b, x + 0.2, y - 0.42, s * z, len, r, { mid: true }) }) }
 
 const kf21 = jet({
-  L: 16.9, h: 2.05, nose: [4.7, -0.5], main: [10.3, 1.45, -0.4], noz: [[16.7, -0.05, 0.62, 0.46], [16.7, -0.05, -0.62, 0.46]],
+  mark: 'kr', radome: 1.9, gun: [5.2, 0.52, -0.72], pods: true, L: 16.9, h: 2.05, nose: [4.7, -0.5], main: [10.3, 1.45, -0.4], noz: [[16.7, -0.05, 0.62, 0.46], [16.7, -0.05, -0.62, 0.46]],
   build(b, L) {
     body(b, L, [[0, 0.02, -0.2, -0.22, -0.24], [0.9, 0.3, 0.08, -0.2, -0.45, 1.9, 1.9], [2.6, 0.6, 0.42, -0.12, -0.66, 1.8, 2], [4.4, 0.82, 0.62, -0.06, -0.76, 1.8, 2.2], [6.2, 1.02, 0.72, -0.02, -0.82, 2, 2.6], [8.2, 1.5, 0.72, 0.02, -0.82, 2.2, 3.4], [12, 1.5, 0.6, 0.02, -0.74, 2.3, 3.2], [14.6, 1.22, 0.48, 0, -0.56, 2.4, 2.8], [15.6, 1.1, 0.4, -0.02, -0.46, 2.4, 2.6]])
     both((s) => duct(b, L, [[5.7, 0.36, 0.38, -0.2, -0.78, 5, 5, s * 1.2], [7.2, 0.42, 0.42, -0.18, -0.82, 4, 4, s * 1.18], [10, 0.4, 0.4, -0.15, -0.78, 3, 3, s * 1.1], [13.6, 0.3, 0.32, -0.1, -0.55, 2, 2, s * 0.9]], { rake: 0.32 }))
@@ -183,7 +282,7 @@ const kf21 = jet({
 })
 
 const f35 = jet({
-  L: 15.7, h: 2.1, nose: [4.2, -0.6], main: [9.2, 1.4, -0.4], noz: [[15.5, -0.02, 0, 0.6]],
+  mark: 'us', gun: [5.6, 0.66, -1.12], saw: [[6.2, 10.4, 0.98, 0.95]], L: 15.7, h: 2.1, nose: [4.2, -0.6], main: [9.2, 1.4, -0.4], noz: [[15.5, -0.02, 0, 0.6]],
   build(b, L) {
     body(b, L, [[0, 0.03, -0.2, -0.22, -0.24], [1.0, 0.42, 0.1, -0.2, -0.5, 1.7, 1.8], [2.6, 0.78, 0.4, -0.16, -0.76, 1.6, 1.9], [4.4, 1.05, 0.6, -0.1, -0.92, 1.6, 2.2], [6.2, 1.7, 0.78, -0.02, -0.98, 1.8, 3], [8.4, 1.85, 0.86, 0.02, -0.98, 1.9, 3.4], [11.4, 1.7, 0.78, 0.04, -0.86, 2, 3], [13.4, 1.15, 0.68, 0.02, -0.68, 2, 2.4], [14.4, 0.76, 0.62, 0, -0.62]])
     both((s) => duct(b, L, [[4.9, 0.42, 0.42, -0.18, -0.74, 3.4, 3.4, s * 1.18], [6.4, 0.5, 0.52, -0.12, -0.85, 3, 3, s * 1.22], [9, 0.4, 0.5, -0.05, -0.7, 2.4, 2.4, s * 1.2]], { rake: 0.5 }))
@@ -198,7 +297,7 @@ const f35 = jet({
 })
 
 const f22 = jet({
-  L: 18.92, h: 2.05, nose: [5.2, -0.5], main: [11.2, 1.6, -0.4], noz: [[18.0, 0.02, 0.72, 0.5], [18.0, 0.02, -0.72, 0.5]],
+  mark: 'us', gun: [7.9, 0.62, 1.28], saw: [[6.6, 11.4, 1.0, 0.86]], L: 18.92, h: 2.05, nose: [5.2, -0.5], main: [11.2, 1.6, -0.4], noz: [[18.0, 0.02, 0.72, 0.5], [18.0, 0.02, -0.72, 0.5]],
   build(b, L) {
     body(b, L, [[0, 0.03, -0.18, -0.2, -0.22], [1.2, 0.42, 0.12, -0.16, -0.46, 1.5, 1.6], [3.2, 0.82, 0.46, -0.08, -0.72, 1.45, 1.7], [5.2, 1.1, 0.66, -0.02, -0.84, 1.5, 2], [7.4, 1.95, 0.72, 0.06, -0.86, 1.8, 3.2], [10, 2.1, 0.7, 0.08, -0.82, 2, 3.6], [13.5, 1.95, 0.6, 0.06, -0.7, 2.4, 3.2], [16.2, 1.5, 0.44, 0.02, -0.44, 2.8, 2.8], [16.9, 1.35, 0.36, 0.0, -0.36, 3, 3]])
     both((s) => duct(b, L, [[5.9, 0.46, 0.34, -0.2, -0.82, 6, 6, s * 1.36], [7.6, 0.54, 0.44, -0.14, -0.86, 5, 5, s * 1.42], [10.5, 0.46, 0.4, -0.08, -0.74, 3, 3, s * 1.45]], { rake: 0.55 }))
@@ -213,7 +312,7 @@ const f22 = jet({
 })
 
 const f16 = jet({
-  L: 15.06, h: 1.95, nose: [4.8, -0.95], main: [8.4, 1.05, -0.55], noz: [[14.6, 0.05, 0, 0.5]], wheel: { twin: false },
+  mark: 'us', radome: 1.7, gun: [4.6, 0.38, -0.62], pods: true, L: 15.06, h: 1.95, nose: [4.8, -0.95], main: [8.4, 1.05, -0.55], noz: [[14.6, 0.05, 0, 0.5]], wheel: { twin: false },
   build(b, L) {
     b.cyl(L / 2 + 0.1, -0.02, 0, 0.018, 0.9, 'x', S.bare, { seg: 8 })
     body(b, L, [[0.2, 0.02, 0, -0.02, -0.04], [1.0, 0.27, 0.24, 0, -0.27], [2.4, 0.45, 0.45, 0, -0.44], [4.0, 0.58, 0.56, 0.02, -0.52], [6.0, 0.95, 0.6, 0.05, -0.55, 1.7, 2], [8.5, 1.05, 0.62, 0.05, -0.65, 1.8, 2.2], [11.5, 0.85, 0.6, 0.04, -0.58], [13.6, 0.62, 0.55, 0.05, -0.52]])
@@ -231,21 +330,64 @@ const f16 = jet({
   },
 })
 
-const f15 = jet({
+/** F-15 계열. kind: e(밀착형 연료탱크) · ex(깨끗한 동체, 미사일 가득) · se(기울인 꼬리와 밀착형 무장창) */
+const eagle = (kind) => jet({
+  mark: 'us', radome: 1.75, gun: [7.4, 0.42, 1.62], pods: kind !== 'se',
   L: 19.43, h: 2.25, nose: [5.6, -0.6], main: [11.2, 1.3, -0.6], noz: [[18.4, 0, 0.72, 0.52], [18.4, 0, -0.72, 0.52]],
   build(b, L) {
-    body(b, L, [[0, 0.02, -0.1, -0.12, -0.14], [1.2, 0.38, 0.22, -0.12, -0.48], [3.0, 0.62, 0.5, -0.05, -0.68], [5.4, 0.74, 0.7, 0, -0.74], [8, 1.0, 0.72, 0, -0.6, 2.6, 2.6], [12, 1.35, 0.62, 0, -0.5, 3, 3], [16.4, 1.25, 0.5, 0, -0.46, 3, 3]])
-    both((s) => duct(b, L, [[6.0, 0.48, 0.66, -0.05, -0.86, 9, 9, s * 1.3], [7.6, 0.5, 0.66, -0.05, -0.86, 7, 7, s * 1.3], [11, 0.56, 0.58, -0.04, -0.76, 4, 4, s * 1.2], [14, 0.6, 0.52, 0, -0.6, 2.4, 2.4, s * 0.85], [16.8, 0.56, 0.52, 0, -0.52, 2, 2, s * 0.72]], { rake: 0.6 }))
-    canopy(b, L, 3.5, 8.6, 0.47, 0.5, 0.78, G.tint, { bow: [0.22, 0.55], peak: 0.4 })
-    body(b, L, [[7.8, 0.4, 0.95, 0.5, 0.3], [9.4, 0.6, 1.0, 0.5, 0.3], [14, 0.4, 0.7, 0.3, 0.1], [17.2, 0.16, 0.4, 0.2, 0]], S.skin, 20, 12)
-    both((s) => body(b, L, [[8.4, 0.1, 0.2, -0.2, -0.5, 3, 3, s * 1.75], [9.6, 0.42, 0.3, -0.25, -0.8, 3, 3, s * 1.8], [13.5, 0.42, 0.25, -0.25, -0.78, 3, 3, s * 1.75], [15.4, 0.1, 0.1, -0.2, -0.4, 3, 3, s * 1.6]], S.skin, 20, 12))
-    wing(b, L, [[1.4, 7.8, 14.0, 0.45, 0.04], [2.0, 8.6, 14.0, 0.45, 0.045], [5.4, 11.6, 14.1, 0.4, 0.036], [6.52, 13.2, 14.45, 0.38, 0.03]])
-    wing(b, L, [[1.35, 15.4, 18.3, 0.0, 0.035], [2.6, 16.0, 18.7, 0.0, 0.035], [4.3, 18.1, 19.35, 0.0, 0.03]])
-    fin(b, L, { r: [13.9, 17.4], t: [16.7, 18.0], z: 1.42, y: 0.45, h: 3.0, cant: 0 })
-    both((s) => { b.cyl(L / 2 - 16.9, 3.45, s * 1.42, 0.07, 0.9, 'x', S.skinDark, { seg: 10 }); nozzle(b, L, 16.9, 1.35, 0.58, s * 0.72, 0) })
-    both((s) => { pylon(b, L / 2 - 11.2, 0.4, s * 3.0, 2.2, 0.45); store(b, L / 2 - 10.9, -0.4, s * 3.0, 4.6, 0.19, { surf: S.skinPlain, fins: 0.7, band: true }); store(b, L / 2 - 10.6, 0.05, s * 3.32, 3.66, 0.085, { mid: true }); for (let i = 0; i < 3; i += 1) store(b, L / 2 - 9.6 - i * 1.7, -0.95, s * 1.95, 1.5, 0.1, { surf: S.skinDark, fins: 0.8 }) })
+    const x = (d) => L / 2 - d
+    body(b, L, [[0, 0.02, -0.1, -0.12, -0.14], [0.5, 0.2, 0.06, -0.12, -0.31], [1.2, 0.38, 0.22, -0.12, -0.48], [2.2, 0.53, 0.38, -0.08, -0.6], [3.2, 0.64, 0.5, -0.05, -0.68], [5.4, 0.74, 0.62, 0, -0.74], [7.4, 0.9, 0.68, 0, -0.66, 2.4, 2.6], [9, 1.12, 0.68, 0, -0.56, 2.8, 2.8], [12, 1.35, 0.62, 0, -0.5, 3, 3], [16.4, 1.25, 0.5, 0, -0.46, 3, 3]], S.skin, 44, 60)
+    // 기수 끝 동압관과 받음각 감지기
+    both((s) => { b.cyl(x(1.95), -0.1, s * 0.56, 0.012, 0.34, 'x', S.bare, { seg: 8 }); b.box(x(2.2), -0.12, s * 0.52, 0.16, 0.03, 0.05, S.skinDark) })
+    // 앞으로 숙은 각진 흡입구(고정 경사판이 앞으로 튀어나온다)
+    both((s) => {
+      duct(b, L, [[6.0, 0.48, 0.66, -0.05, -0.86, 11, 11, s * 1.3], [7.6, 0.5, 0.67, -0.05, -0.86, 9, 9, s * 1.3], [9.6, 0.54, 0.64, -0.05, -0.82, 6, 6, s * 1.27], [12, 0.58, 0.57, -0.02, -0.72, 3.4, 3.4, s * 1.05], [14.4, 0.6, 0.53, 0, -0.6, 2.4, 2.4, s * 0.82], [16.8, 0.57, 0.53, 0, -0.53, 2, 2, s * 0.72]], { rake: 0.62 })
+      if (b.hi) { b.box(x(6.55), 0.64, s * 1.3, 1.2, 0.03, 0.86, S.skinDark, { rot: [0, 0, 0.05] }); b.box(x(6.7), -0.1, s * 0.83, 0.9, 1.3, 0.05, S.skinDark); for (let i = 0; i < 6; i += 1) b.box(x(8.4 + i * 0.13), 0.675, s * 1.35, 0.05, 0.02, 0.5, S.black, { c: 0 }) }
+      // 앞전 뿌리 연장부(기관포 덮개)
+      foil(b, [{ p: [x(6.9), 0.5, s * 0.9], c: 4, t: 0.09 }, { p: [x(7.7), 0.47, s * 1.7], c: 4, t: 0.09 }], [0, 1, 0])
+    })
+    canopy(b, L, 3.45, kind === 'ex' || kind === 'e' || kind === 'se' ? 8.5 : 7.6, 0.49, 0.5, 0.8, G.tint, { bow: [0.21, 0.56], peak: 0.38 })
+    // 등판 감속판과 척추
+    body(b, L, [[7.9, 0.4, 0.95, 0.5, 0.3], [9.4, 0.62, 1.0, 0.5, 0.3], [12, 0.55, 0.88, 0.4, 0.2], [14.6, 0.36, 0.68, 0.3, 0.1], [17.2, 0.16, 0.42, 0.2, 0]], S.skin, 24, 20)
+    if (b.hi) { b.tube([[x(9.5), 0.985, 0.42], [x(12.1), 0.87, 0.36], [x(12.3), 0.88, 0], [x(12.1), 0.87, -0.36], [x(9.5), 0.985, -0.42], [x(9.3), 1.0, 0], [x(9.5), 0.985, 0.42]], 0.009, S.dark, 40); b.box(x(9.0), 1.06, 0, 0.3, 0.14, 0.02, S.skinDark); b.box(x(6.2), -0.84, 0, 0.3, 0.2, 0.02, S.skinDark) }
+    if (kind !== 'ex') both((s) => {
+      // 밀착형 연료탱크(E) / 매끈한 밀착형 무장창(SE)
+      const k = kind === 'se' ? 1.12 : 1
+      body(b, L, [[8.1, 0.06, 0.12, -0.25, -0.5, 3, 3, s * 1.72], [9.3, 0.4 * k, 0.32, -0.27, -0.84, 3, 3, s * 1.8], [11.5, 0.46 * k, 0.32, -0.27, -0.88, 3, 3, s * 1.8], [13.6, 0.42 * k, 0.26, -0.26, -0.8, 3, 3, s * 1.75], [15.8, 0.07, 0.08, -0.2, -0.38, 3, 3, s * 1.56]], S.skin, 28, 24)
+      if (kind === 'se' && b.hi) { const o = s * 2.31; b.tube([[x(9.4), 0.02, o - s * 0.02], [x(9.6), -0.3, o], [x(9.4), -0.62, o - s * 0.06], [x(13.0), -0.6, o - s * 0.1], [x(12.8), -0.28, o - s * 0.03], [x(13.0), 0.0, o - s * 0.06], [x(9.4), 0.02, o - s * 0.02]], 0.011, S.dark, 48); for (const d of [10.2, 11.2, 12.2]) b.box(x(d), -0.28, o - s * 0.012, 0.16, 0.1, 0.03, S.skinDark, { c: 0.01 }) }
+    })
+    wing(b, L, [[1.4, 7.9, 14.0, 0.46, 0.04], [2.0, 8.6, 14.05, 0.46, 0.05], [5.4, 11.7, 14.2, 0.42, 0.038], [6.05, 12.6, 14.35, 0.4, 0.034], [6.52, 13.6, 14.6, 0.39, 0.03]])
+    // 톱니가 난 수평꼬리
+    wing(b, L, [[1.35, 15.5, 18.3, 0, 0.035], [2.55, 16.5, 18.75, 0, 0.035], [2.6, 16.15, 18.77, 0, 0.035], [4.3, 18.1, 19.35, 0, 0.028]])
+    both((s) => b.box(x(16.4), 0.02, s * 1.34, 3.4, 0.34, 0.36, S.skin, { c: 0.1 }))
+    const cant = kind === 'se' ? 0.262 : 0
+    fin(b, L, { r: [13.9, 17.4], t: [16.75, 18.05], z: 1.42, y: 0.4, h: 3.02, cant, surf: S.skin })
+    both((s) => {
+      const tz = s * (1.42 + Math.sin(cant) * 3.05), ty = 0.4 + Math.cos(cant) * 3.05
+      b.lathe([[0.55, 0], [0.4, 0.055], [-0.4, 0.075], [-0.55, 0.03]], S.skinDark, { pos: [x(17.1), ty, tz], seg: 12 })
+      if (kind !== 'se') b.cyl(x(17.5), 0.02, s * 1.5, 0.1, 1.5, 'x', S.skinDark, { seg: 14, r2: 0.06 })
+      nozzle(b, L, 16.9, 1.38, 0.59, s * 0.72, 0, { petals: kind === 'e' ? 15 : 12, bare: kind === 'e' })
+    })
+    if (kind === 'ex') both((s) => {
+      // 전자전 장비(EPAWSS) 덮개, 동체 네 귀퉁이 미사일, 안쪽·바깥쪽 날개 파일런의 다중 발사대
+      b.box(x(17.9), 0.02, s * 1.5, 0.5, 0.2, 0.2, S.radome, { c: 0.06 }); b.lathe([[0.2, 0], [0.1, 0.07], [-0.2, 0.08]], S.radome, { pos: [x(13.45), 0.4, s * 6.3], seg: 12 })
+      for (const d of [8.9, 12.7]) store(b, x(d), -0.86, s * 1.66, 3.66, 0.089, { mid: true })
+      pylon(b, x(11.2), 0.42, s * 3.0, 2.4, 0.5)
+      if (b.hi) b.box(x(11.0), 0.12, s * 3.0, 2.2, 0.1, 0.74, S.skinPlain, { c: 0.02 })
+      for (const o of [-0.4, 0.4]) store(b, x(10.9), 0.0, s * 3.0 + o, 3.66, 0.089, { mid: true })
+      for (const o of [-0.17, 0.17]) store(b, x(10.8), -0.32, s * 3.0 + o, 3.66, 0.089, { mid: true })
+      pylon(b, x(12.4), 0.38, s * 5.1, 1.7, 0.34); if (b.hi) b.box(x(12.4), 0.02, s * 5.1, 1.7, 0.08, 0.42, S.skinPlain, { c: 0.02 })
+      for (const o of [-0.22, 0.22]) store(b, x(12.2), -0.12, s * 5.1 + o, 3.66, 0.089, { mid: true })
+    })
+    if (kind === 'e') both((s) => {
+      pylon(b, x(11.2), 0.42, s * 3.0, 2.2, 0.5); store(b, x(10.9), -0.32, s * 3.0, 4.2, 0.2, { surf: S.skinPlain, fins: 0.7 }); store(b, x(10.6), 0.06, s * 3.36, 3.66, 0.089, { mid: true }); store(b, x(10.6), 0.06, s * 2.64, 2.95, 0.064, {})
+      for (let i = 0; i < 3; i += 1) for (const o of [-0.2, 0.16]) store(b, x(9.7 + i * 1.75), -1.0 + Math.abs(o - 0.16) * 0.3, s * (1.95 + o), 1.6, 0.1, { surf: S.skinDark, fins: 0.8 })
+      // 흡입구 아래 항법·조준 포드
+      b.lathe([[1.0, 0], [0.85, 0.14], [0.5, 0.18], [-0.8, 0.18], [-1.0, 0.1]], S.skinDark, { pos: [x(7.6), -1.1, s * 1.3], seg: 18 }); b.sphere(x(6.72), -1.1, s * 1.3, 0.13, S.lens, { seg: 14 }); b.box(x(7.6), -0.92, s * 1.3, 0.9, 0.2, 0.1, S.skinPlain)
+    })
   },
 })
+const f15 = eagle('e'), f15ex = eagle('ex'), f15se = eagle('se')
 
 const flanker = (b, L, o) => {
   body(b, L, o.body)
@@ -256,7 +398,7 @@ const flanker = (b, L, o) => {
   })
 }
 const su57 = jet({
-  L: 20.1, h: 2.1, nose: [5.2, -0.4], main: [11.8, 1.9, -0.4], noz: [[19.2, 0, 1.3, 0.52], [19.2, 0, -1.3, 0.52]],
+  mark: 'ru', gun: [4.7, 0.42, 0.82], saw: [[7.0, 11.8, 0.62, 0.44]], L: 20.1, h: 2.1, nose: [5.2, -0.4], main: [11.8, 1.9, -0.4], noz: [[19.2, 0, 1.3, 0.52], [19.2, 0, -1.3, 0.52]],
   build(b, L) {
     flanker(b, L, {
       body: [[0, 0.03, -0.12, -0.14, -0.16], [1.3, 0.42, 0.18, -0.1, -0.42, 1.6, 1.7], [3.4, 0.76, 0.52, -0.02, -0.62, 1.55, 1.8], [5.6, 1.0, 0.72, 0.05, -0.62, 1.6, 2], [8, 2.1, 0.68, 0.12, -0.42, 1.6, 2.6], [12, 2.3, 0.52, 0.12, -0.34, 1.8, 2.8], [16, 1.6, 0.36, 0.08, -0.24, 2, 2.4], [18.9, 0.5, 0.24, 0.04, -0.16], [20.1, 0.12, 0.12, 0.02, -0.08]], rake: 0.5,
@@ -274,7 +416,7 @@ const su57 = jet({
   },
 })
 const su35 = jet({
-  L: 21.9, h: 2.35, nose: [6.2, -0.5], main: [12.2, 2.1, -0.4], noz: [[19.9, -0.25, 1.28, 0.52], [19.9, -0.25, -1.28, 0.52]],
+  mark: 'ru', radome: 2.3, gun: [6.6, 0.45, 0.98], pods: true, L: 21.9, h: 2.35, nose: [6.2, -0.5], main: [12.2, 2.1, -0.4], noz: [[19.9, -0.25, 1.28, 0.52], [19.9, -0.25, -1.28, 0.52]],
   build(b, L) {
     b.cyl(L / 2 + 0.2, -0.32, 0, 0.02, 0.8, 'x', S.bare, { seg: 8 })
     flanker(b, L, {
@@ -294,7 +436,7 @@ const su35 = jet({
   },
 })
 const j20 = jet({
-  L: 21.2, h: 2.15, nose: [5.6, -0.55], main: [13.0, 1.7, -0.5], noz: [[20.2, 0, 0.72, 0.52], [20.2, 0, -0.72, 0.52]],
+  mark: 'cn', radome: 2.1, saw: [[7.6, 12.6, 0.9, 0.9]], L: 21.2, h: 2.15, nose: [5.6, -0.55], main: [13.0, 1.7, -0.5], noz: [[20.2, 0, 0.72, 0.52], [20.2, 0, -0.72, 0.52]],
   build(b, L) {
     body(b, L, [[0, 0.03, -0.18, -0.2, -0.22], [1.3, 0.45, 0.15, -0.16, -0.5, 1.5, 1.7], [3.6, 0.86, 0.5, -0.08, -0.78, 1.45, 1.8], [6, 1.15, 0.72, -0.02, -0.88, 1.5, 2.2], [8.4, 1.8, 0.78, 0.04, -0.9, 1.9, 3.4], [13, 1.95, 0.72, 0.06, -0.84, 2.1, 3.6], [17, 1.6, 0.58, 0.02, -0.62, 2.4, 3], [18.8, 1.3, 0.5, 0, -0.5, 2.4, 2.6]])
     both((s) => duct(b, L, [[6.4, 0.44, 0.34, -0.22, -0.84, 5, 5, s * 1.32], [8.2, 0.52, 0.44, -0.16, -0.9, 4, 4, s * 1.36], [12, 0.46, 0.4, -0.1, -0.8, 3, 3, s * 1.4]], { rake: 0.5 }))
@@ -309,7 +451,7 @@ const j20 = jet({
   },
 })
 const rafale = jet({
-  L: 15.27, h: 2.0, nose: [4.6, -0.55], main: [8.8, 1.35, -0.5], noz: [[14.6, 0, 0.5, 0.4], [14.6, 0, -0.5, 0.4]],
+  mark: 'fr', radome: 1.7, gun: [5.4, -0.2, 1.16], pods: true, L: 15.27, h: 2.0, nose: [4.6, -0.55], main: [8.8, 1.35, -0.5], noz: [[14.6, 0, 0.5, 0.4], [14.6, 0, -0.5, 0.4]],
   build(b, L) {
     body(b, L, [[0, 0.02, -0.1, -0.12, -0.14], [1.0, 0.32, 0.2, -0.08, -0.38], [2.6, 0.56, 0.45, -0.02, -0.56], [4.4, 0.72, 0.6, 0, -0.66], [6.5, 1.15, 0.66, 0.02, -0.74, 2, 2.6], [10, 1.2, 0.62, 0.04, -0.66, 2, 2.6], [13.4, 0.96, 0.48, 0.02, -0.46, 2.2, 2.4]])
     both((s) => duct(b, L, [[4.6, 0.34, -0.06, -0.46, -0.9, 2.4, 2.4, s * 0.82], [6.0, 0.42, 0.05, -0.4, -0.88, 2.4, 2.4, s * 0.86], [9.5, 0.4, 0.2, -0.2, -0.68, 2, 2, s * 0.75]], { rake: 0.3 }))
@@ -324,7 +466,7 @@ const rafale = jet({
   },
 })
 const typhoon = jet({
-  L: 15.96, h: 2.05, nose: [4.8, -0.95], main: [9.6, 1.9, -0.2], noz: [[15.6, 0, 0.5, 0.42], [15.6, 0, -0.5, 0.42]],
+  mark: 'eu', radome: 1.8, gun: [5.2, 0.0, 0.72], pods: true, L: 15.96, h: 2.05, nose: [4.8, -0.95], main: [9.6, 1.9, -0.2], noz: [[15.6, 0, 0.5, 0.42], [15.6, 0, -0.5, 0.42]],
   build(b, L) {
     body(b, L, [[0, 0.02, -0.06, -0.08, -0.1], [1.0, 0.34, 0.24, -0.06, -0.4], [2.8, 0.56, 0.5, 0, -0.6], [4.6, 0.66, 0.66, 0.02, -0.66], [7, 0.95, 0.7, 0.05, -0.7, 2.2, 2.8], [11, 1.05, 0.62, 0.05, -0.62, 2.2, 2.8], [14.4, 0.94, 0.46, 0.02, -0.46, 2.2, 2.4]])
     // 턱 밑 사각 흡입구
@@ -342,7 +484,7 @@ const typhoon = jet({
 })
 
 const a10 = jet({
-  L: 16.26, h: 2.0, nose: [3.4, -0.7], main: [7.9, 2.65, -0.7], noz: [],
+  mark: 'us', gun: [-0.6, -0.34, 0.08], pods: true, L: 16.26, h: 2.0, nose: [3.4, -0.7], main: [7.9, 2.65, -0.7], noz: [],
   build(b, L) {
     body(b, L, [[0.2, 0.28, 0.1, -0.2, -0.5], [0.9, 0.5, 0.35, -0.15, -0.66], [2.6, 0.66, 0.6, -0.1, -0.82, 2, 2.4], [5, 0.7, 0.72, -0.05, -0.86, 2, 2.6], [9, 0.68, 0.7, -0.05, -0.76, 2, 2.6], [13, 0.44, 0.52, 0.05, -0.4], [16.1, 0.16, 0.36, 0.2, 0.02]])
     // 기수의 7연장 기관포
@@ -392,13 +534,13 @@ function b2(hi) {
   // 조종석 돌출부
   body(b, L, [[1.0, 0.5, 0.5, 0.4, 0], [3, 1.35, 1.5, 0.7, 0, 2, 2], [6, 1.7, 2.02, 0.8, 0], [11, 1.4, 1.75, 0.7, 0], [17, 0.5, 0.7, 0.4, 0]], S.skin, 30, 24)
   both((s) => { b.poly([[x(3.05), 1.25, s * 0.06], [x(3.05), 1.2, s * 0.72], [x(4.0), 1.76, s * 0.06], [x(4.0), 1.62, s * 0.72], [x(3.1), 1.2, s * 0.06], [x(4.0), 1.7, s * 0.06]], G.tint, { c: 0.03 }); b.poly([[x(3.2), 1.15, s * 0.84], [x(4.1), 1.0, s * 1.36], [x(4.1), 1.58, s * 0.84], [x(4.6), 1.4, s * 1.3], [x(4.7), 1.1, s * 1.45]], G.tint, { c: 0.03 }) })
-  const m = { hull: b.build(), nozzles: [], stand: 2.5, muzzle: 3 }
+  const m = { hull: b.build(), nozzles: [], stand: 2.5, muzzle: 3, bay: [0, -1.0, 0.9] }
   if (hi) m.legs = legs(L, 2.5, [4.4, -0.8], [11, 3.6, -0.5], { r: 0.52, nr: 0.42 })
   return m
 }
 
 function mq9(hi) {
-  const b = new Bag(hi)
+  const b = new Bag(hi); b.rails = []
   const L = 11
   body(b, L, [[0, 0.1, 0.18, 0, -0.16], [0.5, 0.42, 0.52, 0.05, -0.36], [1.6, 0.5, 0.62, 0.05, -0.42], [3.0, 0.42, 0.48, 0, -0.42, 2, 2], [6, 0.38, 0.4, 0, -0.4], [8.6, 0.42, 0.44, 0.02, -0.38], [10.3, 0.3, 0.3, 0, -0.28], [10.5, 0.2, 0.2, 0, -0.2]], S.skin, 26, 30)
   b.sphere(L / 2 - 1.1, -0.55, 0, 0.27, S.dark, { seg: 22 }); b.cyl(L / 2 - 0.87, -0.56, 0.06, 0.1, 0.06, 'x', S.lens, { seg: 16 })
@@ -411,7 +553,7 @@ function mq9(hi) {
   both((s) => { pylon(b, L / 2 - 5.4, 0.1, s * 1.7, 1.0, 0.22); store(b, L / 2 - 5.2, -0.42, s * 1.7, 3.2, 0.14, { surf: S.skinDark, fins: 0.9 }); pylon(b, L / 2 - 5.4, 0.16, s * 3.2, 0.8, 0.18); both((k) => store(b, L / 2 - 5.4, -0.18, s * 3.2 + k * 0.14, 1.63, 0.089, { surf: S.dark, fins: 0.7 })) })
   const p = new Bag(hi)
   p.lathe([[0.1, 0.2], [-0.25, 0.14], [-0.5, 0]], S.skinDark, { seg: 20 }); for (let i = 0; i < 4; i += 1) { const a = i / 4 * Math.PI * 2; p.box(-0.05, Math.sin(a) * 0.75, Math.cos(a) * 0.75, 0.05, 1.35, 0.16, S.dark, { c: 0.01, rot: [Math.PI / 2 - a, 0.5, 0] }) }
-  const m = { hull: b.build(), rotors: [{ geo: p.build(), pos: [L / 2 - 10.6, 0, 0], axis: 'x', v: 60 }], stand: 1.55, muzzle: 1 }
+  const m = { ...stores(b), hull: b.build(), rotors: [{ geo: p.build(), pos: [L / 2 - 10.6, 0, 0], axis: 'x', v: 60 }], stand: 1.55, muzzle: 1 }
   if (hi) m.legs = legs(L, 1.55, [2.0, -0.3], [5.9, 1.1, -0.2], { r: 0.25, nr: 0.22, twin: false })
   return m
 }
@@ -432,7 +574,7 @@ function rotor(hi, R, n, chord, { cone = 0.03, sweep = false, hub = 0.35 } = {})
 }
 
 function ah64(hi) {
-  const b = new Bag(hi)
+  const b = new Bag(hi); b.rails = []
   const L = 15.06, x = (d) => L / 2 - d
   body(b, L, [[0.7, 0.28, -0.2, -0.4, -0.66, 3, 3], [1.5, 0.42, 0.05, -0.35, -0.72, 3, 3], [2.8, 0.5, 0.2, -0.3, -0.74, 4, 4], [5.0, 0.56, 0.62, -0.1, -0.74, 4, 4], [7.4, 0.6, 0.75, 0, -0.68, 3, 4], [9.2, 0.36, 0.55, 0.05, -0.36, 3, 3], [13.8, 0.17, 0.42, 0.16, -0.06, 3, 3], [14.6, 0.12, 0.4, 0.2, 0.02, 3, 3]], S.paint, 28, 36)
   // 앞뒤로 계단진 각진 조종석
@@ -468,7 +610,7 @@ function ah64(hi) {
   tail.cyl(0, 0, 0, 0.13, 0.25, 'z', S.steel, { seg: 14 })
   const g = new Bag(hi)
   g.box(0, 0, 0, 0.5, 0.2, 0.22, S.dark); g.cyl(0.95, 0, 0, 0.04, 1.5, 'x', S.steel, { seg: 12 }); g.cyl(1.7, 0, 0, 0.055, 0.2, 'x', S.steel, { seg: 12 })
-  return { hull: b.build(), gun: g.build(), gpos: [x(2.35), -0.98, 0], rotors: [{ geo: mast, pos: [x(6.55), 1.95, 0], axis: 'y', v: 30 }, { geo: tail.build(), pos: [x(15.0), 2.05, 0.28], axis: 'z', v: 50 }], stand: 1.79, muzzle: 2.0, heli: true }
+  return { ...stores(b), hull: b.build(), gun: g.build(), gpos: [x(2.35), -0.98, 0], rotors: [{ geo: mast, pos: [x(6.55), 1.95, 0], axis: 'y', v: 30 }, { geo: tail.build(), pos: [x(15.0), 2.05, 0.28], axis: 'z', v: 50 }], stand: 1.79, muzzle: 2.0, heli: true }
 }
 
 function ka52(hi) {
@@ -497,7 +639,7 @@ function ka52(hi) {
   // 오른쪽 옆구리 30mm 기관포
   b.box(x(4.6), -0.5, 1.12, 1.0, 0.34, 0.34, S.paintDark, { c: 0.04 }); b.cyl(x(3.0), -0.5, 1.12, 0.05, 2.4, 'x', S.steel, { seg: 14 }); b.cyl(x(1.8), -0.5, 1.12, 0.075, 0.25, 'x', S.steel, { seg: 12 })
   b.cyl(x(5.6), 2.1, 0, 0.17, 1.9, 'y', S.paintDark, { seg: 18 })
-  return { hull: b.build(), rotors: [{ geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 1.85, 0], axis: 'y', v: 27 }, { geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 3.0, 0], axis: 'y', v: -27 }], stand: 1.74, muzzle: 5.4, heli: true }
+  return { hull: b.build(), tubes: [-1, 1].flatMap((s) => [0, 1, 2].flatMap((i) => [0, 1].map((j) => [x(4.6), -0.34 - j * 0.2, s * 2.7 + (i - 1) * 0.2]))), gunAt: [x(1.6), -0.5, 1.12], rotors: [{ geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 1.85, 0], axis: 'y', v: 27 }, { geo: rotor(hi, 7.25, 3, 0.53, { sweep: true }), pos: [x(5.6), 3.0, 0], axis: 'y', v: -27 }], stand: 1.74, muzzle: 5.4, heli: true }
 }
 
-export const AIR = { kf21, f35, f22, f16, f15, su57, su35, j20, rafale, typhoon, a10, b2, mq9, ah64, ka52 }
+export const AIR = { kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, b2, mq9, ah64, ka52 }

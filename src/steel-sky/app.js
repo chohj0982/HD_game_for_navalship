@@ -278,4 +278,4 @@ go('title')
 requestAnimationFrame(loop)
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
   .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }

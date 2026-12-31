@@ -29,6 +29,10 @@ export const CLASSES = {
 // 무기 공통. t: 'G' 지상, 'A' 공중. kind: shell(직사) arc(곡사) rocket atgm sam aam agm bomb gun
 const w = (name, kind, t, range, dmg, ap, reload, o = {}) => ({ name, kind, t, range, dmg, ap, reload, acc: 0.8, salvo: 1, gap: 0.2, splash: 0, ammo: 40, speed: 420, min: 0, ...o })
 const tankGun = (name, o = {}) => w(name, 'shell', 'G', o.range ?? 500, o.dmg ?? 100, o.ap ?? 100, o.reload ?? 6, { acc: o.acc ?? 0.8, speed: 900, splash: 5, ammo: o.ammo ?? 40 })
+/** 공대공미사일. 명중률은 AIM-120 실전 기록 0.59(위키백과 AIM-120)를 기준으로 삼고, 공개 기록이 없는 미사일은 비슷한 값으로 추정했다. */
+const aam = (name, range, o = {}) => w(name, 'aam', 'A', range, 110, 50, 6, { acc: range > 600 ? 0.59 : 0.66, ammo: 4, speed: 410, est: !o.ref, ...o })
+const bomb = (name, o = {}) => w(name, 'bomb', 'G', o.range ?? 270, 160, 95, 4, { acc: 0.86, ammo: 2, splash: 28, ...o })
+const gunAir = (name, ammo, o = {}) => w(name, 'gun', 'GA', 300, 7, 26, 1.1, { salvo: 10, gap: 0.04, acc: 0.42, ammo, speed: 900, splash: 1, ...o })
 const mg = w('12.7mm 기관총', 'gun', 'GA', 260, 3, 6, 1.6, { salvo: 6, gap: 0.09, acc: 0.35, ammo: 400, speed: 600 })
 
 const camo = {
@@ -137,10 +141,18 @@ export const UNITS = {
     weapons: [w('AGM-88 대레이더미사일', 'agm', 'G', 980, 140, 90, 8, { acc: 0.9, ammo: 2, speed: 380, radarOnly: true, splash: 12 }), w('AIM-120 공대공미사일', 'aam', 'A', 820, 105, 50, 7, { acc: 0.78, ammo: 2, speed: 400 }), w('유도폭탄', 'bomb', 'G', 240, 140, 90, 5, { acc: 0.84, ammo: 2, splash: 26 })], src: `${W}General_Dynamics_F-16_Fighting_Falcon`,
     spec: [['전장', '15.06 m'], ['날개폭', '9.96 m'], ['높이', '4.9 m'], ['최대이륙중량', '19.2 t'], ['엔진', 'F110 터보팬 1기'], ['최고속도', '마하 2.05'], ['전투행동반경', '546 km (폭장 시)']],
     note: '세계에서 가장 널리 쓰이는 전투기 가운데 하나. 게임에서는 적 방공을 노리는 역할이에요.', parts: [['i', '턱밑 공기흡입구', [2.6, 1.1, 0]], ['c', '물방울 캐노피', [3.4, 2.7, 0]], ['m', '날개끝 미사일', [-2.6, 2.0, 4.86]], ['t', '외부 연료탱크', [-1.1, 1.2, 1.95]]] }),
-  f15: air({ name: 'F-15E 스트라이크 이글', nation: 'us', cls: 'strike', camo: jetCamo(0x4b5156, 0x454b50, 0x4f555a), cost: 18, hp: 130, speed: 126, alt: 230, turn: 0.44, view: 540, radar: 1000, stealth: 1.1,
+  f15: air({ name: 'F-15E 스트라이크 이글', nation: 'us', cls: 'strike', camo: jetCamo(0x5b6268, 0x545b61, 0x5f666c), cost: 18, hp: 130, speed: 126, alt: 230, turn: 0.44, view: 540, radar: 1000, stealth: 1.1,
     weapons: [w('유도폭탄', 'bomb', 'G', 280, 160, 95, 2.2, { acc: 0.86, ammo: 6, splash: 30 }), w('AIM-120 공대공미사일', 'aam', 'A', 860, 108, 50, 7, { acc: 0.8, ammo: 2, speed: 400 })], src: `${W}McDonnell_Douglas_F-15E_Strike_Eagle`,
     spec: [['전장', '19.45 m'], ['날개폭', '13.05 m'], ['높이', '5.64 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F100 터보팬 2기'], ['최고속도', '마하 2.5'], ['전투행동반경', '1,272 km']],
     note: '폭탄을 많이 싣는 두 명 타는 전폭기. 한국의 F-15K가 이 기체를 바탕으로 해요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['i', '기울어지는 흡입구', [3.4, 2.2, 1.6]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
+  f15ex: air({ name: 'F-15EX 이글 II', nation: 'us', cls: 'fighter', camo: jetCamo(0x6b737a, 0x5b636a, 0x80888f), cost: 20, hp: 130, speed: 134, alt: 250, turn: 0.47, view: 560, radar: 1200, stealth: 1.1,
+    weapons: [aam('AIM-120 공대공미사일 12발', 900, { dmg: 112, reload: 3.2, ammo: 12, speed: 420, ref: 'amraam' }), gunAir('20mm M61A1 기관포', 500)], src: `${W}Boeing_F-15EX_Eagle_II`,
+    spec: [['전장', '19.43 m'], ['날개폭', '13.06 m'], ['높이', '5.69 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F110-GE-129 터보팬 2기'], ['최고속도', '마하 2.5'], ['전투행동반경', '1,272 km'], ['무장', '최대 13.4 t, 20mm 기관포 500발']],
+    note: '1970년대 이글을 최신 레이더와 전자전 장비로 다시 만든 기체. 한 번에 싣는 미사일 수가 압도적이에요.', parts: [['m', '날개 아래 다중 발사대', [-1.2, 2.1, 3.0]], ['r', 'AN/APG-82 레이더', [8.7, 2.1, 0]], ['e', '전자전 장비 덮개', [-8.2, 2.3, 1.5]], ['n', 'F110 엔진 노즐', [-8.0, 2.25, 0.72]]] }),
+  f15se: air({ name: 'F-15SE 사일런트 이글', nation: 'us', cls: 'strike', camo: jetCamo(0x70777e, 0x666d74, 0x787f86, { panel: 0.6 }), cost: 20, hp: 122, speed: 130, alt: 240, turn: 0.46, view: 550, radar: 1100, stealth: 0.62,
+    weapons: [bomb('JDAM 유도폭탄 (내부 탑재)', { dmg: 175, ap: 98, reload: 3, ammo: 4, splash: 30 }), aam('AIM-120 공대공미사일 (내부 탑재)', 880, { dmg: 110, ammo: 2, ref: 'amraam' }), gunAir('20mm M61A1 기관포', 500)], src: `${W}Boeing_F-15SE_Silent_Eagle`,
+    spec: [['전장', '19.4 m (F-15E 기준)'], ['날개폭', '13.05 m (F-15E 기준)'], ['공개', '2009년 보잉 제안형'], ['무장 탑재', '밀착형 무장창 내부'], ['수직꼬리', '바깥으로 15도 기울임'], ['시험 발사', '2010년 AIM-120 내부 발사']],
+    note: '밀착형 연료탱크 자리에 무장창을 넣어 레이더에 덜 보이게 한 이글. 시제기로 시험했지만 채택한 나라는 없어요.', parts: [['b', '밀착형 무장창', [-1.6, 2.0, 2.3]], ['t', '15도 기울인 꼬리', [-7.4, 5.0, 2.1]], ['c', '전파흡수 도료', [6.2, 2.3, 0.5]], ['i', '각진 공기흡입구', [3.4, 2.2, 1.7]]] }),
   su57: air({ name: 'Su-57 펠론', nation: 'ru', cls: 'fighter', camo: jetCamo(0x5a666f, 0x3c464e, 0x9fb0bb), cost: 20, hp: 115, speed: 132, alt: 250, turn: 0.58, view: 560, radar: 1050, stealth: 0.5,
     weapons: [w('R-77M 공대공미사일', 'aam', 'A', 900, 112, 50, 6, { acc: 0.8, ammo: 4, speed: 420 }), w('R-74 공대공미사일', 'aam', 'A', 420, 95, 50, 4, { acc: 0.84, ammo: 2, speed: 380 })], src: `${W}Sukhoi_Su-57`,
     spec: [['전장', '20.1 m'], ['날개폭', '14.1 m'], ['높이', '4.6 m'], ['최대이륙중량', '34 t'], ['엔진', 'AL-41F1 터보팬 2기'], ['최고속도', '마하 2.0'], ['항속거리', '4,000 km (페리)']],

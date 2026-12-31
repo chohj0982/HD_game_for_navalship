@@ -13,7 +13,7 @@ export function modelOf(id, hi) {
     const m = f(hi)
     const box = new THREE.Box3()
     const add = (g, o = [0, 0, 0]) => { if (!g) return; g.computeBoundingBox(); box.union(g.boundingBox.clone().translate(new THREE.Vector3(...o))) }
-    add(m.hull); add(m.gear?.[0]); if (m.turret) add(m.turret, m.tpos)
+    add(m.hull); add(m.stores); add(m.gear?.[0]); if (m.turret) add(m.turret, m.tpos)
     if (m.gun && m.turret && !m.vertical) add(m.gun, [m.tpos[0] + m.gpos[0], m.tpos[1] + m.gpos[1], 0])
     m.box = box
     m.tris = [m.hull, m.turret, m.gun, m.gear?.[0]].reduce((s, g) => s + (g ? g.attributes.position.count / 3 : 0), 0)
@@ -28,6 +28,10 @@ export function matOf(id, quality) {
   if (!mats.has(key)) mats.set(key, paintMaterial(UNITS[id].camo, { quality: Math.floor(quality) }))
   return mats.get(key)
 }
+
+/** 조종석 유리: 안이 비치고 하늘이 반사된다 */
+let glassMat = null
+const glassOf = () => (glassMat ??= new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.42, roughness: 0.03, metalness: 0.25, envMapIntensity: 2.2, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false }))
 
 const flameMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -59,6 +63,16 @@ export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
   }
   const out = { root, body, model: m, mat, spin: [], flames: [] }
   mesh(m.hull, body)
+  const hiG = m.glass
+  if (hiG) { out.glass = new THREE.Mesh(hiG, glassOf()); out.glass.renderOrder = 3; body.add(out.glass) }
+  if (m.stores) {
+    // 남은 발수만큼만 그리도록 기체마다 그리기 범위를 따로 둔다
+    const shell = (q) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(q.attributes)) g.setAttribute(k, a); g.boundingSphere = q.boundingSphere; return g }
+    out.stores = mesh(shell(m.stores), body)
+    out.left = m.ends.length
+    out.carry = (n, mm = m) => { out.left = n; out.stores.visible = n > 0; out.stores.geometry.setDrawRange(0, n ? mm.ends[n - 1] : 0) }
+    out.swap = (mm) => { out.stores.geometry = shell(mm.stores); out.carry(out.left, mm) }
+  }
   if (m.gear) { out.gear = mesh(m.gear[0], body) }
   if (m.turret) {
     out.turret = new THREE.Group()
