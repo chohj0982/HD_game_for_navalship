@@ -6,6 +6,7 @@ import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
 import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Hud } from './hud.js'
+import { startFlight } from './flight/index.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
 import { sfx, soundOn, setSound } from './sound.js'
@@ -59,6 +60,7 @@ function resize() {
     if (studio.unit) studio.frameTo(...pose())
   }
   if (mode === 'battle') world?.resize(size.w, size.h, pr)
+  if (mode === 'flight') flight?.resize(size.w, size.h)
   hud?.resize(size.w, size.h)
 }
 addEventListener('resize', resize)
@@ -85,7 +87,7 @@ function loop(now) {
   const dt = Math.min(0.1, raw / 1000)
   if (document.hidden) return
   if (raw < 1500 && !loadBox.classList.contains('on')) adapt(raw)
-  if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
+  if (mode === 'flight') flight?.frame(dt); else if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
     if (!paused && !sim.over) {
       acc += dt * speed
       let n = 0
@@ -135,12 +137,13 @@ const screens = {
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
-      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button></div>
+      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button></div>
       ${settings()}
       <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
     $('#play').onclick = () => { sfx('ui'); go('plan') }
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
+    $('#fly').onclick = () => { sfx('ui'); fly() }
     bindSettings(screens.title)
   },
 
@@ -255,6 +258,14 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   loadBox.classList.remove('on'); setTimeout(() => { loadBox.hidden = true }, 500)
 }
 
+// ---- 비행 시뮬레이션 ----
+let flight = null
+function fly(pick) {
+  go('flight'); mode = 'flight'; studio.controls.enabled = false; ui.innerHTML = ''
+  flight = startFlight({ renderer, canvas: view, ui, quality: save.high ? 1 : 0, pick, onExit: () => { flight = null; mode = 'studio'; renderer.toneMappingExposure = 1.18; go('title') } })
+  resize()
+}
+
 function finish() {
   ended = true
   const r = report(sim)
@@ -284,4 +295,4 @@ go('title')
 requestAnimationFrame(loop)
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
   .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
