@@ -6,6 +6,7 @@ import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
 import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Hud } from './hud.js'
+import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
 import { sfx } from './sound.js'
@@ -63,6 +64,7 @@ function resize() {
     if (studio.unit) studio.frameTo(...pose())
   }
   if (mode === 'battle') world?.resize(size.w, size.h, pr)
+  if (mode === 'flight') flight?.resize(size.w, size.h)
   hud?.resize(size.w, size.h)
 }
 addEventListener('resize', resize)
@@ -90,10 +92,10 @@ function loop(now) {
   const dt = Math.min(0.1, raw / 1000)
   if (document.hidden) return
   fps(raw)
-  pollPad(dt, { root: padRoot, battle: mode === 'battle' && hud && !ui.querySelector('.menu,.result') ? hud.pad : null, back: padBack })
+  if (mode !== 'flight' || settingsOpen() || flight?.menuOn) pollPad(dt, { root: padRoot, battle: mode === 'battle' && hud && !ui.querySelector('.menu,.result') ? hud.pad : null, back: padBack })
   if (raw < 1500 && !loadBox.classList.contains('on')) adapt(raw)
   view.style.filter = cfg.bright === 100 ? '' : `brightness(${cfg.bright / 100})`
-  if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
+  if (mode === 'flight') flight?.frame(dt); else if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
     if (!paused && !sim.over) {
       acc += dt * speed
       let n = 0
@@ -140,8 +142,9 @@ function applySettings(id) {
   document.documentElement.style.setProperty('--ui', cfg.ui / 100)
 }
 onSetting(applySettings)
+addTab({ id: 'flight', name: '비행 조종', items: FLIGHT_SETTINGS, keys: FLIGHT_KEYS, store: flightSettings, free: true, text: '비행 시뮬레이션에서만 쓰는 설정이에요.' })
 const padRoot = () => document.querySelector('.setup') ?? ui.querySelector('.menu,.result') ?? ui
-const padBack = () => { if (ui.querySelector('.menu')) hud?.menu(false); else $('#back')?.click() }
+const padBack = () => { if (mode === 'flight') return; if (ui.querySelector('.menu')) hud?.menu(false); else $('#back')?.click() }
 const fpsBox = document.createElement('p'); fpsBox.className = 'fps'; fpsBox.hidden = true; document.body.append(fpsBox)
 let fN = 0, fT = 0
 function fps(ms) { fN += 1; fT += ms; if (fT < 500) return; fpsBox.hidden = !cfg.fps; if (cfg.fps) fpsBox.textContent = `${Math.round(fN * 1000 / fT)} FPS · ${Math.round(size.w * ratio())}×${Math.round(size.h * ratio())}`; fN = fT = 0 }
@@ -152,11 +155,12 @@ const screens = {
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
-      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
+      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
       <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
     $('#play').onclick = () => { sfx('ui'); go('plan') }
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
+    $('#fly').onclick = () => { sfx('ui'); fly() }
     $('#set').onclick = () => setup()
   },
 
@@ -271,6 +275,14 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   loadBox.classList.remove('on'); setTimeout(() => { loadBox.hidden = true }, 500)
 }
 
+// ---- 비행 시뮬레이션 ----
+let flight = null
+function fly(pick) {
+  go('flight'); mode = 'flight'; studio.controls.enabled = false; ui.innerHTML = ''
+  flight = startFlight({ renderer, canvas: view, ui, quality: high() ? 1 : 0, pick, setup: () => setup({ start: 'flight' }), onExit: () => { flight = null; mode = 'studio'; renderer.toneMappingExposure = 1.18; go('title') } })
+  resize()
+}
+
 function finish() {
   ended = true
   const r = report(sim)
@@ -301,4 +313,4 @@ go('title')
 requestAnimationFrame(loop)
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
   .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { cfg, addTab, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { cfg, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }

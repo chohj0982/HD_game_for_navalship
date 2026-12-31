@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf8><body style="margin:0"><canvas id=c></canvas><script type=module>
+import * as THREE from 'three'
+import { Sky3 } from '/src/steel-sky/flight/scene.js'
+import { end } from '/src/steel-sky/flight/nav.js'
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.toneMapping=THREE.ACESFilmicToneMapping
+const sky=new Sky3(r,{high:!location.hash});await sky.load()
+window.THREE=THREE;window.sky=sky
+window.shot=({time='day',wx='clear',apt='RKPK',rwy,x=0,y=300,z=0,hdg=0,pitch=-5,w=1600,h=900,fov=55,back})=>{r.setSize(w,h);sky.setTime(time,wx);r.toneMappingExposure=sky.exposure
+ const e=end(apt,rwy);let P=new THREE.Vector3(e.x+x,e.el+y,e.z+z),H=hdg*Math.PI/180;if(back!=null){H=e.hdg+hdg*Math.PI/180;P.set(e.x-Math.sin(e.hdg)*back,e.el+y,e.z+Math.cos(e.hdg)*back)}
+ const cam=new THREE.PerspectiveCamera(fov,w/h,1,420000);const p=pitch*Math.PI/180;cam.lookAt(Math.sin(H)*Math.cos(p),Math.sin(p),-Math.cos(H)*Math.cos(p));
+ const g=sky.geo.ground(P.x,P.z).y;sky.frame(cam,P,P.y-g,3);sky.shadow(60);const t=performance.now();r.render(sky.scene,cam);r.getContext().finish();return JSON.stringify({ms:performance.now()-t,calls:r.info.render.calls,tri:r.info.render.triangles,city:sky.city.count,tree:sky.trees.count,agl:P.y-g})}
+window.ok=1</script>

@@ -2,6 +2,7 @@
 import { cfg } from './settings.js'
 
 let ctx = null, out = null, bus = null, fight = null, bell = null, noiseBuf = null
+export const soundOn = () => cfg.master > 0
 const MENU = new Set(['ui', 'order', 'call', 'alarm', 'cap', 'lost', 'win', 'lose'])
 
 function audio() {

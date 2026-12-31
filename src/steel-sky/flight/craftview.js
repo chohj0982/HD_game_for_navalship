@@ -1,0 +1,59 @@
+// 비행기 겉모습: 민항기는 buildLiner, 군용기는 본체 게임 모델. 무게중심을 원점에 맞춘다.
+import * as THREE from 'three'
+import { assemble } from '../models.js'
+import { UNITS } from '../data.js'
+import { buildLiner } from './airliners.js'
+
+export const nameOf = (c) => c.name ?? UNITS[c.id]?.name ?? c.id
+export const noteOf = (c) => c.note ?? UNITS[c.id]?.note ?? ''
+const dotTex = (() => { let t; return () => { if (t) return t; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.18, 'rgba(255,255,255,.75)'); q.addColorStop(0.45, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); t = new THREE.CanvasTexture(c); return t } })()
+
+export class CraftView {
+  constructor(craft, livery, { high = true, real = true } = {}) {
+    this.c = craft
+    this.root = new THREE.Group(); this.inner = new THREE.Group(); this.root.add(this.inner)
+    if (craft.ext) {
+      const a = this.a = assemble(craft.id, { hi: true, quality: high ? 1 : 0 }), m = a.model
+      this.inner.add(a.root); this.inner.position.set(-craft.cg, (m.stand ?? craft.h) - craft.h, 0)
+      this.radius = Math.max(craft.L, craft.span) / 2
+      if (m.legs) { this.legs = new THREE.Mesh(m.legs, a.mat); this.legs.castShadow = true; m.legs.computeBoundingBox(); this.legTop = m.legs.boundingBox.max.y; a.body.add(this.legs) }
+      let e = [craft.L * 0.28, 0.95, 0]
+      if (m.glass) { m.glass.computeBoundingBox(); const b = m.glass.boundingBox, l = b.max.x - b.min.x; e = [b.max.x - Math.min(l * 0.46, 1.55), b.max.y - 0.2, 0] }
+      this.eye = new THREE.Vector3(e[0] - craft.cg, e[1] + this.inner.position.y, craft.id === 'b2' ? -0.45 : 0)
+      const X = -craft.L / 2 - craft.cg, y = this.inner.position.y
+      this.lightDef = { nav: [[-craft.L * 0.2 - craft.cg, y, -craft.span / 2, 0xff2a1a], [-craft.L * 0.2 - craft.cg, y, craft.span / 2, 0x22ff55], [X, y + 0.3, 0, 0xffffff]], beacon: [[-craft.cg - craft.L * 0.1, y + 1.1, 0]], land: [[craft.L * 0.2, -craft.h * 0.6, 0]] }
+      if (craft.heli) this.lightDef.nav.forEach((n, i) => { if (i < 2) n[2] = (i ? 1 : -1) * 2.4 })
+    } else {
+      const l = this.l = buildLiner(craft, livery, { hi: true, real })
+      this.inner.add(l.root); this.inner.position.x = -craft.cg; this.radius = l.radius
+      l.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true } })
+      this.eye = new THREE.Vector3(l.eye[0] - craft.cg, l.eye[1], l.eye[2]); this.lightDef = l.lights
+    }
+    this.sprites = []
+    const sp = (p, col, size, kind) => { const m = new THREE.SpriteMaterial({ map: dotTex(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); const s = new THREE.Sprite(m); s.position.set(p[0] - (this.l ? craft.cg : 0), p[1], p[2]); s.userData = { size, kind }; s.renderOrder = 15; this.root.add(s); this.sprites.push(s) }
+    for (const [x, y, z, c] of this.lightDef.nav) sp([x, y, z], c, 1.5, 'nav')
+    for (const p of this.lightDef.beacon) sp(p, 0xff3020, 3.2, 'beacon')
+    for (const [x, y, z] of this.lightDef.nav.slice(0, 2)) sp([x, y, z], 0xffffff, 4.2, 'strobe')
+    for (const p of this.lightDef.land) sp(p, 0xfff4dd, 3.4, 'land')
+    this.lamp = new THREE.SpotLight(0xfff1d8, 0, 420, 0.32, 0.6, 1.4); this.lamp.position.set(craft.L * 0.3, -craft.h * 0.5, 0); this.lamp.target.position.set(craft.L * 0.3 + 100, -13, 0); this.root.add(this.lamp, this.lamp.target)
+    // 비행운과 날개 끝 안개
+    this.trash = [...this.sprites.map((s) => s.material), this.lamp]
+  }
+  frame(f, dt, t, night, cam) {
+    this.root.quaternion.copy(f.q)
+    const A = f.ap, ail = THREE.MathUtils.clamp((A?.p != null ? A.p * 4 : f.in.roll) * 0.8, -1, 1), elev = THREE.MathUtils.clamp(A?.n != null ? A.n * 1.5 : f.in.pitch, -1, 1), rud = THREE.MathUtils.clamp(A?.yaw ?? f.in.yaw, -1, 1), e = Math.min(1, dt * 8)
+    this.s = this.s ? [this.s[0] + (ail - this.s[0]) * e, this.s[1] + (elev - this.s[1]) * e, this.s[2] + (rud - this.s[2]) * e] : [0, 0, 0]
+    if (this.l) this.l.pose({ flap: f.flap, ail: this.s[0], elev: this.s[1], rud: this.s[2], spoil: f.spoil, gear: f.gear, n1: f.n1, dt, night })
+    else {
+      this.a.tick(dt * (this.c.heli || this.c.prop ? Math.max(0.05, f.n1 + (f.wow ? 0 : 0.4)) : 1)); this.a.flame(f.c.ab ? Math.max(0, (f.n1 - 0.86) / 0.14) : 0)
+      if (this.legs && !this.c.heli) { this.legs.visible = f.gear > 0.03; this.legs.scale.y = Math.max(0.05, f.gear); this.legs.position.y = this.legTop * (1 - f.gear) }
+    }
+    const flash = (p, w, o = 0) => ((t + o) % p < w ? 1 : 0), v = 0.35 + night * 0.65
+    for (const s of this.sprites) { const u = s.userData, d = s.getWorldPosition(P).distanceTo(cam.position), k = u.kind === 'nav' ? 0.8 * v : u.kind === 'beacon' ? flash(1.15, 0.12) * v : u.kind === 'strobe' ? flash(1.3, 0.05, 0.4) * v : f.gear > 0.9 && (f.agl < 900 || f.wow) ? 0.3 + night * 0.65 : 0; s.visible = k > 0.01; s.material.opacity = k; s.scale.setScalar(u.size * (0.6 + 0.4 * night) * (1 + d / 260)) }
+    this.lamp.intensity = night > 0.3 && f.gear > 0.9 ? 9000 : 0
+  }
+  /** 조종석에서는 유리와 조종석 둘레 불빛을 감춘다 */
+  inside(v) { if (this.a?.glass) this.a.glass.visible = !v; for (const s of this.sprites) if (s.userData.kind === 'land') s.material.visible = !v }
+  dispose() { this.root.removeFromParent(); this.trash.forEach((x) => x.dispose()); this.l?.dispose(); this.a?.dispose() }
+}
+const P = new THREE.Vector3()

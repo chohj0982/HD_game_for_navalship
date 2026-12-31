@@ -67,6 +67,7 @@ const TABS = [
 /** 다른 모드(비행 등)가 자기 탭을 더한다. store: {get,set,key?,bind,reset} */
 export const addTab = (t) => { const i = TABS.findIndex((q) => q.id === t.id); if (i >= 0) TABS[i] = t; else TABS.push(t) }
 
+const num = (v) => String(Math.round(v * 100) / 100)
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let tab = 'gfx', live = null
 export const settingsOpen = () => Boolean(live)
@@ -82,7 +83,7 @@ export function openSettings({ note = '', onClose, start } = {}) {
     const v = val(t, o), id = `s-${t.id}-${o.id}`, n = `<label for="${id}">${esc(o.name)}${o.note ? `<small>${esc(o.note)}</small>` : ''}</label>`
     if (o.type === 'toggle') return `<div class="opt">${n}<button id="${id}" role="switch" aria-checked="${Boolean(v)}" data-t="${o.id}"><i></i>${v ? '켬' : '끔'}</button></div>`
     if (o.type === 'select') { const l = o.options.map((q) => (Array.isArray(q) ? q : typeof q === 'object' ? [q.id ?? q.value, q.name ?? q.label] : [q, q])); return `<div class="opt">${n}<div class="seg" id="${id}" role="group" aria-label="${esc(o.name)}">${l.map(([k, m]) => `<button data-s="${o.id}" data-v="${esc(k)}" aria-pressed="${String(k) === String(v)}">${esc(m)}</button>`).join('')}</div></div>` }
-    return `<div class="opt">${n}<div class="rng"><input type="range" id="${id}" data-r="${o.id}" min="${o.min}" max="${o.max}" step="${o.step ?? 1}" value="${v}"><output>${v}${o.unit ?? ''}</output></div></div>`
+    return `<div class="opt">${n}<div class="rng"><input type="range" id="${id}" data-r="${o.id}" min="${o.min}" max="${o.max}" step="${o.step ?? 1}" value="${v}"><output>${num(v)}${o.unit ?? ''}</output></div></div>`
   }
   const draw = () => {
     const t = TABS.find((q) => q.id === tab) ?? TABS[0]
@@ -98,7 +99,7 @@ export function openSettings({ note = '', onClose, start } = {}) {
   const cur = () => TABS.find((q) => q.id === tab)
   const redraw = (sel) => { const y = el.querySelector('.body')?.scrollTop; draw(); el.querySelector('.body').scrollTop = y ?? 0; if (sel) el.querySelector(sel)?.focus({ preventScroll: true }) }
   const close = () => { if (!live) return; live = null; off.abort(); el.remove(); from?.focus?.({ preventScroll: true }); onClose?.() }
-  el.addEventListener('input', (e) => { const o = cur().items?.find((q) => q.id === e.target.dataset.r); if (!o) return; const v = Number(e.target.value); e.target.nextElementSibling.textContent = v + (o.unit ?? ''); cur().store.set(o.id, v) })
+  el.addEventListener('input', (e) => { const o = cur().items?.find((q) => q.id === e.target.dataset.r); if (!o) return; const v = Number(e.target.value); e.target.nextElementSibling.textContent = num(v) + (o.unit ?? ''); cur().store.set(o.id, v) })
   el.addEventListener('click', (e) => {
     if (e.target === el) return close()
     const b = e.target.closest('button'); if (!b) return
@@ -113,7 +114,7 @@ export function openSettings({ note = '', onClose, start } = {}) {
     if (wait?.k) {
       e.preventDefault(); e.stopImmediatePropagation()
       const k = wait.k; wait = null
-      if (e.code !== 'Escape' && !/^(Digit|Arrow|F\d)/.test(e.code)) cur().store.bind(k, e.code)
+      if (e.code !== 'Escape' && (cur().free || !/^(Digit|Arrow|F\d)/.test(e.code))) cur().store.bind(k, e.code)
       return redraw(`[data-k="${k}"]`)
     }
     if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (wait) { wait = null; return redraw() } close() }
