@@ -16,6 +16,7 @@
 | 3D 잠수함 도크 | 잠수함 | [dist/submarine.html](dist/submarine.html) | `src/submarine/` |
 | 오션 커맨드 (함대 전략) | 공통 | [dist/fleet-ops.html](dist/fleet-ops.html) | `src/fleet-ops/` |
 | 한반도 해저지형 지도 | 공통 | [dist/seafloor.html](dist/seafloor.html) | `src/seafloor/` |
+| 강철과 하늘 (전 세계 육상·공중 무기 실시간 전략) | 별도 게임 | [dist/steel-sky.html](dist/steel-sky.html) | `src/steel-sky/` |
 | 이전 시제품: 배관·창정비 | 보관 | [dist/legacy/](dist/legacy/) | 빌드본만 남음 (`public/legacy/`) |
 
 `warship-lab.html`은 군함 3D 모델 검수용 개발 페이지로, 개발 서버에서만 엽니다.

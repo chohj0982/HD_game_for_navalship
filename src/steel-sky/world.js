@@ -1,0 +1,410 @@
+// 전장 화면: 시뮬레이션 상태를 3D로 옮긴다. 카메라, 부대 모델, 발사·폭발, 잔해.
+import * as THREE from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { buildScenery } from './scenery.js'
+import { Fx } from './fx.js'
+import { assemble, modelOf, flameTick } from './models.js'
+import { Bag, S } from './kit.js'
+import { store } from './air.js'
+import { HALF } from './terrain.js'
+import { TICK } from './sim.js'
+
+export const UNIT_SCALE = 1.55 // 전장에서 잘 보이도록 차량과 기체를 조금 키운다
+const SIDE = [new THREE.Color(0x3aa0ff), new THREE.Color(0xff4b3a), new THREE.Color(0xe8e2d0)]
+const V = () => new THREE.Vector3()
+const mix = (a, b, t) => a + (b - a) * t
+const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
+
+function missileGeo(len, r) { const b = new Bag(true); store(b, 0, 0, 0, len, r, { mid: true, fins: 0.9, band: false }); return b.build() }
+
+export class World {
+  constructor(renderer, { high = true } = {}) {
+    this.renderer = renderer; this.high = high
+    this.scene = new THREE.Scene()
+    this.camera = new THREE.PerspectiveCamera(42, 1, 1, 16000)
+    this.cam = { x: -900, z: 0, yaw: 0, pitch: 0.78, d: 330 } // 목표값
+    this.cur = { ...this.cam, y: 0 }
+    this.units = new Map(); this.wrecks = []; this.missiles = new Map(); this.falling = []
+    this.follow = null; this.shake = 0; this.time = 0
+    this.ready = false
+  }
+
+  async start(sim) {
+    this.clear()
+    this.sim = sim
+    this.scenery = await buildScenery(this.renderer, this.scene, sim.map, sim.op.sky, { high: this.high })
+    const sky = this.scenery.sky
+    this.snow = sky.snow > 0
+    this.renderer.toneMappingExposure = sky.expo
+    const sun = new THREE.DirectionalLight(sky.sunCol, sky.sunI)
+    sun.castShadow = true
+    sun.shadow.mapSize.setScalar(this.high ? 4096 : 1536)
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5; sun.shadow.radius = 1.6
+    this.sun = sun; this.sunDir = sky.sun.clone()
+    this.scene.add(sun, sun.target)
+    this.fx = new Fx(this.scene, { sky, height: (x, z) => sim.map.height(x, z), max: this.high ? 4200 : 1800 })
+    const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 })
+    this.msl = { mat: mm, big: missileGeo(5.2, 0.17), small: missileGeo(3.2, 0.13), shell: missileGeo(1.4, 0.14) }
+    this.burnMats = new Map()
+    this.makePools()
+    this.ready = true
+    const b = sim.map.bases[0]
+    Object.assign(this.cam, { x: b.x + 190, z: b.z, yaw: 0, pitch: 0.42, d: 330 })
+    Object.assign(this.cur, this.cam); this.cur.y = sim.map.height(b.x, b.z)
+  }
+
+  makePools() {
+    // 선택 고리·이동 표시
+    const ring = new THREE.RingGeometry(0.9, 1, 56).rotateX(-Math.PI / 2)
+    this.selMat = new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false, fog: false })
+    this.selGeo = ring
+    this.marks = []
+  }
+
+  clear() {
+    this.ready = false
+    for (const u of this.units.values()) this.scene.remove(u.m.root, u.ring)
+    for (const w of [...this.wrecks, ...this.falling]) this.scene.remove(w.root)
+    for (const m of this.missiles.values()) this.scene.remove(m.o)
+    this.units.clear(); this.missiles.clear(); this.wrecks = []; this.falling = []; this.follow = null
+    this.fx?.dispose(); this.scenery?.dispose()
+    if (this.sun) { this.scene.remove(this.sun, this.sun.target); this.sun.dispose() }
+    this.fx = this.scenery = null
+  }
+
+  resize(w, h, pr) {
+    this.w = w; this.h = h
+    this.camera.aspect = w / h; this.camera.fov = w < h ? 54 : 42
+    this.camera.updateProjectionMatrix()
+    this.composer?.dispose(); this.composer = null
+    if (!this.high) return
+    const c = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 }))
+    c.setPixelRatio(pr); c.setSize(w, h)
+    c.addPass(new RenderPass(this.scene, this.camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.22, 0.55, 1.6)); c.addPass(new OutputPass())
+    this.composer = c
+  }
+
+  // ---- 화면 ↔ 땅 ----
+  pick(px, py) {
+    const n = new THREE.Vector2(px / this.w * 2 - 1, -(py / this.h) * 2 + 1)
+    const r = new THREE.Raycaster(); r.setFromCamera(n, this.camera)
+    const o = r.ray.origin, d = r.ray.direction
+    let t = 0, last = 0
+    for (let i = 0; i < 400; i += 1) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; const g = y - this.sim.map.height(x, z); if (g < 0) { let a = last, b = t; for (let k = 0; k < 12; k += 1) { const m = (a + b) / 2; if (o.y + d.y * m - this.sim.map.height(o.x + d.x * m, o.z + d.z * m) < 0) b = m; else a = m } return { x: o.x + d.x * b, z: o.z + d.z * b } } last = t; t += Math.max(1, g * 0.45); if (t > 6000) break }
+    return null
+  }
+
+  project(x, y, z) { const v = (this._v ??= V()).set(x, y, z).project(this.camera); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 && v.z > -1 } }
+
+  // ---- 부대 ----
+  sync() {
+    const { sim } = this
+    const live = new Set()
+    for (const u of sim.units) {
+      if (!u.alive) continue
+      live.add(u.id)
+      let v = this.units.get(u.id)
+      if (!v) {
+        const m = assemble(u.type, { hi: false, quality: this.high ? 1 : 0 })
+        const hiM = null
+        m.root.scale.setScalar(UNIT_SCALE)
+        if (m.mat.envMap !== this.scene.environment) { m.mat.envMap = this.scene.environment; m.mat.envMapIntensity = this.scenery.sky.env * 1.75; m.mat.needsUpdate = true }
+        m.root.rotation.order = 'YZX'
+        const ring = new THREE.Mesh(this.selGeo, this.selMat); ring.visible = false; ring.renderOrder = 15
+        this.scene.add(m.root, ring)
+        v = { m, ring, hi: false, hiM, px: u.x, py: u.y, pz: u.z, ph: u.h, up: V().set(0, 1, 0), dust: 0, rec: 0, pt: u.tur, show: 0 }
+        this.units.set(u.id, v)
+      }
+      v.u = u
+    }
+    this.live = live
+  }
+
+  prune() {
+    const { live } = this
+    for (const [id, v] of this.units) if (!live.has(id)) { this.scene.remove(v.m.root, v.ring); this.units.delete(id) }
+  }
+
+  /** 시뮬레이션 한 걸음 + 화면 반영. 이번 걸음의 사건을 돌려준다. */
+  advance(hear) {
+    const { sim } = this
+    this.snap(); sim.step(); this.sync()
+    const list = sim.events; sim.events = []
+    this.events(list, hear); this.prune()
+    return list
+  }
+
+  /** 가까운 부대는 고해상도 형상으로 바꾼다 */
+  lod(v, near) {
+    if (v.hi === near) return
+    v.hi = near
+    const a = modelOf(v.u.type, near)
+    const m = v.m
+    m.body.children[0].geometry = a.hull
+    if (m.gear) { m.gear.geometry = a.gear[0]; m.gearSet = a.gear }
+    if (m.turret && a.turret) m.turret.children.find((c) => c.isMesh).geometry = a.turret
+    if (m.gunMesh) m.gunMesh.geometry = a.gun
+    m.spin.forEach((s, i) => { s.o.geometry = a.rotors[i].geo })
+  }
+
+  /** 시뮬레이션이 한 걸음 가기 직전 위치 저장(부드러운 보간용) */
+  snap() { for (const v of this.units.values()) { const u = v.u; v.px = u.x; v.py = u.y; v.pz = u.z; v.ph = u.h; v.pt = u.tur } }
+
+  placeUnits(alpha, dt, selected) {
+    const cp = this.camera.position
+    for (const v of this.units.values()) {
+      const { u, m } = v
+      const vis = u.vis
+      v.show += ((vis ? 1 : 0) - v.show) * Math.min(1, dt * 6)
+      m.root.visible = v.show > 0.4
+      const x = mix(v.px, u.x, alpha), y = mix(v.py, u.y, alpha), z = mix(v.pz, u.z, alpha), h = v.ph + wrap(u.h - v.ph) * alpha
+      v.x = x; v.y = y; v.z = z
+      const sel = selected.has(u.id)
+      v.ring.visible = sel && vis && !this.follow
+      const R = Math.max(6, m.radius * UNIT_SCALE * 1.05)
+      if (sel) { v.ring.position.set(x, u.air ? y : y + 0.5, z); v.ring.scale.setScalar(R) }
+      if (!m.root.visible) continue
+      const d = Math.hypot(cp.x - x, cp.y - y, cp.z - z)
+      this.lod(v, this.high ? d < 260 : d < 60)
+      m.root.position.set(x, y, z)
+      if (u.air) {
+        m.root.rotation.set(0, -h, 0)
+        m.body.rotation.order = 'ZXY'
+        m.body.rotation.set(u.roll, 0, u.heli ? u.pitch : u.pitch)
+        m.tick(dt)
+        m.flame(u.jet ? (u.exit || u.evade > this.sim.t || u.aim ? 1 : 0.45) : 0)
+        if (u.heli && y - this.sim.map.height(x, z) < 60 && Math.random() < dt * 12) { const a = Math.random() * 6.28; this.fx.dust(x + Math.cos(a) * 14, this.sim.map.height(x, z), z + Math.sin(a) * 14, 1.6, this.snow ? [0.8, 0.83, 0.88] : undefined) }
+        if (u.jet && Math.abs(u.roll) > 0.75 && this.high) for (const s of [-1, 1]) { const w = m.model.box.max.z * UNIT_SCALE * s, c = Math.cos(u.roll); this.fx.add(x - Math.sin(h) * w * c - Math.cos(h) * 6, y - Math.sin(u.roll) * w, z + Math.cos(h) * w * c - Math.sin(h) * 6, { s0: 0.5, s1: 1.5, life: 0.5, c: [0.95, 0.96, 1], a: 0.35, tile: 1 }) }
+      } else {
+        // 지형에 맞춰 기울이기
+        const n = this.sim.map.normal(x, z, 5)
+        v.up.lerp(this._n ??= V(), 0).set(mix(v.up.x, n[0], Math.min(1, dt * 7)), mix(v.up.y, n[1], Math.min(1, dt * 7)), mix(v.up.z, n[2], Math.min(1, dt * 7))).normalize()
+        const f = (this._f ??= V()).set(Math.cos(h), 0, Math.sin(h)), r = (this._r ??= V()).crossVectors(f, v.up).normalize(), ff = (this._g ??= V()).crossVectors(v.up, r)
+        m.root.quaternion.setFromRotationMatrix((this._m ??= new THREE.Matrix4()).makeBasis(ff, v.up, r))
+        const moved = Math.hypot(x - (v.lx ?? x), z - (v.lz ?? z)); v.lx = x; v.lz = z
+        if (moved > 0 && moved < 5) {
+          const set = m.gearSet ?? m.model.gear, pitch = 0.17
+          v.dist = (v.dist ?? 0) + moved / UNIT_SCALE
+          m.gear.geometry = set[Math.floor(v.dist / pitch * set.length) % set.length]
+          v.dust += moved
+          if (v.dust > (this.high ? 2.6 : 6)) { v.dust = 0; const s = Math.random() < 0.5 ? 1 : -1; this.fx.dust(x - Math.cos(h) * 6 - Math.sin(h) * 2.4 * s, y, z - Math.sin(h) * 6 + Math.cos(h) * 2.4 * s, 0.9 + u.v * 0.05, this.snow ? [0.76, 0.79, 0.84] : undefined) }
+        }
+        // 포탑, 고각, 반동
+        const mdl = m.model
+        if (m.turret && !mdl.noTraverse) m.turret.rotation.y = -(v.pt + wrap(u.tur - v.pt) * alpha)
+        if (m.gun) {
+          let e = mdl.rest ?? 0
+          const t = u.aim && (this.sim.byId?.get(u.aim.id))
+          if (mdl.vertical) e = u.moving ? 0.0 : Math.PI / 2
+          else if (u.cls === 'mlrs') e = u.aim && !u.moving ? 0.85 : 0
+          else if (u.cls === 'spg') e = u.aim && !u.moving ? 0.72 : 0.06
+          else if (t) e = Math.max(-0.12, Math.min(1.1, Math.atan2(t.y - u.y - (t.air ? 0 : 0), Math.hypot(t.x - u.x, t.z - u.z)) + (t.air ? 0 : 0.01)))
+          m.gun.rotation.z += (e - m.gun.rotation.z) * Math.min(1, dt * (mdl.vertical ? 1.1 : 2.5))
+          v.rec *= Math.exp(-dt * 5)
+          m.gunMesh.position.x = -v.rec
+        }
+      }
+    }
+  }
+
+  muzzle(v, n = 0, w = 0) {
+    const m = v.m, u = v.u
+    m.root.updateWorldMatrix(true, true)
+    const p = V(), d = V()
+    if (m.gun && !u.air) {
+      const mdl = m.model
+      p.set(mdl.muzzle, 0, 0)
+      if (mdl.pod) p.set(mdl.muzzle, 0.5 + (n % 2) * 0.4, ((n % 6) - 2.5) * 0.36)
+      if (mdl.vertical) p.set(5, 0.4 + (n % 2) * 0.5, ((u.id + this.sim.t * 7 | 0) % 4 - 1.5) * 0.58)
+      if (u.type === 'pantsir') p.set(w ? 3.2 : 2, w ? -0.2 : 0.3, (n % 2 ? 1 : -1) * 1.5)
+      m.gun.localToWorld(p)
+      d.set(1, 0, 0).transformDirection(m.gun.matrixWorld)
+    } else {
+      const s = n % 2 ? 1 : -1
+      const gun = u.d.weapons[w]?.kind === 'gun'
+      p.set(gun ? m.model.box.max.x * 0.95 : 0, gun ? -0.4 : -0.8, gun ? 0 : s * 2.2)
+      m.body.localToWorld(p); d.set(1, 0, 0).transformDirection(m.body.matrixWorld)
+    }
+    return { p, d }
+  }
+
+  // ---- 사건 → 연출 ----
+  events(list, hear) {
+    const { sim, fx } = this
+    for (const e of list) {
+      if (e.k === 'fire') {
+        const v = this.units.get(e.u), s = sim.shots.find((q) => q.id === e.s)
+        if (!v || !s) continue
+        const show = v.u.vis || s.side === 0
+        const { p, d } = this.muzzle(v, e.n, e.w)
+        const tx = s.tx, ty = s.ty + (s.guided ? 0 : 2.2), tz = s.tz
+        const D = Math.hypot(tx - p.x, ty - p.y, tz - p.z)
+        const dir = V().set((tx - p.x) / D, (ty - p.y) / D, (tz - p.z) / D)
+        if (s.kind === 'shell') {
+          if (show) { fx.muzzle(p, d, 1.5); fx.light(p.x, p.y, p.z, 2600, 0.12); v.rec = 0.6; for (let i = 0; i < 6; i += 1) fx.dust(v.x + d.x * 7 + (Math.random() - 0.5) * 8, v.y, v.z + d.z * 7 + (Math.random() - 0.5) * 8, 1.4, this.snow ? [0.8, 0.83, 0.88] : undefined) }
+          fx.streak({ x: p.x, y: p.y, z: p.z, dx: dir.x, dy: dir.y, dz: dir.z, D, t: 0, T: s.T, len: 26, w: 0.24, c: [9, 4.2, 1.6] })
+          hear?.('shell', p)
+        } else if (s.kind === 'gun') {
+          if (show && Math.random() < 0.7) { fx.flash(p.x, p.y, p.z, 2.4); if (Math.random() < 0.3) fx.add(p.x, p.y, p.z, { s0: 0.8, s1: 3.2, life: 0.8, c: [0.6, 0.6, 0.6], a: 0.25, tile: 1 }) }
+          fx.streak({ x: p.x, y: p.y, z: p.z, dx: dir.x, dy: dir.y, dz: dir.z, D, t: 0, T: Math.max(0.05, s.T), len: 11, w: 0.13, c: s.side ? [2.2, 7, 2.6] : [8, 3.6, 1.2] })
+          if (e.n % 3 === 0) hear?.('gun', p)
+        } else {
+          const guided = s.guided
+          const big = s.kind === 'sam' || s.kind === 'rocket' || s.kind === 'bomb'
+          const o = new THREE.Mesh(s.kind === 'arc' ? this.msl.shell : big ? this.msl.big : this.msl.small, this.msl.mat)
+          o.scale.setScalar(s.kind === 'arc' ? 1.4 : 1.7); o.castShadow = true
+          this.scene.add(o)
+          this.missiles.set(s.id, { o, s, p0: p.clone(), d0: d.clone(), last: p.clone(), acc: 0, vertical: v.m.model.vertical, show, seed: Math.random() * 6 })
+          if (s.kind === 'arc') { if (show) { fx.muzzle(p, d, 2); v.rec = 0.9; fx.light(p.x, p.y, p.z, 3600, 0.14); for (let i = 0; i < 9; i += 1) fx.dust(v.x + (Math.random() - 0.5) * 14, v.y, v.z + (Math.random() - 0.5) * 14, 1.6, this.snow ? [0.8, 0.83, 0.88] : undefined) } hear?.('arc', p) } else if (s.kind !== 'bomb') {
+            if (show) { fx.flash(p.x, p.y, p.z, 7); const b = v.u.air ? 3 : 14; for (let i = 0; i < b; i += 1) fx.add(p.x - d.x * 3, p.y - d.y * 3, p.z - d.z * 3, { vx: -d.x * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, vy: Math.random() * 3, vz: -d.z * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, drag: 1.6, s0: 2, s1: 9, life: 2 + Math.random() * 2, c: [0.86, 0.85, 0.83], a: 0.45, tile: 1 }) }
+            hear?.(guided ? 'missile' : 'rocket', p)
+          }
+        }
+      } else if (e.k === 'land') {
+        const m = this.missiles.get(e.s)
+        if (m) { this.scene.remove(m.o); this.missiles.delete(e.s) }
+        const y = e.air ? e.y : sim.map.height(e.x, e.z)
+        const at = { x: e.x, y, z: e.z }
+        if (e.kind === 'gun') { if (Math.random() < 0.6) { if (e.hit && !e.air) fx.flash(e.x, y + 2.5, e.z, 2.6); else if (!e.air) fx.impact(e.x, y, e.z, 0.35, this.snow) } } else if (e.kind === 'shell') { if (e.hit) { fx.explode(e.x, y + 2, e.z, 0.42, { snow: this.snow }); hear?.('hit', at) } else { fx.impact(e.x, y, e.z, 1.1, this.snow); this.scenery.scorch(e.x, e.z, 7, 0.5); hear?.('dirt', at) } } else {
+          const k = { arc: 1.05, rocket: 1.25, bomb: 1.9, atgm: 0.7, agm: 0.95, sam: 0.8, aam: 0.75 }[e.kind] ?? 1
+          if (e.air || e.y > y + 20) { if (e.hit) fx.explode(e.x, e.y, e.z, k, { air: true }); else fx.explode(e.x + (Math.random() - 0.5) * 30, e.y + 10, e.z + (Math.random() - 0.5) * 30, k * 0.6, { air: true }) } else { fx.explode(e.x, y, e.z, k, { snow: this.snow }); this.scenery.scorch(e.x, e.z, 9 + k * 9, 0.85) }
+          this.bump(at, k); hear?.('boom', at)
+        }
+      } else if (e.k === 'kill') this.kill(e, hear)
+      else if (e.k === 'flare') { const v = this.units.get(e.u); if (v) for (let i = 0; i < 7; i += 1) { const a = Math.random() * 6.28; fx.add(v.x, v.y - 1, v.z, { vx: Math.cos(a) * 14, vy: -3 - Math.random() * 6, vz: Math.sin(a) * 14, g: -5, drag: 0.6, s0: 3.2, s1: 1.4, life: 2.1, tile: 3, add: 1, c: [9, 7, 4.6], a: 1 }); fx.add(v.x, v.y, v.z, { vx: Math.cos(a) * 12, vy: -3, vz: Math.sin(a) * 12, drag: 0.8, s0: 1, s1: 6, life: 2.6, c: [0.9, 0.9, 0.92], a: 0.4, tile: 1 }) } } else if (e.k === 'cap') hear?.(e.side ? 'lost' : 'cap', null)
+    }
+  }
+
+  bump(p, k) { const d = this.camera.position.distanceTo(p); this.shake = Math.min(3.4, this.shake + k * 170 / (d + 60)) }
+
+  burnt(type) {
+    if (!this.burnMats.has(type)) { const m = assemble(type, { hi: false, quality: this.high ? 1 : 0 }).mat.clone(); const src = assemble(type, { hi: false, quality: this.high ? 1 : 0 }).mat; m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.defines = { ...src.defines }; const u = {}; for (const [k, q] of Object.entries(src.userData.u)) u[k] = { value: q.value }; u.uBurn = { value: 0.86 }; const orig = src.onBeforeCompile; m.onBeforeCompile = (sh, r) => { orig(sh, r); Object.assign(sh.uniforms, u) }; this.burnMats.set(type, m) }
+    return this.burnMats.get(type)
+  }
+
+  kill(e, hear) {
+    const v = this.units.get(e.u)
+    if (!v) return
+    const { fx } = this, u = v.u, m = v.m
+    const p = { x: u.x, y: u.y, z: u.z }
+    this.units.delete(e.u); this.scene.remove(v.ring)
+    const big = u.air ? (u.type === 'b2' ? 2.4 : 1.3) : u.cls === 'mlrs' || u.cls === 'sam' ? 1.9 : 1.55
+    fx.explode(p.x, p.y + (u.air ? 0 : 2), p.z, big, { air: u.air, snow: this.snow })
+    this.bump(p, big * 1.4); hear?.('kill', p)
+    if (!m.root.visible) { this.scene.remove(m.root); return }
+    const mat = this.burnt(u.type)
+    m.root.traverse((o) => { if (o.isMesh && o.material === m.mat) o.material = mat })
+    m.flame(0)
+    const w = { root: m.root, m, t: 0, x: p.x, y: p.y, z: p.z, k: u.air ? 1.2 : 1, burn: 38 + Math.random() * 25 }
+    if (u.air) { this.falling.push({ ...w, vx: Math.cos(u.h) * u.v * 0.75, vy: 4, vz: Math.sin(u.h) * u.v * 0.75, spin: (Math.random() - 0.5) * 5 }); return }
+    this.scenery.scorch(p.x, p.z, 15, 0.9)
+    if (m.turret && (u.cls === 'tank' || u.cls === 'ifv') && e.kind !== 'gun' && Math.random() < 0.55) {
+      // 탄약 유폭: 포탑이 솟구쳤다 떨어진다
+      const t = m.turret; this.scene.attach(t)
+      w.tur = { o: t, vx: (Math.random() - 0.5) * 12, vy: 17 + Math.random() * 9, vz: (Math.random() - 0.5) * 12, r: (Math.random() - 0.5) * 5 }
+    }
+    this.wrecks.push(w)
+    while (this.wrecks.length > (this.high ? 26 : 12)) { const o = this.wrecks.shift(); this.scene.remove(o.root); if (o.tur) this.scene.remove(o.tur.o) }
+  }
+
+  // ---- 매 프레임 ----
+  frame(dt, alpha, selected, camDt = dt) {
+    if (!this.ready) return
+    this.time += dt
+    const { fx, sim } = this
+    flameTick(this.time)
+    this.placeUnits(alpha, dt, selected)
+    // 미사일·포탄
+    for (const m of this.missiles.values()) {
+      const s = m.s
+      const now = sim.t - TICK + alpha * TICK
+      const k = Math.min(1, Math.max(0, (now - s.t0) / s.T))
+      const D = Math.hypot(s.tx - m.p0.x, s.tz - m.p0.z)
+      const p = m.o.position
+      const at = (q) => {
+        const x = mix(m.p0.x, s.tx, q), z = mix(m.p0.z, s.tz, q)
+        let y = mix(m.p0.y, s.ty, q)
+        if (s.kind === 'arc') y += 4 * q * (1 - q) * (70 + D * 0.42)
+        else if (s.kind === 'rocket') y += 4 * q * (1 - q) * (60 + D * 0.36)
+        else if (s.kind === 'bomb') return [mix(m.p0.x, s.tx, 1 - (1 - q) ** 1.25), mix(m.p0.y, s.ty, q ** 1.8), mix(m.p0.z, s.tz, 1 - (1 - q) ** 1.25)]
+        else if (m.vertical) { const l = Math.sin(Math.min(1, q * 1.15) * Math.PI) ** 0.8; const e = q * q * (3 - 2 * q); return [mix(m.p0.x, s.tx, e), mix(m.p0.y, s.ty, q) + l * (55 + D * 0.12), mix(m.p0.z, s.tz, e)] } else { const w = Math.sin(q * Math.PI); y += w * (s.kind === 'agm' ? 6 : s.kind === 'atgm' ? 9 + D * 0.03 : D * 0.05); return [x + Math.sin(q * 9 + m.seed) * w * 1.5, y, z + Math.cos(q * 8 + m.seed) * w * 1.5] }
+        return [x, y, z]
+      }
+      const a = at(k), b = at(Math.min(1, k + 0.012)), c = at(Math.max(0, k - 0.012))
+      p.set(a[0], a[1], a[2])
+      m.o.quaternion.setFromUnitVectors((this._x ??= V().set(1, 0, 0)), (this._t ??= V()).set(b[0] - c[0], b[1] - c[1], b[2] - c[2]).normalize())
+      const vis = m.show || p.distanceTo(this.camera.position) < 500
+      m.o.visible = vis
+      if (s.kind !== 'arc' && s.kind !== 'bomb' && vis) {
+        const L = p.distanceTo(m.last), step = this.high ? 3.2 : 8
+        const t = this._t
+        fx.flame(p.x - t.x * 4.2, p.y - t.y * 4.2, p.z - t.z * 4.2, 1.6)
+        const n = Math.min(24, Math.floor((L + m.acc) / step)); m.acc = (L + m.acc) - n * step
+        for (let i = 0; i < n; i += 1) { const q = (i + 0.5) / Math.max(1, n); fx.trail(mix(m.last.x, p.x, q) - t.x * 4, mix(m.last.y, p.y, q) - t.y * 4, mix(m.last.z, p.z, q) - t.z * 4, s.kind === 'rocket' || s.kind === 'sam' ? 1.25 : 0.85, s.kind === 'rocket' ? 4 : 2.8) }
+      }
+      m.last.copy(p)
+    }
+    // 잔해
+    for (const w of this.wrecks) {
+      w.t += dt
+      if (w.t < w.burn && Math.random() < dt * (this.high ? 11 : 5) * (1 - w.t / w.burn * 0.6)) fx.burn(w.x, w.y + 2.5, w.z, 1.15 * (1 - w.t / w.burn * 0.45), Math.sin(this.time * 0.13) + 0.6)
+      if (w.tur && !w.tur.rest) { const t = w.tur, o = t.o; t.vy -= 15 * dt; o.position.x += t.vx * dt; o.position.y += t.vy * dt; o.position.z += t.vz * dt; o.rotateX(t.r * dt); o.rotateZ(t.r * 0.6 * dt); if (Math.random() < dt * 30) fx.add(o.position.x, o.position.y, o.position.z, { s0: 1.5, s1: 6, life: 1.4, c: [0.1, 0.1, 0.1], a: 0.5 }); const g = sim.map.height(o.position.x, o.position.z); if (t.vy < 0 && o.position.y < g + 0.8) { o.position.y = g + 0.7; t.rest = true; fx.impact(o.position.x, g, o.position.z, 0.7, this.snow) } }
+    }
+    this.falling = this.falling.filter((w) => {
+      w.t += dt; w.vy -= 26 * dt; w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt
+      w.root.position.set(w.x, w.y, w.z); w.m.body.rotation.x += w.spin * dt; w.m.body.rotation.z = Math.atan2(w.vy, Math.hypot(w.vx, w.vz) + 1) * 0.8
+      fx.burn(w.x, w.y, w.z, 0.9, 0)
+      const g = sim.map.height(w.x, w.z)
+      if (w.y > g + 1) return true
+      fx.explode(w.x, g, w.z, 2, { snow: this.snow }); this.scenery.scorch(w.x, w.z, 24, 0.95); this.bump(w, 2)
+      w.root.position.y = g + 0.6; w.y = g; w.t = 0
+      this.wrecks.push(w)
+      return false
+    })
+    this.marks = this.marks.filter((q) => { q.t += dt; q.o.scale.setScalar(16 - q.t * 14); q.o.material.opacity = Math.max(0, 1 - q.t / 0.7); if (q.t > 0.7) { this.scene.remove(q.o); return false } return true })
+    this.moveCamera(camDt)
+    this.scenery.frame(this.camera, this.focus, this.time)
+    fx.frame(dt)
+    for (let i = 0; i < sim.zones.length; i += 1) { const z = sim.zones[i]; this.scenery.zoneC.value[i].lerp(z.own === 0 ? SIDE[0] : z.own === 1 ? SIDE[1] : SIDE[2], 0.08) }
+    this.scenery.zoneA.value = Math.min(0.85, 0.3 + this.cur.d / 900)
+    if (this.composer) this.composer.render(dt)
+    else this.renderer.render(this.scene, this.camera)
+  }
+
+  mark(x, z, color) { const o = new THREE.Mesh(this.selGeo, this.selMat.clone()); o.material.color.set(color); o.position.set(x, this.sim.map.height(x, z) + 1.2, z); this.scene.add(o); this.marks.push({ o, t: 0 }) }
+
+  moveCamera(dt) {
+    const c = this.cam, k = this.cur, m = this.sim.map
+    if (this.follow) { const v = this.units.get(this.follow); if (v) { c.x = v.x; c.z = v.z; this.fy = v.u.air ? v.y : v.y + 3; if (this.chase) c.yaw += wrap(v.u.h + (v.u.air ? 0 : v.u.tur * 0.6) - c.yaw) * Math.min(1, dt * 1.6) } else { this.follow = null; this.chase = false } }
+    c.d = Math.max(this.follow ? 20 : 34, Math.min(1500, c.d)); c.pitch = Math.max(0.1, Math.min(1.45, c.pitch))
+    c.x = Math.max(-HALF - 60, Math.min(HALF + 60, c.x)); c.z = Math.max(-HALF - 60, Math.min(HALF + 60, c.z))
+    if (this.follow) { const v = this.units.get(this.follow); if (v) { c.x = v.x; c.z = v.z } }
+    const s = 1 - Math.exp(-dt * (this.follow ? 9 : 8))
+    k.x += (c.x - k.x) * (this.follow ? 1 - Math.exp(-dt * 16) : s); k.z += (c.z - k.z) * (this.follow ? 1 - Math.exp(-dt * 16) : s); k.d += (c.d - k.d) * s; k.pitch += (c.pitch - k.pitch) * s; k.yaw += wrap(c.yaw - k.yaw) * s
+    const ty = this.follow ? this.fy : m.height(k.x, k.z) + 2
+    k.y += (ty - k.y) * (this.follow ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 5))
+    const cp = Math.cos(k.pitch)
+    const x = k.x - Math.cos(k.yaw) * cp * k.d, z = k.z - Math.sin(k.yaw) * cp * k.d
+    let y = k.y + Math.sin(k.pitch) * k.d
+    y = Math.max(y, m.height(x, z) + 3.5)
+    this.shake *= Math.exp(-dt * 5)
+    const q = this.shake * Math.min(1, k.d / 90)
+    this.camera.position.set(x + (Math.random() - 0.5) * q, y + (Math.random() - 0.5) * q, z + (Math.random() - 0.5) * q)
+    this.focus = (this._fo ??= V()).set(k.x, k.y, k.z)
+    this.camera.lookAt(this.focus)
+    this.camera.near = Math.max(0.6, k.d * 0.02); this.camera.updateProjectionMatrix()
+    this.camera.updateMatrixWorld()
+    // 그림자 범위는 보는 거리에 맞춘다
+    const R = Math.max(48, Math.min(700, k.d * 0.95)), sh = this.sun.shadow
+    if (Math.abs((this.sR ?? 0) - R) > R * 0.12) { this.sR = R; Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 2600 }); sh.camera.updateProjectionMatrix() }
+    const tx = this.sR * 2 / sh.mapSize.x * 6
+    const fwd = Math.min(260, k.d * 0.25)
+    const fx = Math.round((k.x + Math.cos(k.yaw) * fwd * (1 - k.pitch / 1.6)) / tx) * tx, fz = Math.round((k.z + Math.sin(k.yaw) * fwd * (1 - k.pitch / 1.6)) / tx) * tx
+    this.sun.target.position.set(fx, k.y, fz)
+    this.sun.position.set(fx, k.y, fz).addScaledVector(this.sunDir, 1300)
+    sh.normalBias = Math.max(0.05, this.sR / sh.mapSize.x * 2.4)
+  }
+}

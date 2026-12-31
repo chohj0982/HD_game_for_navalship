@@ -1,0 +1,106 @@
+// 무기 모델 조립: 형상(같은 기종끼리 공유) + 위장 재질 + 움직이는 부품(포탑·포신·궤도·회전날개·분사 화염)
+import * as THREE from 'three'
+import { paintMaterial } from './kit.js'
+import { GROUND } from './ground.js'
+import { AIR } from './air.js'
+import { UNITS } from './data.js'
+
+const cache = new Map()
+export function modelOf(id, hi) {
+  const key = `${id}:${hi}`
+  if (!cache.has(key)) {
+    const f = GROUND[id] ?? AIR[id]
+    const m = f(hi)
+    const box = new THREE.Box3()
+    const add = (g, o = [0, 0, 0]) => { if (!g) return; g.computeBoundingBox(); box.union(g.boundingBox.clone().translate(new THREE.Vector3(...o))) }
+    add(m.hull); add(m.gear?.[0]); if (m.turret) add(m.turret, m.tpos)
+    if (m.gun && m.turret && !m.vertical) add(m.gun, [m.tpos[0] + m.gpos[0], m.tpos[1] + m.gpos[1], 0])
+    m.box = box
+    m.tris = [m.hull, m.turret, m.gun, m.gear?.[0]].reduce((s, g) => s + (g ? g.attributes.position.count / 3 : 0), 0)
+    cache.set(key, m)
+  }
+  return cache.get(key)
+}
+
+const mats = new Map()
+export function matOf(id, quality) {
+  const key = `${id}:${quality}`
+  if (!mats.has(key)) mats.set(key, paintMaterial(UNITS[id].camo, { quality: Math.floor(quality) }))
+  return mats.get(key)
+}
+
+const flameMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  uniforms: { uT: { value: 0 }, uP: { value: 1 } },
+  vertexShader: 'varying vec2 vU; varying vec3 vN; varying vec3 vV; void main(){ vU=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-mv.xyz; gl_Position=projectionMatrix*mv; }',
+  fragmentShader: `uniform float uT,uP; varying vec2 vU; varying vec3 vN; varying vec3 vV;
+   void main(){ float t=vU.y; float f=pow(abs(dot(normalize(vN),normalize(vV))),1.4);
+    float d=.55+.45*cos(t*34.); float fl=.92+.08*sin(uT*90.+t*20.);
+    vec3 c=mix(vec3(1.5,1.2,1.25),vec3(1.7,.6,.2),smoothstep(0.,.75,t)); c+=vec3(1.1,.95,.9)*pow(d,6.)*(1.-t);
+    float a=pow(1.-t,1.5)*f*fl*uP; gl_FragColor=vec4(c*a,a); }`,
+})
+export const flameTick = (t) => { flameMat.uniforms.uT.value = t }
+const flameGeo = (() => { const g = new THREE.CylinderGeometry(0.04, 1, 1, 24, 12, true); g.rotateZ(Math.PI / 2); g.translate(-0.5, 0, 0); return g })()
+
+/** def id로 한 대를 조립. 반환: { root, turret, gun, setTravel, setFlame, tick, radius, midY } */
+export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
+  const m = modelOf(id, hi)
+  const mat = matOf(id, quality)
+  const root = new THREE.Group()
+  const body = new THREE.Group()
+  root.add(body)
+  const mesh = (g, parent, pos) => {
+    const o = new THREE.Mesh(g, mat)
+    o.castShadow = true
+    o.receiveShadow = true
+    if (pos) o.position.set(...pos)
+    parent.add(o)
+    return o
+  }
+  const out = { root, body, model: m, mat, spin: [], flames: [] }
+  mesh(m.hull, body)
+  if (m.gear) { out.gear = mesh(m.gear[0], body) }
+  if (m.turret) {
+    out.turret = new THREE.Group()
+    out.turret.position.set(...m.tpos)
+    body.add(out.turret)
+    mesh(m.turret, out.turret)
+  }
+  if (m.gun) {
+    out.gun = new THREE.Group()
+    out.gun.position.set(...m.gpos)
+    ;(out.turret ?? body).add(out.gun)
+    out.gunMesh = mesh(m.gun, out.gun)
+    out.gun.rotation.z = studio ? (m.elev ? 0.45 : m.rest ?? 0.02) : (m.rest ?? 0)
+  }
+  if (m.legs && studio) out.legs = mesh(m.legs, body)
+  for (const r of m.rotors ?? []) {
+    const o = mesh(r.geo, body, r.pos)
+    if (r.tilt) o.rotation.set(...r.tilt)
+    out.spin.push({ o, axis: r.axis, v: r.v })
+  }
+  if (m.nozzles && !studio) for (const [x, y, z, r, len] of m.nozzles) {
+    const f = new THREE.Mesh(flameGeo, flameMat)
+    f.position.set(x, y, z)
+    f.scale.set(len, r, r)
+    f.userData.len = len
+    body.add(f)
+    out.flames.push(f)
+  }
+  let dist = 0
+  const n = m.gear?.length ?? 1
+  out.travel = (d) => {
+    if (!m.gear) return
+    dist += d
+    const pitch = m.pitch ?? 0.17
+    out.gear.geometry = m.gear[(Math.floor(dist / pitch * n) % n + n) % n]
+  }
+  out.flame = (p) => { for (const f of out.flames) { f.visible = p > 0.05; f.scale.x = f.userData.len * (0.4 + p * 0.8) } }
+  out.tick = (dt) => { for (const s of out.spin) s.o.rotation[s.axis] += s.v * dt * (studio ? 0.12 : 1) }
+  const size = m.box.getSize(new THREE.Vector3())
+  out.radius = Math.max(size.x / 2, size.z / 2, size.y * 0.95, studio ? 4.6 : 0)
+  if (studio) body.position.set(-(m.box.min.x + m.box.max.x) / 2, m.stand ?? 0, 0)
+  out.midY = (studio ? (m.stand ?? 0) : 0) + (m.box.min.y + m.box.max.y) / 2
+  out.dispose = () => {}
+  return out
+}

@@ -1,0 +1,281 @@
+// 강철과 하늘: 화면 전환, 도감, 부대 편성, 작전 진행
+import './styles.css'
+import * as THREE from 'three'
+import { Studio } from './studio.js'
+import { World } from './world.js'
+import { Sim, TICK, report } from './sim.js'
+import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX } from './data.js'
+import { Hud } from './hud.js'
+import { classIcon } from './icons.js'
+import { thumbs, makeThumbs } from './thumbs.js'
+import { sfx, soundOn, setSound } from './sound.js'
+
+const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)]
+const ui = $('#ui'), view = $('#view'), labels = $('#labels'), loadBox = $('#load')
+const touch = matchMedia('(pointer:coarse)').matches
+
+// ---- 저장 ----
+const KEY = 'steel-sky-v1'
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', high: !touch, seen: false }
+try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
+save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
+if (!OPS[save.op]) save.op = 'first'
+if (!FOE_DECKS[save.foe]) save.foe = 'east'
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* 저장소 없음 */ } }
+
+// ---- 그리기 ----
+let renderer
+try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }) } catch {
+  ui.innerHTML = '<section class="title"><h1>강철과 하늘</h1><p>이 브라우저에서 3D(WebGL)를 켤 수 없어요. 최신 크롬, 사파리, 엣지에서 열어 주세요.</p></section>'
+  throw new Error('no webgl')
+}
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18
+
+let mode = 'studio', screen = 'title', scale = 1
+let studio = null, world = null, sim = null, hud = null, paused = false, speed = 1, acc = 0
+const size = { w: 0, h: 0 }
+const ratio = () => Math.min(devicePixelRatio || 1, save.high ? 1.75 : 1.4) * scale
+
+function studioArea() {
+  // 도감에서는 글 패널을 뺀 자리에 모델을 놓는다
+  if (screen !== 'armory') return [0, 0]
+  return size.w > 860 ? [310, 370] : size.h < 480 ? [0, 300] : [0, 0]
+}
+function resize() {
+  size.w = innerWidth; size.h = innerHeight
+  const pr = ratio()
+  renderer.setPixelRatio(pr); renderer.setSize(size.w, size.h, false)
+  if (mode === 'studio' && studio) {
+    studio.high = save.high; if (!save.high) studio.composer = null
+    studio.resize(size.w, size.h, pr)
+    const [l, r] = studioArea(), tall = size.w <= 860 && size.h >= 480, dy = tall ? size.h * (screen === 'armory' ? 0.21 : 0.17) : screen === 'armory' && size.h < 480 ? 34 : 0
+    const c = studio.camera
+    if (screen === 'title' && !tall) c.setViewOffset(size.w, size.h, -size.w * 0.16, 0, size.w, size.h)
+    else if (l || dy) c.setViewOffset(size.w, size.h, -(l - r) / 2, dy, size.w, size.h)
+    else c.clearViewOffset()
+    if (studio.unit) studio.frameTo(...pose())
+  }
+  if (mode === 'battle') world?.resize(size.w, size.h, pr)
+  hud?.resize(size.w, size.h)
+}
+addEventListener('resize', resize)
+const pose = () => {
+  const tall = size.w <= 860 && size.h >= 480
+  const wide = tall ? 0.98 : size.w <= 860 && screen === 'armory' ? 1.75 : screen === 'armory' ? (size.w > 860 ? size.w / Math.max(300, size.w - 680) : 1) : size.w > 860 ? 1.25 : 1
+  const air = UNITS[current]?.dom === 'air'
+  return [0.75, air ? 0.22 : 0.13, Math.min(2.3, wide * (screen === 'title' ? 0.95 : 0.88))]
+}
+
+// 느린 기기에서는 해상도를 스스로 낮춘다
+let slow = 0, frames = 0
+function adapt(ms) {
+  slow += ms; frames += 1
+  if (frames < 70 && slow < 5000) return
+  const avg = slow / frames; slow = frames = 0
+  if (avg > 34 && scale > 0.55) { scale = Math.max(0.55, scale * 0.82); resize() } else if (avg < 14 && scale < 1) { scale = Math.min(1, scale * 1.12); resize() }
+}
+
+let last = performance.now()
+function loop(now) {
+  requestAnimationFrame(loop)
+  const raw = now - last; last = now
+  const dt = Math.min(0.1, raw / 1000)
+  if (document.hidden) return
+  if (raw < 1500 && !loadBox.classList.contains('on')) adapt(raw)
+  if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
+    if (!paused && !sim.over) {
+      acc += dt * speed
+      let n = 0
+      while (acc >= TICK && n < 8) { hud.events(world.advance(hear)); acc -= TICK; n += 1 }
+      if (n === 8) acc = 0
+    }
+    world.frame(paused ? 0 : dt * (sim.over ? 0.5 : speed), Math.min(1, acc / TICK), hud.sel, dt)
+    hud.frame(dt)
+    if (sim.over && !ended) finish()
+  }
+}
+
+const hear = (name, p) => {
+  if (!p) return sfx(name)
+  const c = world.camera.position, d = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z)
+  sfx(name, Math.min(1, 1.15 / (1 + (d / 260) ** 1.5)))
+}
+
+// ---- 화면 ----
+let current = 'k2'
+function go(name) {
+  screen = name
+  document.body.dataset.screen = name
+  labels.innerHTML = ''
+  ui.scrollTop = 0
+  if (name !== 'battle' && mode === 'battle') { mode = 'studio'; hud?.dispose(); hud = null; world.clear(); sim = null; renderer.toneMappingExposure = 1.18 }
+  if (studio) studio.controls.enabled = mode === 'studio' && name !== 'plan'
+  screens[name]?.()
+  if (name !== 'battle') { if (studio?.unit && name === 'title') show('k2'); resize() }
+}
+function show(id) {
+  current = id
+  studio.show(id); studio.frameTo(...pose())
+  studio.controls.autoRotate = !matchMedia('(prefers-reduced-motion:reduce)').matches
+}
+
+const starRow = (n) => `<span class="stars" aria-label="별 ${n}개">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`
+const settings = () => `<div class="settings"><button id="q-btn" aria-pressed="${save.high}">그래픽: ${save.high ? '고품질' : '가볍게'}</button><button id="s-btn" aria-pressed="${soundOn()}">소리: ${soundOn() ? '켬' : '끔'}</button></div>`
+function bindSettings(redraw) {
+  $('#q-btn').onclick = () => { save.high = !save.high; scale = 1; keep(); resize(); redraw() }
+  $('#s-btn').onclick = () => { setSound(!soundOn()); redraw() }
+}
+
+const screens = {
+  title() {
+    const n = Object.values(save.stars).reduce((a, b) => a + b, 0)
+    ui.innerHTML = `<section class="title">
+      <h1>강철과 하늘</h1>
+      <p>전차와 자주포, 전투기와 헬기를 직접 골라 합동작전을 지휘하세요. 아홉 나라의 실제 무기 ${IDS.length}종이 실사 전장에서 움직입니다.</p>
+      <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button></div>
+      ${settings()}
+      <small>모은 별 ${n}/15 · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
+    </section>`
+    $('#play').onclick = () => { sfx('ui'); go('plan') }
+    $('#arm').onclick = () => { sfx('ui'); go('armory') }
+    bindSettings(screens.title)
+  },
+
+  armory() {
+    const st = screens.armory.state ??= { cls: 'all', nation: 'all', tags: true }
+    const list = () => IDS.filter((id) => (st.cls === 'all' || UNITS[id].cls === st.cls) && (st.nation === 'all' || UNITS[id].nation === st.nation))
+    ui.innerHTML = `<section class="armory">
+      <header><button id="back">처음으로</button><h2>무기 도감</h2><button id="tags" aria-pressed="${st.tags}">부위 이름</button></header>
+      <nav class="list"><div class="pick"><label>종류<select id="f-cls"><option value="all">전체</option>${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('')}</select></label>
+      <label>나라<select id="f-nat"><option value="all">전체</option>${Object.entries(NATIONS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('')}</select></label></div><div class="rows"></div></nav>
+      <article class="sheet"></article></section>`
+    const rows = $('.rows'), sheet = $('.sheet')
+    const drawList = () => {
+      const l = list()
+      rows.innerHTML = l.length ? l.map((id) => `<button data-id="${id}" aria-pressed="${id === current}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}</b><span>${NATIONS[UNITS[id].nation].name}</span></button>`).join('') : '<p>조건에 맞는 무기가 없어요. 다른 종류나 나라를 골라 보세요.</p>'
+    }
+    const drawSheet = () => {
+      const u = UNITS[current], c = CLASSES[u.cls]
+      const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom === 'land' ? '방어' : '은밀성', u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom === 'land' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
+      sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}</p><p>${u.note}</p>
+        <dl>${u.spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        <h4>게임에서의 성격</h4><p>${c.tip}</p><ul class="bars">${bars.map(([k, v]) => `<li><span>${k}</span><i><b style="width:${Math.max(4, v * 100)}%"></b></i></li>`).join('')}</ul>
+        <p class="arms">${u.weapons.map((w) => w.name).join(', ')}</p>
+        <a href="${u.src}" target="_blank" rel="noopener">제원 출처: 위키백과(영문)</a>`
+      labels.innerHTML = st.tags ? u.parts.map((p) => `<span>${p[1]}</span>`).join('') : ''
+    }
+    rows.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sfx('ui'); show(b.dataset.id); $$('button', rows).forEach((x) => x.setAttribute('aria-pressed', x === b)); drawSheet(); sheet.scrollTop = 0; b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }) }
+    $('#f-cls').value = st.cls; $('#f-nat').value = st.nation
+    $('#f-cls').onchange = (e) => { st.cls = e.target.value; drawList() }
+    $('#f-nat').onchange = (e) => { st.nation = e.target.value; drawList() }
+    $('#back').onclick = () => { sfx('ui'); go('title') }
+    $('#tags').onclick = (e) => { st.tags = !st.tags; e.currentTarget.setAttribute('aria-pressed', st.tags); drawSheet() }
+    show(current); drawList(); drawSheet()
+  },
+
+  plan() {
+    const op = OPS[save.op]
+    const cost = save.deck.map((id) => UNITS[id].cost)
+    const miss = [['tank', 'ifv'], ['sam', 'fighter']].map((k) => save.deck.some((id) => k.includes(UNITS[id].cls)))
+    const land = save.deck.some((id) => UNITS[id].dom === 'land')
+    const tip = !land ? '거점은 땅 위 부대만 점령할 수 있어요. 지상 무기를 하나 이상 넣으세요.' : !miss[0] ? '앞을 막아 줄 전차나 보병전투차가 없어요.' : !miss[1] ? '적 항공기를 막을 방공이나 전투기가 없어요.' : `평균 보급 ${(cost.reduce((a, b) => a + b, 0) / cost.length).toFixed(1)} · 지상 ${save.deck.filter((id) => UNITS[id].dom === 'land').length}종, 공중 ${save.deck.filter((id) => UNITS[id].dom === 'air').length}종`
+    const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어' }
+    ui.innerHTML = `<section class="plan">
+      <header><button id="back">처음으로</button><h2>작전 준비</h2></header>
+      <div class="ops">${Object.entries(OPS).map(([k, o]) => `<button data-op="${k}" aria-pressed="${k === save.op}" class="${o.sky}"><b>${o.name}</b><span>${kinds[o.kind]} · 난도 ${o.difficulty}</span>${starRow(save.stars[k] ?? 0)}</button>`).join('')}</div>
+      <div class="brief"><div><h3>${op.name}</h3><p>${op.text}</p><p>${op.tip}</p></div>
+        <div class="set"><label>상대<select id="foe">${Object.entries(FOE_DECKS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></label>
+        <label class="tick"><input type="checkbox" id="easy" ${save.easy ? 'checked' : ''}>쉬운 난도 (적 증원과 명중률이 줄어요)</label></div>
+        <button class="main" id="start" ${land ? '' : 'disabled'}>출격</button></div>
+      <div class="deck"><h3>내 부대 <em>${save.deck.length}/${DECK_MAX}</em></h3><p>${tip}</p>
+        <div class="pre">${Object.entries(PRESETS).map(([k, p]) => `<button data-pre="${k}" aria-pressed="${p.ids.join() === save.deck.join()}">${p.name}</button>`).join('')}</div>
+        ${Object.entries(CLASSES).map(([k, c]) => `<div class="group"><h4><img alt="" src="${classIcon(k)}">${c.name}</h4><div>${IDS.filter((id) => UNITS[id].cls === k).map((id) => `<button class="card" data-id="${id}" aria-pressed="${save.deck.includes(id)}" title="${c.tip}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(k)}"><b>${UNITS[id].name}</b><em>${UNITS[id].cost}</em></button>`).join('')}</div></div>`).join('')}
+      </div></section>`
+    $('#back').onclick = () => { sfx('ui'); go('title') }
+    $('#foe').value = save.foe; $('#foe').onchange = (e) => { save.foe = e.target.value; keep() }
+    $('#easy').onchange = (e) => { save.easy = e.target.checked; keep() }
+    const again = () => { const y = ui.scrollTop; keep(); screens.plan(); ui.scrollTop = y }
+    $('.ops').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.op = b.dataset.op; again() } }
+    $('.pre').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.deck = [...PRESETS[b.dataset.pre].ids]; again() } }
+    $('.deck').addEventListener('click', (e) => {
+      const b = e.target.closest('.card'); if (!b) return
+      const id = b.dataset.id
+      if (save.deck.includes(id)) save.deck = save.deck.filter((x) => x !== id)
+      else if (save.deck.length < DECK_MAX) save.deck = [...save.deck, id].sort((a, c) => IDS.indexOf(a) - IDS.indexOf(c))
+      else return toast(`부대는 ${DECK_MAX}종까지예요. 하나를 빼고 다시 골라 주세요.`)
+      sfx('ui'); again()
+    })
+    $('#start').onclick = () => { sfx('call'); battle() }
+  },
+}
+
+function toast(text) { const t = document.createElement('p'); t.className = 'toast'; t.role = 'status'; t.textContent = text; document.body.append(t); setTimeout(() => t.remove(), 2600) }
+
+function placeLabels() {
+  const u = studio.unit, list = labels.children
+  if (!list.length || !u) return
+  const v = new THREE.Vector3(), parts = UNITS[current].parts
+  const used = []
+  for (let i = 0; i < list.length; i += 1) {
+    v.set(...parts[i][2]); v.y -= u.model.stand ?? 0; u.body.localToWorld(v); v.project(studio.camera)
+    const x = (v.x + 1) / 2 * size.w; const y0 = (1 - v.y) / 2 * size.h; let y = y0
+    const left = x < size.w / 2 + (studioArea()[0] - studioArea()[1]) / 2
+    for (let k = 0; k < 6; k += 1) if (used.some((q) => Math.abs(q[1] - y) < 26 && Math.abs(q[0] - x) < 170)) y += 26
+    used.push([x, y])
+    list[i].className = left ? 'l' : ''
+    list[i].style.setProperty('--dy', `${y0 - y}px`)
+    list[i].style.transform = `translate(${x}px,${y}px)`
+  }
+}
+
+// ---- 전투 ----
+let ended = false
+async function battle(seed = Math.floor(Math.random() * 9999)) {
+  const op = OPS[save.op]
+  loadBox.hidden = false
+  loadBox.innerHTML = `<div><h2>${op.name}</h2><p>${op.text}</p><p>${op.tip}</p><span>전장을 펼치고 있어요</span></div>`
+  loadBox.classList.add('on')
+  await new Promise((ok) => setTimeout(ok, 60))
+  hud?.dispose(); hud = null
+  if (!world || world.high !== save.high) { world?.clear(); world = new World(renderer, { high: save.high }) }
+  sim = new Sim({ op: save.op, deck: save.deck, foeDeck: FOE_DECKS[save.foe].ids, seed, easy: save.easy })
+  ended = false; paused = false; speed = 1; acc = 0
+  try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
+  mode = 'battle'; go('battle')
+  hud = new Hud({ ui, view, over: $('#over'), world, sim, touch, thumbs, first: save.op === 'first' && !save.seen, control: { get paused() { return paused }, pause(v) { paused = v ?? !paused }, get speed() { return speed }, setSpeed(v) { speed = v }, quit: () => go('plan'), restart: () => battle() } })
+  resize()
+  world.sync(); world.prune(); world.frame(0.016, 1, hud.sel)
+  loadBox.classList.remove('on'); setTimeout(() => { loadBox.hidden = true }, 500)
+}
+
+function finish() {
+  ended = true
+  const r = report(sim)
+  sfx(r.win ? 'win' : 'lose')
+  if (r.win) { save.stars[save.op] = Math.max(save.stars[save.op] ?? 0, r.stars) }
+  save.seen = true; keep()
+  const ids = Object.keys(OPS), next = ids[ids.indexOf(save.op) + 1]
+  const mvp = r.best ? UNITS[r.best].name : '없음'
+  setTimeout(() => {
+    if (mode !== 'battle' || !hud) return
+    const why = r.win ? { conquest: '거점을 지켜 점수에서 앞섰어요.', strike: '방공 진지를 모두 부쉈어요.', defend: '사령부를 끝까지 지켰어요.' }[sim.op.kind] : { conquest: '거점 점수에서 밀렸어요. 보병전투차로 빈 거점부터 빠르게 차지해 보세요.', strike: '시간 안에 방공 진지를 다 부수지 못했어요. 무인기로 찾고 로켓과 자주포로 먼저 두드려 보세요.', defend: '사령부가 무너졌어요. 길목에 전차를 세우고 뒤에서 자주포로 받쳐 보세요.' }[sim.op.kind]
+    const el = document.createElement('section'); el.className = 'result'; el.role = 'dialog'
+    el.innerHTML = `<div><h2>${r.win ? '작전 성공' : '작전 실패'}</h2>${starRow(r.stars)}<p>${why}</p>
+      <dl><div><dt>부순 적</dt><dd>${r.kills}</dd></div><div><dt>잃은 부대</dt><dd>${r.lost}</dd></div><div><dt>걸린 시간</dt><dd>${Math.floor(r.time / 60)}분 ${Math.floor(r.time % 60)}초</dd></div><div><dt>가장 많이 부른 무기</dt><dd>${mvp}</dd></div></dl>
+      <div class="go">${r.win && next ? '<button class="main" id="next">다음 작전</button><button id="again">다시 하기</button>' : '<button class="main" id="again">다시 하기</button>'}<button id="plan">부대 고치기</button></div></div>`
+    ui.append(el)
+    $('#again').onclick = () => battle()
+    $('#plan').onclick = () => go('plan')
+    if ($('#next')) $('#next').onclick = () => { save.op = next; keep(); go('plan') }
+    $('.main', el).focus({ preventScroll: true })
+  }, 1600)
+}
+
+// ---- 시작 ----
+studio = new Studio(renderer, { high: save.high })
+go('title')
+requestAnimationFrame(loop)
+studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready') })
+  .then(() => makeThumbs((id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
+window.steelSky = { get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
