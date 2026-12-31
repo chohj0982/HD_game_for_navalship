@@ -60,7 +60,7 @@ export class Fx {
     this.p.push({ x, y, z, vx: 0, vy: 0, vz: 0, s0: 1, s1: 3, life: 1, t: 0, r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.5, tile: 0, add: 0, c: [0.5, 0.5, 0.5], a: 0.6, drag: 0.6, g: 0, delay: 0, ...o })
   }
 
-  light(x, y, z, p, d) { const l = this.lights.reduce((a, b) => (a.t / a.d > b.t / b.d ? a : b)); l.l.position.set(x, y, z); l.p = p; l.d = d; l.t = 0 }
+  light(x, y, z, p, d) { const l = this.lights.reduce((a, b) => (a.t / a.d > b.t / b.d ? a : b)); l.l.position.set(x, y, z); l.p = p * 0.42; l.d = d; l.t = 0 }
   flash(x, y, z, s) { this.add(x, y, z, { tile: 3, add: 1, s0: s, s1: s * 1.6, life: 0.1, c: [9, 6.2, 3.2], a: 1 }) }
 
   muzzle(p, d, k = 1) {
