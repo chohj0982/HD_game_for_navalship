@@ -15,7 +15,7 @@ test('무기 자료: 모두 나라·병종·공개 제원·출처가 있다', ()
     assert.ok(NATIONS[u.nation] && CLASSES[u.cls], id)
     assert.ok(u.spec.length >= 3 && u.note && u.parts.length >= 1, id)
     assert.match(u.src, /^https:\/\/(en\.wikipedia\.org\/wiki|missilethreat\.csis\.org)\//)
-    assert.ok(u.weapons.length && u.weapons.every((w) => w.range > 0 && w.ammo > 0), id)
+    assert.ok((u.weapons.length || ['recon', 'uav'].includes(u.cls)) && u.weapons.every((w) => w.range > 0 && w.ammo > 0), id)
   }
   for (const d of [...Object.values(PRESETS), ...Object.values(FOE_DECKS)]) assert.ok(d.ids.length <= DECK_MAX && d.ids.every((id) => UNITS[id]))
 })

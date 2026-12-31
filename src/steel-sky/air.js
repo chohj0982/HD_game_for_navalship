@@ -130,7 +130,7 @@ function wing(b, L, pts, surf) {
       const [z0, a0, c0] = pts.at(-2), [z1] = pts.at(-1)
       const seam = (u0, u1, k) => {
         const q = (u, side) => { const z = lerp(z0, z1, u), p = foilAt(pts, L, z, k, side); return [p.x, p.y + side * 0.002, s * z] }
-        for (const side of [1, -1]) b.tube([q(u0, side), q((u0 + u1) / 2, side), q(u1, side)], 0.009, S.dark, 4)
+        for (const side of [1, -1]) b.tube([q(u0, side), q((u0 + u1) / 2, side), q(u1, side)], b.small ? 0.003 : 0.009, S.dark, 4)
       }
       seam(0.04, 0.5, 0.78); seam(0.54, 0.9, 0.78); if (c0 - a0 > 2.4) seam(0.05, 0.94, 0.09)
     }
@@ -144,7 +144,7 @@ function fin(b, L, { r, t, z = 0, y, h, cant = 0, th = 0.045, surf = S.skin, twi
     const sec = (u, k = 1) => { const d0 = lerp(r[0], t[0], u), d1 = lerp(r[1], t[1], u); return { p: [L / 2 - d0, y + dy * h * u, s * z + dz * h * u], c: (d1 - d0) * k, t: th } }
     foil(b, [sec(0), sec(0.5), sec(1)], nrm, surf)
     if (cap && b.hi) foil(b, [sec(0.93, 1.005), sec(1.004)].map((q) => ({ ...q, p: [q.p[0] + 0.01, q.p[1], q.p[2]], t: th * 1.06 })), nrm, S.radome)
-    if (b.hi) { const a = sec(0.06), e = sec(0.86); const px = (q) => q.p[0] - q.c * 0.72; const A = [px(a), a.p[1], a.p[2]], B = [px(e), e.p[1], e.p[2]]; b.tube([A, B], 0.012 + th * 0.55, S.dark, 1) }
+    if (b.hi) { const a = sec(0.06), e = sec(0.86); const px = (q) => q.p[0] - q.c * 0.72; const A = [px(a), a.p[1], a.p[2]], B = [px(e), e.p[1], e.p[2]]; b.tube([A, B], b.small ? 0.004 + th * 0.12 : 0.012 + th * 0.55, S.dark, 1) }
   }
   if (twin) both(one)
   else one(0)
@@ -712,3 +712,5 @@ function mq9(hi, { L = 11, span = 10 } = {}) {
 }
 
 export const AIR = { f15k, f15j, kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, mig29, mig21, su25, b2, mq9, saet9: (hi) => mq9(hi, { L: 9.6, span: 10.5 }), md500, ah64, ka52, ...HELIS }
+/** 다른 기체 모음(recon/recon-air.js)이 같은 부품으로 짓도록 내보낸다 */
+export { ring, stations, body, duct, foil, wing, wingAt, fin, hood, nozzle, pylon, legs, probes, G as TINT, lerp }

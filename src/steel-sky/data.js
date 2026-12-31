@@ -2,6 +2,7 @@
 // 게임 거리·속도·명중률은 전장 크기(2.4km)에 맞춘 단순화이며 실제 성능이 아니다.
 import { SHIPS } from './ships-data.js'
 import { TROOPS, LIFT } from './troops-data.js'
+import { RECON_UNITS, RECON_ARMIES } from './recon/recon-data.js'
 
 const W = 'https://en.wikipedia.org/wiki/'
 
@@ -16,6 +17,7 @@ export const NATIONS = {
   ru: { name: '러시아', short: 'RUS', colors: ['#f2f2f2', '#2c50a4', '#c93636'] },
   cn: { name: '중국', short: 'CHN', colors: ['#c9302c', '#c9302c', '#eac23c'] },
   kp: { name: '북한', short: 'PRK', colors: ['#2a4b9b', '#c22b3a', '#2a4b9b'] },
+  tr: { name: '튀르키예', short: 'TUR', colors: ['#c8262f', '#f4f4f4', '#c8262f'] },
   br: { name: '브라질', short: 'BRA', colors: ['#1f9447', '#f2cf2f', '#23407f'] },
 }
 
@@ -35,6 +37,7 @@ export const CLASSES = {
   lhd: { name: '상륙함', dom: 'sea', tip: '해안 가까이 멈추면 상륙정이 전차와 장갑차를 싣고 해변으로 달려가요. 호위함과 함께 움직이세요.' },
   sub: { name: '잠수함', dom: 'sea', tip: '적 소나 가까이 가기 전에는 보이지 않아요. 어뢰 두 발이면 큰 배도 흔들려요.' },
   craft: { name: '상륙정', dom: 'sea', tip: '상륙함이 내보내는 배. 부대를 내려놓고 돌아가요.' },
+  recon: { name: '정찰기·조기경보기', dom: 'air', tip: '하늘의 눈. 조기경보기는 멀리서 적기를 찾고, 전자정찰기는 방공을, 초계기는 잠수함을 찾아내요. 전선 뒤에 띄우세요.' },
   uav: { name: '무인기', dom: 'air', tip: '높이 떠서 넓게 보여 주는 눈. 자주포의 표적을 찾아 줘요.' },
 }
 
@@ -356,6 +359,7 @@ export const UNITS = {
   ...TROOPS, ...LIFT,
   ...SHIPS,
 }
+Object.assign(UNITS, RECON_UNITS)
 for (const [id, u] of Object.entries(UNITS)) u.id = id
 export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
@@ -393,8 +397,9 @@ export const ARMIES = {
   tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'mig29', 'ah64', 'mq9', 'kilo'] },
   sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
+for (const [n, ids] of Object.entries(RECON_ARMIES)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids]
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
-export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing'], us: ['perry', 'spruance', 'iowa'] }
+export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing'], us: ['perry', 'spruance', 'iowa', 'sr71'] }
 export function armyDeck(n, sea = true, old = false) {
   const ids = [...ARMIES[n].ids, ...(old ? OLD[n] ?? [] : [])], ally = []
   const east = ['ru', 'cn', 'in', 'kp'].includes(n)

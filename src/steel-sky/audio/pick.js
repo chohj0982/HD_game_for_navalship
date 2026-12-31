@@ -82,6 +82,9 @@ const WHEEL = new Set(['himars', 'chunmoo', 'vbci', 'btr80a', 'caesar', 'pantsir
 export function engineOf(type, cls) {
   if (cls === 'heli' || cls === 'thel') return { id: 'heli_l', g: 0.62, r: 150, rate: Math.min(1.7, (ROTOR[type] ?? 17) / 13), idle: 1, top: 1.03 }
   if (cls === 'fighter' || cls === 'strike') return type === 'b2' || type === 'a10' ? { id: 'jet_l', g: 0.6, r: 170, rate: type === 'b2' ? 0.8 : 1.05, idle: 1, top: 1 } : { id: 'after_l', g: 0.72, r: 230, rate: 1, idle: 1, top: 1 }
+  if (type === 'sr71') return { id: 'after_l', g: 0.72, r: 260, rate: 0.9, idle: 1, top: 1 }
+  if (['p3c', 'e2d', 'kj500'].includes(type)) return { id: 'prop_l', g: 0.6, r: 170, rate: type === 'e2d' ? 1.05 : 0.95, idle: 1, top: 1 }
+  if (cls === 'recon' || ['rq4', 'saet4', 'rq170', 'wz7'].includes(type)) return { id: 'jet_l', g: cls === 'recon' ? 0.55 : 0.38, r: 170, rate: 0.85, idle: 1, top: 1 }
   if (cls === 'uav') return { id: 'buzz_l', g: 0.3, r: 70, rate: 1, idle: 1, top: 1 }
   if (cls === 'craft') return { id: 'prop_l', g: 0.6, r: 130, rate: 0.92, idle: 0.7, top: 1.1 }
   if (cls === 'dd' || cls === 'lhd' || cls === 'sub') return { id: 'ship_l', g: cls === 'sub' ? 0.16 : 0.42, r: 120, rate: cls === 'lhd' ? 0.85 : 1, idle: 0.75, top: 1.1 }
