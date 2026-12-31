@@ -122,10 +122,11 @@ export class WorldMap {
     const ks = [-360, 0, 360].filter((k) => 375 + k > L && k < R), near = Math.min(1, Math.max(0, (z - 9) / 22))
     const hue = regs.map((_, i) => this.color(i))
     const owner = (i) => (war ? war.reg[i].own : REGIONS[i].nat), sideOf = (i) => (war && war.reg[i].on ? war.nat[war.reg[i].own].side : -2)
+    // 날짜변경선을 넘는 땅이 이웃 그림에 덮이지 않게 바탕을 먼저 다 깐다
+    if (this.im.complete && this.im.naturalWidth) for (const k of ks) { g.setTransform(z * r, 0, 0, z * r, (k - L) * z * r, -T * z * r); g.imageSmoothingQuality = 'high'; g.drawImage(this.im, 0, 0, 360, H) }
     for (const k of ks) {
       g.setTransform(z * r, 0, 0, z * r, (k - L) * z * r, -T * z * r)
       const vis = (b) => b[2] + k > L && b[0] + k < R && b[3] > T && b[1] < B
-      if (this.im.complete && this.im.naturalWidth) { g.imageSmoothingQuality = 'high'; g.drawImage(this.im, 0, 0, 360, H) }
       // 가까이서는 그림의 흐린 해안을 땅 모양으로 덮는다
       for (let i = 0; i < regs.length; i += 1) {
         const q = regs[i]; if (!q.some || !vis(q.box)) continue
