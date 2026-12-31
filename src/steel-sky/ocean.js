@@ -53,7 +53,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
     uniforms: u, defines: high ? { MIRROR: 1 } : {},
     vertexShader: `uniform float uT,uSea,uE; uniform vec2 uO; uniform sampler2D uDep; varying vec3 vP; varying vec2 vB; varying float vD;
       float dep(vec2 p){ vec2 q=(p+uE)/(2.*uE); vec2 e=step(vec2(0.),q)*step(q,vec2(1.)); return mix(-30.,textureLod(uDep,clamp(q,0.,1.),0.).r,e.x*e.y); }
-      void main(){ vec2 b=position.xz+uO; vB=b; float d=dep(b); vD=d; float sh=uSea*(.12+.88*smoothstep(-1.,-16.,d)); float foot=length(position.xz)*.0185; vec3 p=vec3(b.x,0.,b.y);
+      void main(){ vec2 b=position.xz+uO; vB=b; float d=dep(b); vD=d; float sh=uSea*(.12+.88*(1.-smoothstep(-16.,-1.,d))); float foot=length(position.xz)*.0185; vec3 p=vec3(b.x,0.,b.y);
        #define W(KK,AA,WW,DX,DZ,LL,II) { float f=KK*(DX*b.x+DZ*b.y)-WW*uT; float m=(1.-smoothstep(.18*LL,.5*LL,foot))*AA*sh; p.y+=m*cos(f); p.x-=m*.75*DX*sin(f); p.z-=m*.75*DZ*sin(f); }
        ${wv}
        #undef W
@@ -68,7 +68,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
       float cell(vec2 p){ vec2 i=floor(p),f=fract(p); float m=1.; for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=vec2(x,y); vec2 o=vec2(hh(i+g),hh(i+g+7.7)); o=.5+.4*sin(uT*.7+6.28*o); m=min(m,length(g+o-f)); } return m; }
       void main(){
        vec3 V=cameraPosition-vP; float dist=length(V); V/=dist; float foot=dist*.0011/max(.12,V.y); vec2 b=vB;
-       float sh=uSea*(.12+.88*smoothstep(-1.,-16.,vD)); vec3 dx=vec3(1.,0.,0.),dz=vec3(0.,0.,1.); float J=0.;
+       float sh=uSea*(.12+.88*(1.-smoothstep(-16.,-1.,vD))); vec3 dx=vec3(1.,0.,0.),dz=vec3(0.,0.,1.); float J=0.;
        #define W(KK,AA,WW,DX,DZ,LL,II) { float f=KK*(DX*b.x+DZ*b.y)-WW*uT; float m=(1.-smoothstep(.18*LL,.5*LL,foot))*AA*sh*KK; float sf=sin(f),cf=cos(f); dx+=vec3(-.75*m*DX*DX*cf,-m*DX*sf,-.75*m*DX*DZ*cf); dz+=vec3(-.75*m*DX*DZ*cf,-m*DZ*sf,-.75*m*DZ*DZ*cf); }
        ${wv}
        #undef W
@@ -80,7 +80,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
        float dN=max(dot(N,V),0.); float rough=clamp(foot*.35,0.,.5); float F=.02+.98*pow(1.-max(dN,.06+rough*.12),5.);
        vec3 Rv=reflect(-V,N); Rv.y=abs(Rv.y)+.012+rough*.09; Rv=normalize(Rv); vec3 refl=min(skyc(Rv),vec3(1.5));
        #ifdef MIRROR
-        vec4 c4=uRM*vec4(vP.x,0.,vP.z,1.); vec2 uvr=c4.xy/c4.w+N.xz*(.035+.05*smoothstep(400.,40.,dist)); vec4 mir=texture2D(uRef,clamp(uvr,.002,.998)); refl=mix(refl,min(mir.rgb,vec3(3.)),clamp(mir.a,0.,1.));
+        vec4 c4=uRM*vec4(vP.x,0.,vP.z,1.); vec2 uvr=c4.xy/c4.w+N.xz*(.035+.05*(1.-smoothstep(40.,400.,dist))); vec4 mir=texture2D(uRef,clamp(uvr,.002,.998)); refl=mix(refl,min(mir.rgb,vec3(3.)),clamp(mir.a,0.,1.));
        #endif
        float dl=max(uSun.y,0.); float dp=max(0.,-vD+.35*nn(b*.1)); vec3 body=mix(uShal*1.5,uShal,smoothstep(0.,3.,dp)); body=mix(body,uDeep,smoothstep(1.,15.,dp)); body*=(.55+dl*1.1)*uDay*uSunI*.27;
        float sss=pow(max(dot(-V,normalize(uSun+vec3(0.,-.15,0.))),0.),3.)*smoothstep(-.1,.9,vP.y); body+=uShal*sss*.9*uSunI*.2; body+=uShal*.16*max(0.,vP.y)*uDay;
@@ -94,7 +94,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
         float lace=smoothstep(.3,.7,nn(fw*1.1)),lace2=nn(fw*3.3);
        #endif
         float fz=nn(fw*2.6)*.55+nn(fw*7.)*.45; float tex=mix(clamp(lace*.42+lace2*.34+fz*.62-.12,0.,1.),.55,smoothstep(150.,520.,dist));
-       float cap=smoothstep(.62,.36,J)*smoothstep(.45,.8,gust)*uSea; float foam=cap*tex*.9;
+       float cap=(1.-smoothstep(.36,.62,J))*smoothstep(.45,.8,gust)*uSea; float foam=cap*tex*.9;
        float shore=smoothstep(-3.4,.05,vD); float ph=vD*2.1+uT*.55+nn(b*.05)*5.; float band=pow(.5+.5*sin(ph),5.)*smoothstep(-3.2,-.6,vD); foam=max(foam,(band*.85+smoothstep(-.55,.1,vD))*(.35+.9*tex)*step(-20.,vD)*shore);
        for(int i=0;i<${SEA};i++){ if(i>=uSn) break; vec4 s=uS[i],s2=uS2[i]; vec2 d=b-s.xy; float cs=cos(s.z),sn=sin(s.z); vec2 l=vec2(d.x*cs+d.y*sn,-d.x*sn+d.y*cs); float v=s.w,Le=s2.x*.5,B=s2.y*.5; if(abs(l.y)>Le*2.4+40.||l.x>Le+20.||l.x<-Le-v*46.) continue;
         float ay=abs(l.y), back=max(0.,Le-l.x), aft=max(0.,-Le*.92-l.x); float k=clamp(v/9.,0.,1.4); float wob=(nn(b*.09)-.5)*3.;
@@ -106,7 +106,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
        foam=clamp(foam,0.,.96); vec3 fc=(vec3(.62,.66,.68)*uDay+uSunC*.12)*(.42+.5*dl*uSunI*.55); c=mix(c,fc,foam);
        vec3 zc=vec3(0.); float za=0.; for(int i=0;i<5;i++){ float ql=length(b-uZ[i].xy); float e=max(1.3,fwidth(ql)*1.5); float ll=1.-smoothstep(e*.6,e*1.4,abs(ql-uZ[i].z)); za=max(za,ll); zc=mix(zc,uZC[i],step(.001,ll)); } c=mix(c,zc,za*uZA*.7);
        float fg=1.-exp(-dist*dist*uDen*uDen); vec3 hz=mix(uFog,skyc(normalize(vec3(-V.x,.02,-V.z))),.35); c=mix(c,hz,fg);
-       float al=smoothstep(.12,-.32,vD); gl_FragColor=vec4(c,mix(1.,.0,1.-al)); if(gl_FragColor.a<.02) discard;
+       float al=(1.-smoothstep(-.32,.12,vD)); gl_FragColor=vec4(c,mix(1.,.0,1.-al)); if(gl_FragColor.a<.02) discard;
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
       }`,
