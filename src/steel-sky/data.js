@@ -4,6 +4,7 @@ import { SHIPS } from './ships-data.js'
 import { TROOPS, LIFT } from './troops-data.js'
 import { RECON_UNITS, RECON_ARMIES } from './recon/recon-data.js'
 import { MORE_UNITS, MORE_ARMIES } from './more/more-data.js'
+import { SPECIAL_UNITS, SPECIAL_ARMIES, SPECIAL_OLD, ESCORT } from './special/special-data.js'
 
 const W = 'https://en.wikipedia.org/wiki/'
 
@@ -28,6 +29,7 @@ export const CLASSES = {
   ifv: { name: '보병전투차', dom: 'land', tip: '거점을 두 배 빠르게 점령하고, 헬기도 쏠 수 있어요. 장갑은 얇아요.' },
   spg: { name: '자주포', dom: 'land', tip: '산 너머로 쏘는 곡사포. 아군이 적을 발견해 주어야 정확해요.' },
   mlrs: { name: '다연장로켓', dom: 'land', tip: '한 번에 넓은 곳을 쓸어 버려요. 재장전이 길고 쏘면 위치가 드러나요.' },
+  guard: { name: '의전·경호 차량', dom: 'land', tip: '빠르지만 장갑이 얇아요. 의전 차량은 무기가 없으니 경호 SUV와 특전대가 앞뒤를 지켜야 해요.' },
   tbm: { name: '탄도미사일', dom: 'land', tip: '전장 끝까지 닿는 한 방. 적 요격미사일이 막을 수 있으니 방공부터 지치게 하세요.' },
   sam: { name: '방공', dom: 'land', tip: '비행기와 헬기를 막아요. 지상 공격에는 무력하니 전차 뒤에 두세요.' },
   fighter: { name: '전투기', dom: 'air', tip: '하늘을 잡는 기체. 적기를 먼저 떨어뜨리면 공습과 헬기가 자유로워져요.' },
@@ -362,7 +364,7 @@ export const UNITS = {
   ...TROOPS, ...LIFT,
   ...SHIPS,
 }
-Object.assign(UNITS, RECON_UNITS, MORE_UNITS)
+Object.assign(UNITS, RECON_UNITS, MORE_UNITS, SPECIAL_UNITS)
 for (const [id, u] of Object.entries(UNITS)) u.id = id
 export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
@@ -400,9 +402,9 @@ export const ARMIES = {
   tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'mig29', 'ah64', 'mq9', 'kilo'] },
   sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
-for (const list of [RECON_ARMIES, MORE_ARMIES]) for (const [n, ids] of Object.entries(list)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids.filter((id) => UNITS[id])]
+for (const list of [RECON_ARMIES, MORE_ARMIES, SPECIAL_ARMIES]) for (const [n, ids] of Object.entries(list)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids.filter((id) => UNITS[id])]
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
-export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing', 'f4e'], us: ['perry', 'spruance', 'iowa', 'sr71'] }
+export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing', 'f4e', ...SPECIAL_OLD.kr], us: ['perry', 'spruance', 'iowa', 'sr71', ...SPECIAL_OLD.us] }
 export function armyDeck(n, sea = true, old = false) {
   const ids = [...ARMIES[n].ids, ...(old ? OLD[n] ?? [] : [])], ally = []
   const east = ['ru', 'cn', 'in', 'kp'].includes(n)
@@ -437,6 +439,7 @@ export const OPS = {
     text: '노을 속 사령부로 몰려오는 기갑 파도를 8분 동안 막아 내세요.', tip: '언덕 뒤 헬기와 자주포로 뭉친 적을 먼저 깎아 내세요.' },
   total: { name: '설원 결전', kind: 'conquest', sky: 'winter', seed: 88, time: 900, goal: 800, start: 100, income: 1.7, foe: 1.35, zones: 5, difficulty: 4,
     text: '모든 전력을 쏟아붓는 합동작전. 하늘과 땅을 함께 잡아야 이겨요.', tip: '전투기로 제공권을 먼저 잡으면 공격기와 헬기가 살아나요.' },
+  escort: ESCORT,
   landing: { name: '상륙작전', kind: 'landing', sky: 'fire', seed: 72, time: 900, start: 80, income: 1.75, foe: 0.8, zones: 4, sea: 'west', nations: true, difficulty: 3,
     text: '함대가 해안을 두드리는 사이 상륙정과 상륙장갑차가 해변으로 달려요. 뭍의 거점 네 곳을 모두 차지하면 승리.', tip: '구축함으로 해안 방공과 포를 먼저 부수고, 상륙함을 해변 700m 앞에 세우세요.' },
   war: { name: '총력전', kind: 'war', sky: 'field', seed: 95, time: 1200, goal: 1000, start: 130, income: 2.4, foe: 1, zones: 5, sea: 'south', nations: true, difficulty: 4,

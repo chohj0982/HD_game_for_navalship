@@ -104,9 +104,18 @@ const DEF = {
   romeo: { L: 76.6, B: 6.7, nose: 8, ne: 1.8, np: 1.6, col: '#2c3331', sail: { at: 26, l: 9.6, w: 1.9, h: 4.6, taper: 0.86, fair: 0.06, win: 1 }, plane: 11, pa: -0.1, pspan: 0.3, tail: 26, fspan: 0.46, up: 0.7, casing: [[3, 7, 68, 16, 0.62, 0.3]], hatches: [15, 40, 52], slots: [[8, 58, 0.9, 0.5, 0.24, 1.1]] },
   yuan: { L: 77.6, B: 8.4, nose: 9, col: '#1d2124', sail: { at: 21, l: 11.4, w: 2.4, h: 5.2, taper: 0.9, fair: 0.16 }, plane: 'sail', pspan: 0.4, py: 0.56, px: 0.08, tail: 25, fspan: 0.56, casing: [[4, 9, 62, 14, 0.62, 0.16]], hatches: [15, 37, 50], slots: [[11, 54, 0.92, 0.55, 0.22, 1.2]], sonar: [34, 52] },
   taigei: { L: 84, B: 9.1, nose: 9.5, col: '#1c1f21', sail: { at: 19, l: 10.6, w: 2.3, h: 5.4, taper: 0.93, fair: 0.24 }, plane: 'sail', pspan: 0.42, py: 0.55, px: 0.1, x: 1, tail: 27, fspan: 0.56, casing: [[4, 9, 66, 14, 0.66, 0.14]], hatches: [14, 36, 52], sonar: [33, 60] },
+  // 돌고래급: 작은 원통 선체에 낮은 등판, 앞쪽 낮은 세일
+  dolgorae: { k: 2.2, L: 25, B: 2.1, nose: 2.7, col: '#23282a', sail: { at: 8.2, l: 3.6, w: 0.85, h: 1.75, taper: 0.86, fair: 0.1, masts: [[0.12, 2, 0.1, 'p'], [-0.04, 1.4, 0.07, 'a'], [-0.18, 1, 0.16, 's']] }, plane: 3.2, pa: 0.05, pspan: 0.42, tail: 7, fspan: 0.62, casing: [[1.4, 2.5, 21, 6, 0.6, 0.26]], hatches: [6, 14.5] },
+  // ASDS: 네모에 가까운 둥근 단면, 세일 없이 짧은 관측탑, 꼬리 옆 추진기
+  asds: { k: 2.4, L: 19.8, B: 2.06, nose: 2.2, np: 2.6, col: '#1e2225', sail: { at: 4.4, l: 1.7, w: 0.8, h: 0.5, taper: 0.8, fair: 0.2, masts: [[0.1, 1.5, 0.08, 'p'], [-0.2, 1.1, 0.06, 'a']] }, x: 1, tail: 4.6, fspan: 0.55, casing: [[1.2, 1.6, 17, 3.5, 0.86, 0.12]], hatches: [9.2] },
   t212: { L: 57.2, B: 6.8, nose: 8.4, col: '#2b3032', sail: { at: 17, l: 9.2, w: 2.3, h: 4.7, taper: 0.8, rake: -0.5, fair: 0.3 }, plane: 'sail', pspan: 0.42, py: 0.6, px: 0.1, x: 1, tail: 19, te: 1.5, fspan: 0.6, casing: [[5, 9, 44, 18, 0.62, 0.24]], hatches: [13, 29, 37] },
   dolphin: { L: 68.6, B: 6.8, nose: 8.2, col: '#2c3a36', sail: { at: 21, l: 9.6, w: 2.2, h: 5, taper: 0.88, fair: 0.14 }, plane: 9.6, pa: 0.05, pspan: 0.36, x: 1, tail: 20, fspan: 0.58, casing: [[4, 8, 54, 14, 0.62, 0.22]], hatches: [15, 35, 46], slots: [[11, 48, 0.95, 0.5, 0.2, 1.2]] },
   suffren: { L: 99.5, B: 8.8, nose: 11, col: '#1e2224', sail: { at: 28, l: 8.8, w: 2.2, h: 5.2, taper: 0.92, fair: 0.18 }, plane: 11, pa: 0.4, pspan: 0.32, x: 1, jet: 1, tail: 29, fspan: 0.6, casing: [[7, 12, 78, 20, 0.6, 0.13]], hatches: [18, 41, 62], extra(g, q) { const y = q.top(q.X(47)); put(g, new THREE.CapsuleGeometry(1.45, 7.5, 8, 22).rotateZ(Math.PI / 2), q.H, q.X(47), y + 0.8, 0) } },
 }
 export const SUB_IDS = Object.keys(DEF)
-export const buildSub = (id) => build(DEF[id])
+/** 아주 작은 잠수정(k)은 k배로 만든 뒤 줄여서 해치와 비트 같은 부속이 몸집에 맞게 한다 */
+export function buildSub(id) {
+  const p = DEF[id], k = p.k; if (!k) return build(p)
+  const g = build({ ...p, L: p.L * k, B: p.B * k, nose: p.nose * k, tail: p.tail * k, plane: typeof p.plane === 'number' ? p.plane * k : p.plane, sail: { ...p.sail, at: p.sail.at * k, l: p.sail.l * k, w: p.sail.w * k, h: p.sail.h * k }, casing: p.casing.map(([a, b, c, d, w, h]) => [a * k, b * k, c * k, d * k, w, h]), hatches: p.hatches.map((h) => h * k) }), o = new THREE.Group()
+  g.scale.setScalar(1 / k); o.add(g); o.userData = { ...g.userData, length: p.L, beam: p.B }; return o
+}

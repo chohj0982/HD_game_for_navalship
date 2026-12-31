@@ -42,6 +42,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerP
   window.steelBoot?.say('이 화면에서는 3D(WebGL)를 켤 수 없어요. 사파리나 크롬에서 링크를 열어 주세요.', 'no webgl')
   throw new Error('no webgl')
 }
+renderer.debug.checkShaderErrors = Boolean(import.meta.env?.DEV) // 셰이더 검사는 개발할 때만: 휴대폰에서 전투가 더 빨리 열린다
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18
 readGpu(renderer.getContext())
@@ -167,7 +168,7 @@ const screens = {
     const rk = rankOf(save.xp)
     const n = Object.values(save.stars).reduce((a, b) => a + b, 0)
     ui.innerHTML = `<section class="title">
-      <h1>강철과 하늘</h1>
+      <h1><span lang="en">WARZENITH</span><em>워제니스</em></h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
       <div class="go">${save.seen ? '' : '<button class="main" id="learn">2분 만에 배우기</button>'}<button ${save.seen ? 'class="main"' : ''} id="play">작전 고르기</button><button id="war">세계 전면전</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="orb">우주 정찰</button><button id="set">설정</button></div>
       ${save.xp ? `<p class="rank"><b>${rk.name}</b><span class="hp"><i style="width:${rk.k * 100}%"></i></span><em>${rk.next ? `${rk.next}까지 ${rk.left}점` : '최고 계급'} · 훈장 ${save.medals.length}/${Object.keys(MEDALS).length}</em></p>` : ''}
@@ -222,8 +223,8 @@ const screens = {
     const miss = [['tank', 'ifv'], ['sam', 'fighter']].map((k) => save.deck.some((id) => k.includes(UNITS[id].cls)))
     const land = save.deck.some((id) => UNITS[id].dom === 'land')
     const tip = !land ? '거점은 땅 위 부대만 점령할 수 있어요. 지상 무기를 하나 이상 넣으세요.' : !miss[0] ? '앞을 막아 줄 전차나 보병전투차가 없어요.' : !miss[1] ? '적 항공기를 막을 방공이나 전투기가 없어요.' : `평균 보급 ${(cost.reduce((a, b) => a + b, 0) / cost.length).toFixed(1)} · 지상 ${save.deck.filter((id) => UNITS[id].dom === 'land').length}종, 공중 ${save.deck.filter((id) => UNITS[id].dom === 'air').length}종`
-    const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어', landing: '상륙전', war: '육해공 전면전' }
-    const army = op.nations ? armyDeck(save.mine, true, save.old) : null
+    const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어', landing: '상륙전', escort: '의전 차량 호위', war: '육해공 전면전' }
+    const army = op.nations ? armyDeck(save.mine, !!op.sea, save.old) : null
     const pick = (v) => Object.entries(ARMIES).map(([k, a]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${a.name}</option>`).join('')
     ui.innerHTML = `<section class="plan">
       <header><button id="back">처음으로</button><h2>작전 준비</h2></header>
@@ -316,7 +317,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   world.nations = req ? req.nations : op.nations ? [save.mine, save.rival] : null
   const arms = [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}], K = SCALES[req?.scale]
   const space = (req ? req.nations : op.nations ? [save.mine, save.rival] : ['kr', 'ru']).map(spaceOf)
-  sim = req ? new Sim({ space, op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed, easy: req.easy, scale: req.scale, lean: KIND === 'phone', arms, supply: req.supply.map((v) => v * (K?.start ?? 1)), bld: req.bld.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.max(1, v)]))) }) : new Sim({ space, op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms })
+  sim = req ? new Sim({ space, op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed, easy: req.easy, scale: req.scale, lean: KIND === 'phone', arms, supply: req.supply.map((v) => v * (K?.start ?? 1)), bld: req.bld.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.max(1, v)]))) }) : new Sim({ space, op: save.op, deck: op.nations ? armyDeck(save.mine, !!op.sea, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, !!op.sea, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return camp ? camp.end(null) : go('plan') }
   mode = 'battle'; go('battle')

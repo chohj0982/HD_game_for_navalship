@@ -10,6 +10,7 @@ function canvas(w, h) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
+  c.getContext('2d', { willReadFrequently: true }) // 노멀맵을 만들 때 픽셀을 되읽으므로 그래픽 메모리에 두지 않는다
   return c
 }
 function toTex(c, srgb = true, repeat = true) {

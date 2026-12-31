@@ -12,7 +12,7 @@ import { padOn } from './pad.js'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
 const LETTER = 'ABCDEFG'
-const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기', support: '지원기', cv: '항모' }
+const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', guard: '경호차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기', support: '지원기', cv: '항모' }
 
 export class Hud {
   constructor(o) {
@@ -145,6 +145,8 @@ export class Hud {
       } else if (e.k === 'sortie') { if (e.first) { if (!e.side) this.say('항공모함에서 함재기가 떠올랐어요', 0); else if (sim.visible(0, sim.obj(e.ship) ?? {})) this.say('적 항공모함이 함재기를 띄워요', 1) }
       } else if (e.k === 'wave') { if (!e.side) this.say('상륙정이 해변으로 출발했어요', 0); else this.say('적 상륙정이 다가와요', 1) } else if (e.k === 'drop') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name}, 헬기에서 내렸어요`, 0) } else if (e.k === 'land-unit') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name} 상륙`, 0) } else if (e.k === 'tbm' && e.side) { this.alarm(`탄도미사일 접근 ${Math.round(e.T)}초`); this.pings.push({ x: e.x, z: e.z, t: 0 }); sfx('alarm') } else if (e.k === 'intercept' && e.kind !== 'asm') this.say(e.side ? `적이 ${e.kind === 'tbm' ? '탄도' : '순항'}미사일을 요격했어요` : `${e.kind === 'tbm' ? '탄도' : '순항'}미사일 요격 성공`, e.side ? 1 : 0)
       else if (e.k === 'raze') { this.say(`${e.side ? '적 ' : ''}${BUILDS[e.bld].name}, 무너졌어요`, e.side ? 0 : 1); if (!e.side) this.pings.push({ x: e.x, z: e.z, t: 0 }) } else if (e.k === 'built' && !e.side) this.say(`${BUILDS[e.bld].name} ${e.lv}단계 완성`, 0)
+      else if (e.k === 'vip') this.say(e.go ? '길이 열렸어요. 의전 차량이 다시 출발해요' : '위험해요. 의전 차량이 멈추거나 물러나고 있어요', e.go ? 0 : 1)
+      else if (e.k === 'frog') { if (!e.side) this.say('특수부대가 해변에 올라왔어요', 0) }
       else if (e.k === 'sat') { if (e.side) this.say(`적 정찰위성이 지나가요.${e.kind === 'opt' ? ' 숲에 숨으면 안 보여요' : ''}`, 1); else this.say(`${SATS[e.id].name}, 곧 전장 위를 지나요`, 0) } else if (e.k === 'satdone' && !e.side) this.say(e.n ? `위성이 적 ${e.n}개 부대를 찍었어요` : '위성 사진에 새로 찍힌 적이 없어요', 0)
       else if (e.k === 'rtb') { const v = this.names?.get(e.u); if (v) this.say(`${v.name}, 임무를 마치고 돌아가요`) }
     }
@@ -378,6 +380,7 @@ export class Hud {
     let h
     if (sim.scored) h = `<b class="us">${Math.floor(sim.sides[0].score)}</b><span class="bar"><i style="width:${Math.min(100, sim.sides[0].score / op.goal * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span><span class="bar foe"><i style="width:${Math.min(100, sim.sides[1].score / op.goal * 100)}%"></i></span><b class="them">${Math.floor(sim.sides[1].score)}</b>`
     else if (op.kind === 'strike') h = `<b class="them">방공 진지 ${sim.sitesLeft ?? op.sites}/${op.sites}</b><span class="mid"><time>${time}</time></span>`
+    else if (op.kind === 'escort') { const v = sim.vipCar; h = `<b class="us">의전 차량</b><span class="bar"><i style="width:${v ? Math.max(0, v.hp / v.max * 100) : 0}%"></i></span><span class="mid">${Math.round((sim.vipWay ?? 0) * 100)}% 이동<time>${time}</time></span>` }
     else if (op.kind === 'landing') h = `<b class="us">남은 땅 ${sim.sitesLeft ?? 4}</b><span class="mid">${zs}<time>${time}</time></span>`
     else h = `<b class="us">사령부</b><span class="bar"><i style="width:${Math.max(0, sim.hq.hp / sim.hq.max * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span>`
     if (h !== this.sh) this.$('.score').innerHTML = this.sh = h

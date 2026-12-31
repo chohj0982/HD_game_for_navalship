@@ -52,6 +52,8 @@ const RIFLES = {
   ak12: { L: 0.922, bar: 0.415, st: 0.3, hg: [0.22, 0.056, 0.052], mag: 'ak', stock: 'm4', sight: 'dot', rail: 1, gas: 1, c: GUN },
   t88: { L: 0.943, bar: 0.415, st: 0.3, hg: [0.2, 0.054, 0.05], mag: 'ak', stock: 'k2', sight: 'iron', gas: 1, c: GUN },
   q191: { L: 0.84, bar: 0.368, st: 0.3, hg: [0.22, 0.056, 0.05], mag: 'curve', stock: 'm4', sight: 'scope', rail: 1, c: GUN },
+  k13: { L: 0.83, bar: 0.292, st: 0.31, hg: [0.23, 0.056, 0.05], mag: 'stanag', stock: 'm4', sight: 'dot', rail: 1, can: 1, c: GUN, grip: 1 },
+  mk18: { L: 0.76, bar: 0.262, st: 0.29, hg: [0.2, 0.054, 0.05], mag: 'stanag', stock: 'm4', sight: 'dot', rail: 1, can: 1, c: GUN, grip: 1 },
   x95: { L: 0.66, bar: 0.38, st: 0.36, hg: [0.15, 0.075, 0.056], bull: 1, mag: 'stanag', sight: 'dot', rail: 1, c: POLY },
 }
 export function rifle(b, id) {
@@ -200,6 +202,7 @@ export function soldier(b, kit, name) {
     const k = hi ? 26 : 10, n = hi ? 9 : 3, net = kit.helmet === 'net', rings = []
     for (let i = 0; i <= n; i += 1) { const a = i / n * Math.PI / 2; rings.push(Array.from({ length: k }, (_, j) => { const u = j / k * Math.PI * 2, c = Math.cos(u), s = Math.sin(u), low = c > 0.45 ? 0.048 : 0.0 - 0.018 * (1 - Math.abs(c)), g = net ? 1.05 + 0.05 * Math.sin(u * 5 + i) : 1, fl = i === 0 ? 1.05 : 1; return [-0.004 + c * Math.cos(a) * 0.128 * g * fl, low * (1 - i / n) + (net ? 0.15 : 0.137) * Math.sin(a), s * Math.cos(a) * 0.112 * g * fl] })) }
     t.loft(rings, net ? [0xb9b48e, 0.98, 0, 0.6, 0] : CLOTH2, { caps: false })
+    if (kit.nvg) for (const z of hi ? [-0.032, 0.032] : [0]) { t.cyl(0.165, 0.112, z, 0.021, 0.085, 'x', S.black, { seg: 12 }); t.box(0.128, 0.115, z, 0.03, 0.03, 0.02, S.dark, { c: 0.004 }) } // 이마 위로 올린 야간투시경
     if (hi) { t.box(0.118, 0.085, 0, 0.022, 0.036, 0.032, S.dark, { c: 0.004 }); for (const z of [-1, 1]) t.box(0.0, 0.034, z * 0.115, 0.09, 0.022, 0.014, S.dark, { c: 0.004 }); t.torus(-0.002, 0.052, 0, 0.122, 0.0045, 'y', WEB) }
   })
   // 무기와 팔

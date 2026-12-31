@@ -31,7 +31,7 @@ label{font-size:14px;color:var(--dim)}
 /* 첫 화면 */
 .title{position:absolute;left:0;top:0;bottom:0;width:min(560px,100%);padding:max(6vh,24px) 32px max(6vh,24px) calc(max(5vw,20px) + var(--sl));display:flex;flex-direction:column;justify-content:center;gap:22px;pointer-events:none!important;background:linear-gradient(90deg,rgba(17,20,14,.88),rgba(17,20,14,.6) 62%,transparent)}
 .title>*{pointer-events:auto}
-.title h1{font-size:clamp(52px,8vw,92px);color:#fff}
+.title h1{font-size:clamp(52px,8vw,96px);color:#fff;display:grid;gap:8px;justify-items:start}.title h1 span{display:block;letter-spacing:.015em;transform:skewX(-7deg);transform-origin:0 100%;background:linear-gradient(180deg,#fff 12%,#d5dad6 46%,#7f8b8c 54%,#e9ede8 82%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.45));padding-right:.12em}.title h1 em{font-style:normal;font-size:.3em;letter-spacing:.42em;color:#ff8a3a;border-left:4px solid #ff8a3a;padding-left:.55em}
 .title p{font-size:17px;max-width:25em}
 .title small{font-size:13px;color:var(--dim);max-width:30em}
 .title .go button{min-height:54px;padding-inline:26px;font-size:18px}
@@ -161,7 +161,7 @@ div.card{cursor:default}.card small{display:block;color:var(--dim);font-size:12p
 @media(max-width:1100px){.cards .row button{flex:0 0 92px}.cards{justify-content:flex-start}}
 @media(max-width:860px){
 .title{width:100%;justify-content:flex-end;background:linear-gradient(transparent 22%,rgba(17,20,14,.9) 62%);padding-bottom:calc(28px + var(--sb));gap:16px}
-.title h1{font-size:clamp(48px,15vw,76px)}
+.title h1{font-size:clamp(38px,13.2vw,76px)}
 .title{gap:12px}.title .go{display:grid;grid-template-columns:1fr 1fr;gap:8px}.title .go button{min-height:50px;padding-inline:10px;font-size:17px}
 .armory header{left:12px;right:12px;gap:8px}.armory header h2{font-size:22px;text-align:center}.armory header button{font-size:14px;padding-inline:10px}
 .sheet{top:auto;left:0;width:auto;height:calc(48% - 96px);bottom:calc(96px + var(--sb));padding:14px 16px;gap:10px}
@@ -188,7 +188,7 @@ div.card{cursor:default}.card small{display:block;color:var(--dim);font-size:12p
 .mini{width:120px;height:120px}.cards{left:calc(142px + var(--sl))}.cards img{height:38px}.cards .row button{flex-basis:80px}
 .tools{left:calc(142px + var(--sl));bottom:calc(98px + var(--sb))}.feed li:nth-last-child(n+3){display:none}
 .info{width:210px;top:calc(60px + var(--st));bottom:auto;left:auto;right:calc(8px + var(--sr))}
-.title{gap:10px;justify-content:center;width:min(480px,100%);background:linear-gradient(90deg,rgba(17,20,14,.9),transparent)}.title h1{font-size:46px}.title p{font-size:15px}
+.title{gap:10px;justify-content:center;width:min(480px,100%);background:linear-gradient(90deg,rgba(17,20,14,.9),transparent)}.title h1{font-size:44px;gap:5px}.title p{font-size:15px}.title>p:not(.rank){display:none}.title .go{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.title .go button{min-height:48px;padding-inline:8px;font-size:16px}
 }
 @media(max-height:480px) and (max-width:860px){
 .armory .list{right:calc(300px + var(--sr))}.armory header{right:calc(312px + var(--sr))}

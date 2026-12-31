@@ -78,7 +78,7 @@ export const delayOf = (d, max = 4) => Math.min(max, d / C)
 
 /** 엔진 소리 종류와 빠르기. 헬기는 날개가 지나가는 박자(초당 회전수×날개 수)를 13 Hz 녹음에 맞춘다 */
 const ROTOR = { ah64: 19.3, uh60: 17.2, kuh: 17.9, ch47: 11.3, ka52: 15.5, md500: 22 }
-export const WHEEL = new Set(['himars', 'chunmoo', 'vbci', 'btr80a', 'caesar', 'pantsir', 'msam', 'patriot', 's400', 'hq9', 'sampt', 'thaad', 'arrow3', 'smerch', 'phl03', 'kn09', 'kn25', 'pongae5', 'hyunmoo', 'iskander', 'df21', 'lora', 'kn23'])
+export const WHEEL = new Set(['g90', 'beast', 'suvkr', 'suvus', 'himars', 'chunmoo', 'vbci', 'btr80a', 'caesar', 'pantsir', 'msam', 'patriot', 's400', 'hq9', 'sampt', 'thaad', 'arrow3', 'smerch', 'phl03', 'kn09', 'kn25', 'pongae5', 'hyunmoo', 'iskander', 'df21', 'lora', 'kn23'])
 export function engineOf(type, cls) {
   if (cls === 'heli' || cls === 'thel') return { id: 'heli_l', g: 0.62, r: 150, rate: Math.min(1.7, (ROTOR[type] ?? 17) / 13), idle: 1, top: 1.03 }
   if (cls === 'fighter' || cls === 'strike') return type === 'tu95' ? { id: 'prop_l', g: 0.8, r: 240, rate: 0.8, idle: 1, top: 1 } : ['b2', 'a10', 'b52', 'h6k'].includes(type) ? { id: 'jet_l', g: 0.6, r: 170, rate: type === 'b2' ? 0.8 : 1.05, idle: 1, top: 1 } : { id: 'after_l', g: 0.72, r: 230, rate: 1, idle: 1, top: 1 }

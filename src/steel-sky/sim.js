@@ -83,6 +83,17 @@ export class Sim {
         this.spawn(s, this.pick(s, ['inf']), map.bases[s].x + x * 150, map.bases[s].z + 25, dir)
       }
     }
+    if (op.kind === 'escort') {
+      const B = map.bases[0], deck = this.sides[0].deck, has = (f, d) => deck.find((id) => f(UNITS[id])) ?? d, car = has((d) => d.vip, 'g90'), suv = has((d) => d.cls === 'guard' && !d.vip, 'suvkr'), sf = has((d) => d.cls === 'inf' && d.stealth < 0.6, 'sfkr')
+      const way = this.zones.filter((z) => !z.sea).sort((a, b) => a.x - b.x); this.way = way.filter((z, i) => !i || z.x - way[i - 1].x > 60); this.wayAt = 0
+      const v = this.spawn(0, car, B.x + 90, B.z, 0); v.vip = true; this.vip = v.id; this.vipFrom = Math.hypot(way.at(-1).x - v.x, way.at(-1).z - v.z)
+      const g = this.group(0, 'guard'); for (const dx of [130, 50]) this.spawn(0, suv, B.x + dx, B.z, 0).grp = g.id
+      const q = this.group(0, 'inf'); for (const dz of [-60, 60]) this.spawn(0, sf, B.x + 150, B.z + dz, 0).grp = q.id
+      if (!this.K.army) this.spawn(0, this.pick(0, ['tank']), B.x + 175, B.z + 20, 0)
+      this.zones.forEach((z) => { z.own = 1; z.prog = 1 })
+      // 길목마다 숨어 있는 상대
+      this.way.forEach((z, i) => { for (let n = 0; n < this.K.guard; n += 1) for (const [c, dx, dz] of [['inf', 20, -40], [i ? 'ifv' : 'inf', 60, 45], ...(i > 1 ? [['tank', 90, 0]] : [])]) { const [x, y] = this.freeSpot(z.x + dx + n * 26, z.z + dz + n * 30); const e = this.spawn(1, this.pick(1, [c]), x, y, Math.PI); e.guard = z.name } })
+    }
     if (op.kind === 'landing') {
       const p = map.ports[0]
       for (const [c, dx, dz] of [['dd', 170, -190], ['dd', 170, 230], ['lhd', 40, 20], ['sub', 330, 40]]) this.spawn(0, this.pick(0, [c]), p.x + dx, p.z + dz, 0)
@@ -106,8 +117,8 @@ export class Sim {
   muster() {
     const { op, map, K } = this, N = this.lean ? K.lean : K.cap
     for (const s of [0, 1]) {
-      if (s && (op.kind === 'strike' || op.kind === 'defend' || op.kind === 'landing')) continue
-      const f = s ? -1 : 1, dir = s ? Math.PI : 0, B = map.bases[s], total = Math.round(N * K.army * (s && op.foe < 1 ? op.foe : 1) * (op.kind === 'strike' ? 0.5 : 1))
+      if (s && (op.kind === 'strike' || op.kind === 'defend' || op.kind === 'landing' || op.kind === 'escort')) continue
+      const f = s ? -1 : 1, dir = s ? Math.PI : 0, B = map.bases[s], total = Math.round(N * K.army * (s && op.foe < 1 ? op.foe : 1) * (op.kind === 'strike' || op.kind === 'escort' ? 0.5 : 1))
       let land = total
       if (map.ports) {
         const P = map.ports[s], sea = Math.min(K.sea[this.lean ? 1 : 0] - 2, Math.max(4, Math.round(total * (B.sea ? 0.3 : 0.18)))), sub = sea > 5 ? 2 : 1, lhd = B.sea ? Math.max(2, Math.round(sea * 0.35)) : sea > 6 ? 2 : 1
@@ -344,6 +355,7 @@ export class Sim {
     if (Math.round(this.t / dt) % 4 === 0) this.defend()
     this.flyShots(dt)
     this.zonesStep(dt)
+    if (this.vip && Math.round(this.t / dt) % 15 === 0) this.convoy()
     if (Math.round(this.t / dt) % 15 === 0) { this.works(); this.think(); this.economy() }
     this.units = this.units.filter((u) => u.alive || this.t - u.dead < 0.2)
     this.judge()
@@ -392,7 +404,7 @@ export class Sim {
             if (d < r && (s.sea || this.map.clear(s.x, s.y + (s.air ? 0 : 5), s.z, e.x, 18, e.z))) { see = true; break }
             continue
           }
-          let r = e.air ? Math.max((s.d.radar ?? 0) * (e.d.stealth ?? 1), s.d.view * 0.75) : s.d.view * cover * loud * (e.moving ? 1.1 : 0.9)
+          let r = e.air ? Math.max((s.d.radar ?? 0) * (e.d.stealth ?? 1), s.d.view * 0.75) : (s.d.scout && s.deploy > 6 ? s.d.scout : 1) * s.d.view * cover * loud * (e.moving ? 1.1 : 0.9)
           if (e.air && e.jet === false) r = Math.min(r, s.d.view * 1.15)
           if (e.cls === 'spg' || e.cls === 'mlrs') r *= loud > 1 ? 1.35 : 1
           if (d > r) continue
@@ -553,6 +565,7 @@ export class Sim {
     const p = m.ports?.[u.side]
     if (p && !craft) { const near = Math.hypot(u.x - p.x, u.z - p.z) < 330; if (this.t - u.hit > 8) u.hp = Math.min(u.max, u.hp + u.max * (near ? 0.01 : 0.0012) * dt); this.rearm(u, dt, near ? 0.02 : 0.0022) }
     if (u.cls === 'lhd') this.waves(u, dt)
+    if (d.frog && u.waves > 0 && u.land && u.v < 1.2) this.frogs(u)
     if (u.cls === 'cv') this.wing(u, dt)
   }
 
@@ -941,6 +954,10 @@ export class Sim {
       this.sitesLeft = left
       if (!left) r = 'win'
       else if (this.t >= op.time) r = 'lose'
+    } else if (op.kind === 'escort') {
+      if (!this.vipCar?.alive) r = 'lose'
+      else if (this.vipLeft < 75) r = 'win'
+      else if (this.t >= op.time) r = 'lose'
     } else if (op.kind === 'landing') {
       const land = this.zones.filter((z) => !z.sea)
       this.sitesLeft = land.filter((z) => z.own !== 0).length
@@ -1024,7 +1041,34 @@ export class Sim {
     return [E.x + j(), E.z + j()]
   }
 
+  get vipCar() { return this.vip ? this.obj(this.vip) : null }
+  /** 의전 차량: 우리가 차지한 길목까지만 스스로 가고, 적이 가까우면 멈추고, 맞으면 뒤로 물러난다. 사람이 따로 보낸 동안에는 그 명령을 따른다 */
+  convoy() {
+    const v = this.vipCar; if (!v?.alive) return
+    const end = this.way.at(-1), dist = (o) => Math.hypot(o.x - v.x, o.z - v.z)
+    this.vipWay = Math.max(this.vipWay ?? 0, Math.min(1, 1 - (dist(end) - 70) / (this.vipFrom - 70))); this.vipLeft = dist(end)
+    while (this.wayAt < this.way.length - 1 && dist(this.way[this.wayAt]) < 110) this.wayAt += 1
+    if (v.path.length && !v.auto) return
+    const near = this.units.reduce((s, e) => (e.alive && e.side === 1 && !e.air && this.visible(0, e) ? Math.min(s, D2(e, v)) : s), 1e9), z = this.way[this.wayAt]
+    if (this.t - v.hit < 4 && near < 620 && !v.back1) { // 급히 물러나기
+      const o = this.wayAt ? this.way[this.wayAt - 1] : this.map.bases[0]; v.back1 = this.t; if (dist(o) > 60) { this.orderMove(v, o.x, o.z); v.auto = true; this.events.push({ k: 'vip', go: false }) } return
+    }
+    if (v.back1 && this.t - v.back1 > 9) v.back1 = 0
+    if (v.back1) return
+    const open = z.own === 0 && near > 330
+    if (!open) { if (v.auto && v.path.length) { this.orderStop(v); v.auto = false; this.events.push({ k: 'vip', go: false }) } v.stop ||= this.t; return }
+    if (v.auto && v.path.length) return
+    this.orderMove(v, z.x, z.z); if (v.stop) this.events.push({ k: 'vip', go: true }); v.stop = 0; v.auto = true
+  }
+
+  /** 잠수정이 해변 가까이 멈추면 특수부대 한 팀이 뭍으로 올라간다 */
+  frogs(u) {
+    const b = this.shore(u.land.x, u.land.z, u); if (!b || Math.hypot(b.x - u.x, b.z - u.z) > 260) return
+    u.waves -= 1; const v = this.spawn(u.side, u.d.frog, b.x, b.z, u.h); this.orderMove(v, u.land.x, u.land.z); u.land = null; this.events.push({ k: 'frog', side: u.side, u: v.id })
+  }
+
   aiGoal(d) {
+    if (this.op.kind === 'escort' && d.dom === 'land') { const v = this.vipCar, z = this.way[this.wayAt]; if (this.rand() < 0.7) return [z.x + (d.cls === 'spg' || d.cls === 'mlrs' ? 620 : d.cls === 'sam' ? 380 : 60), z.z + (this.rand() - 0.5) * 160]; if (v?.alive) return [v.x + (d.cls === 'spg' || d.cls === 'mlrs' ? 700 : d.cls === 'sam' ? 420 : 150) + (this.rand() - 0.5) * 90, v.z + (this.rand() - 0.5) * 160] }
     if (d.cls === 'recon' && !(d.sonar && this.map.sea)) return [this.map.bases[1].x * (d.aew ? 0.7 : 0.35), (this.rand() - 0.5) * 700]
     if (d.cls === 'support') return [this.map.bases[1].x * 0.55, (this.rand() - 0.5) * 500]
     if (d.dom === 'sea' || d.sonar) return this.seaGoal({ cls: d.cls, x: this.map.ports[1].x, z: this.map.ports[1].z })

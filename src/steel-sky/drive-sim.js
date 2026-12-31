@@ -5,8 +5,8 @@ import { INDIRECT } from './naval.js'
 export const wrap = (a) => { while (a > Math.PI) a -= 6.283185307; while (a < -Math.PI) a += 6.283185307; return a }
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const turnTo = (a, b, m) => { const d = wrap(b - a); return wrap(a + clamp(d, -m, m)) }
-export const DRIVABLE = new Set(['tank', 'ifv', 'spg', 'mlrs', 'inf'])
-export const canDrive = (u) => Boolean(u && u.alive && u.side === 0 && !u.exit && (u.sea ? !u.sub && u.cls !== 'craft' : !u.swim && DRIVABLE.has(u.cls)))
+export const DRIVABLE = new Set(['tank', 'ifv', 'spg', 'mlrs', 'inf', 'guard'])
+export const canDrive = (u) => Boolean(u && u.alive && u.side === 0 && !u.exit && u.w.length && (u.sea ? !u.sub && u.cls !== 'craft' : !u.swim && DRIVABLE.has(u.cls)))
 
 // ---- 시뮬레이션 쪽: u.man = { f, s, x, z, y, lock, fire, w } ----
 /** 사람이 모는 차량의 움직임. f 앞뒤(-1~1), s 좌우(-1~1) */
