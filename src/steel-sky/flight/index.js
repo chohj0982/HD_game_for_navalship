@@ -481,7 +481,7 @@ class Sim3 {
     this.hudN = (this.hudN ?? 0) + 1
     if (this.hudN % 2 === 0 || !show) {
       const g = this.g; g.setTransform(this.ok, 0, 0, this.ok, 0, 0); g.clearRect(0, 0, this.w, this.h)
-      const ext = this.f.c.ext && this.view === 'cockpit', want = !(compact && this.panel) && show && !this.crashT && (this.view === 'cockpit' ? ext || compact : this.view === 'chase' && set.get('hud'))
+      const ext = this.f.c.ext && this.view === 'cockpit', want = !(compact && this.panel) && show && !this.crashT && (this.view === 'cockpit' ? ext && this.look.p < 0.26 || compact : this.view === 'chase' && set.get('hud'))
       if (want) { const f = this.f, c = this.cam, V = new THREE.Vector3(), proj = (yaw, el) => { const h = f.hdg + yaw; V.set(Math.sin(h) * Math.cos(el), Math.sin(el), -Math.cos(h) * Math.cos(el)).multiplyScalar(1000).add(c.position).project(c); return V.z > 1 ? null : [(V.x + 1) / 2 * this.w, (1 - V.y) / 2 * this.h] }
         drawOverlay(g, this.w, this.h, f, this.ap, this.ro, { mode: ext ? 'hud' : 'out', proj: ext || this.look.y === 0 ? proj : null, compact, top: this.w < 760 && this.h > this.w ? 62 : 10 }) }
     }
