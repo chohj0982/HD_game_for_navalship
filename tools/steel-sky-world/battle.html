@@ -1,0 +1,22 @@
+<!doctype html><html lang="ko"><meta charset="UTF-8"><title>세계 전면전 전투 지형 시험</title><style>body{margin:0}canvas{width:100vw;height:100vh;display:block}</style>
+<body><canvas id="view"></canvas><script type="module">
+// 지역 하나의 전투를 바로 연다. ?me=kr&foe=kp&to=북강원도&sea=1&q=0
+import * as THREE from 'three'
+import { World } from '/src/steel-sky/world.js'
+import { Sim, TICK } from '/src/steel-sky/sim.js'
+import { War, REGIONS, byCode } from '/src/steel-sky/campaign/war.js'
+import { request } from '/src/steel-sky/campaign/battle.js'
+const q = new URLSearchParams(location.search), me = byCode[q.get('me') ?? 'kr'].i, foe = byCode[q.get('foe') ?? 'kp'].i
+const war = new War({ me, foe, stage: 'duel' }), to = byCode[q.get('foe') ?? 'kp'].regs.find((r) => REGIONS[r].name === (q.get('to') ?? '북강원도'))
+const sea = q.has('sea'), from = war.regs(me)[0].id
+const p = { i: me, to, own: foe, list: [{ from }], sea, A: 100, D: 80, ratio: 1.2, odds: 0.7 }
+const req = await request(war, p), sim = new Sim({ op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed: 4 })
+const r = new THREE.WebGLRenderer({ canvas: document.querySelector('#view'), antialias: true }); r.setSize(innerWidth, innerHeight, false); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.18
+const world = new World(r, { q: +(q.get('q') ?? 0) }); world.nations = req.nations; await world.start(sim); world.resize(innerWidth, innerHeight, 1)
+for (let i = 0; i < 60 / TICK && !sim.over; i += 1) world.advance(() => {})
+world.sync?.(); world.prune?.()
+const c = (q.get('cam') ?? '0,520,900,0,0,0').split(',').map(Number)
+const shot = () => { world.frame(0.016, 1, new Set(), 0.016) }
+shot(); world.camera.position.set(c[0], c[1], c[2]); world.camera.lookAt(c[3], c[4], c[5]); world.camera.updateMatrixWorld(); r.render(world.scene, world.camera)
+window.done = { kind: sim.op.kind, name: sim.op.name, units: sim.units.length, h: [sim.map.h.reduce((a, b) => Math.min(a, b)), sim.map.h.reduce((a, b) => Math.max(a, b))] }
+</script></body></html>
