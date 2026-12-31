@@ -18,8 +18,9 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 export class Terrain {
   /** sea: null(내륙) | 'south'(남쪽이 바다, 양쪽 모두 육상 기지) | 'west'(서쪽이 바다, 아군은 함대에서 출발) */
-  constructor(seed, zoneCount, sea = null) {
-    this.seed = seed; this.sea = sea
+  /** relief: 실제 지형(세계 전면전). { n, h: n×n 높이(게임 m, 북쪽 줄부터), rough: 0~1.2 바깥 산세, coast: 해안선이 밀린 거리 n개 } 없으면 씨앗으로 만든 지형 */
+  constructor(seed, zoneCount, sea = null, relief = null) {
+    this.seed = seed; this.sea = sea; this.relief = relief
     const r = rng(seed * 97 + 5)
     // 거점: 서쪽 아군 사령부와 동쪽 적 사령부 사이
     const spots = sea ? SEA_SPOTS[sea] : zoneCount === 3 ? [[-250, -430], [40, 60], [270, 480]] : [[-420, 380], [-300, -430], [20, 20], [330, 440], [430, -390]]
@@ -54,6 +55,7 @@ export class Terrain {
   /** 해안선까지 거리(뭍이 +, 바다가 −). 만과 곶이 있는 구불구불한 선 */
   coast(x, z) {
     const s = this.seed, a = this.sea === 'south' ? x : z
+    if (this.relief?.coast) { const w = this.shore(a) + (noise(x / 45, z / 45, s + 53) - 0.5) * 16; return this.sea === 'south' ? 190 - w - z : x + 330 - w }
     const w = (noise(a / 380, 7.3, s + 51) - 0.5) * 190 + (noise(a / 130, 3.1, s + 52) - 0.5) * 60 + (noise(x / 45, z / 45, s + 53) - 0.5) * 16
     return this.sea === 'south' ? 190 + w - z : x + 330 + w
   }
@@ -67,15 +69,35 @@ export class Terrain {
     return beach + smooth(45, 300, d) * Math.max(0, this.hills(x, z) + 4)
   }
 
+  /** 실제 해안선이 기본 선에서 뭍 쪽(+)으로 들어온 거리 */
+  shore(a) { const { coast, n } = this.relief, f = Math.min(n - 1.001, Math.max(0, (a / (HALF + 200) + 1) / 2 * (n - 1))), i = Math.floor(f), u = f - i, k = u * u * (3 - 2 * u); return coast[i] + (coast[i + 1] - coast[i]) * k }
+
+  /** 실제 고도 격자를 3차 곡선으로 부드럽게 읽는다 */
+  real(x, z) {
+    const { h, n } = this.relief, c = (v) => Math.min(n - 1, Math.max(0, v)), L = (HALF + 200) * 2
+    const fx = c((x / L + 0.5) * (n - 1)), fz = c((z / L + 0.5) * (n - 1)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j
+    const w = (t) => [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6], wu = w(u), wv = w(v)
+    let y = 0
+    for (let b = 0; b < 4; b += 1) for (let a = 0; a < 4; a += 1) y += h[c(j + b - 1) * n + c(i + a - 1)] * wu[a] * wv[b]
+    return y
+  }
+
   hills(x, z) {
     const s = this.seed
+    if (this.relief) return this.real(x, z) + (noise(x / 210, z / 210, s + 3) - 0.5) * 7 + (noise(x / 70, z / 70, s + 4) - 0.5) * 6 + this.far(x, z) * (this.relief.rough ?? 1)
     const wx = x + (noise(x / 420, z / 420, s + 9) - 0.5) * 260, wz = z + (noise(x / 420, z / 420, s + 21) - 0.5) * 260
     let h = 0
     const ridge = 1 - Math.abs(noise(wx / 620, wz / 620, s) * 2 - 1)
     h += ridge ** 2.4 * 62
     h += (noise(wx / 210, wz / 210, s + 3) - 0.35) * 26
     h += (noise(x / 70, z / 70, s + 4) - 0.5) * 6.5
-    // 바깥은 산맥
+    return h + this.far(x, z)
+  }
+
+  /** 작전 구역 바깥의 산맥 */
+  far(x, z) {
+    const s = this.seed
+    let h = 0
     const d = Math.max(Math.abs(x), Math.abs(z)) + (noise(x / 500, z / 500, s + 31) - 0.5) * 260
     const m = smooth(HALF * 0.98, HALF * 2.1, d)
     if (m > 0) {
