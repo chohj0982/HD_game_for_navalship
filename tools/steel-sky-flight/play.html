@@ -1,0 +1,10 @@
+<!doctype html><html lang=ko><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>비행 시험</title><body style="margin:0;background:#000;overflow:hidden"><canvas id=view tabindex=0 style="position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0"></canvas><div id=ui></div><script type=module>
+import * as THREE from 'three'
+import { startFlight } from '/src/steel-sky/flight/index.js'
+const q=new URLSearchParams(location.search)
+const r=new THREE.WebGLRenderer({canvas:view,antialias:true,preserveDrawingBuffer:true});r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap
+const size=()=>{r.setPixelRatio(q.get('pr')?+q.get('pr'):Math.min(devicePixelRatio,1.75));r.setSize(innerWidth,innerHeight,false)};size()
+const s=window.sim=startFlight({renderer:r,canvas:view,ui,quality:q.get('q')?+q.get('q'):1,onExit:()=>{window.exited=1}});window.r=r
+addEventListener('resize',()=>{size();s.resize(innerWidth,innerHeight)})
+let last=performance.now();window.manual=q.has('manual');const loop=t=>{const dt=(t-last)/1000;last=t;if(!window.manual)s.frame(dt);requestAnimationFrame(loop)};requestAnimationFrame(loop)
+</script></body></html>

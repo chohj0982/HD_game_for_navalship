@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8">
+    <title>강철과 하늘</title>
+    <meta name="claude:search" content="전 세계 전차, 자주포, 방공, 탄도미사일, 전투기, 헬기, 보병, 이지스함, 상륙함, 잠수함 131종을 3D로 보고 지휘하는 실시간 전략 시뮬레이션 게임. 23개국 가운데 우리 나라와 상대를 골라 육해공 총력전과 상륙작전을 치르고, 세계 지도에서 나라끼리 전면전을 벌인다. 보잉, 에어버스, 전투기를 직접 조종하는 비행 시뮬레이션과 오토파일럿도 있다. 무기 도감에서 공개 제원을 본다. RTS, 합동작전, 해전, 밀리터리 전략">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#11140e">
+    <link rel="icon" href="data:,">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+  </head>
+  <body data-screen="title">
+    <canvas id="view" aria-label="3D 화면"></canvas>
+    <canvas id="over" aria-hidden="true"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <main id="ui"><section class="title"><h1>강철과 하늘</h1><p>전 세계 무기 131종을 불러오고 있어요.</p></section></main>
+    <div id="load" hidden></div>
+    <script>
+      // 3D를 켜기 전에 멈추면 까만 화면 대신 이유를 보여 준다. 오래된 브라우저에서도 돌도록 옛 문법으로 쓴다
+      (function () {
+        var KEY = 'steel-sky-fail', stage = '파일 읽기', ok = false, box, t0 = Date.now()
+        function get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+        function set(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch (e) {} }
+        // 지난번에 여는 도중 앱이 통째로 닫혔다면 더 가볍게 연다
+        if (get('steel-sky-open')) set(KEY, String((Number(get(KEY)) || 0) + 1))
+        set('steel-sky-open', '1')
+        function say(why, code) {
+          if (!box) { box = document.createElement('div'); box.className = 'lost'; document.body.appendChild(box) }
+          box.innerHTML = '<h2>강철과 하늘을 열지 못했어요</h2><p class="w"></p><button class="main">다시 열기</button><small></small>'
+          box.querySelector('.w').textContent = why
+          box.querySelector('small').textContent = '이 화면을 찍어 보내 주시면 원인을 찾을 수 있어요. ' + stage + ' / ' + code + ' / ' + navigator.userAgent
+          box.querySelector('button').onclick = function () { location.reload() }
+        }
+        function fail(m) { if (!ok) say(stage + ' 도중에 멈췄어요.', String(m).slice(0, 160)) }
+        window.addEventListener('error', function (e) { if (e.message) fail(e.message) })
+        window.addEventListener('unhandledrejection', function (e) { fail(e.reason && (e.reason.message || e.reason.type) || e.reason) })
+        window.addEventListener('pagehide', function () { set('steel-sky-open') })
+        setTimeout(function () { if (!ok && !box) say('준비가 너무 오래 걸려요. 조금 더 기다리거나 다시 열어 주세요.', Math.round((Date.now() - t0) / 1000) + 's') }, 40000)
+        window.steelBoot = { step: function (s) { stage = s }, say: say, done: function () { ok = true; if (box) { box.remove(); box = null } setTimeout(function () { set('steel-sky-open') }, 6000) } }
+      })()
+    </script>
+    <script type="module" src="/src/steel-sky/app.js"></script>
+  </body>
+</html>

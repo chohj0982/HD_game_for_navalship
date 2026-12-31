@@ -1,0 +1,47 @@
+.space{position:absolute;inset:0;pointer-events:none}
+.space>*{pointer-events:auto}
+.space header{position:absolute;left:calc(16px + var(--sl));right:calc(16px + var(--sr));top:calc(12px + var(--st));display:flex;align-items:center;gap:14px;pointer-events:none}
+.space header>*{pointer-events:auto}
+.space h2{font-size:26px;color:#fff}
+.space .snat{margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.space .snat select{min-width:128px;background:var(--panel)}
+.space i[style]{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.slist{position:absolute;left:calc(16px + var(--sl));top:calc(72px + var(--st));bottom:calc(76px + var(--sb));width:252px;display:flex;flex-direction:column;gap:10px}
+.slist .kinds{display:flex;flex-wrap:wrap;gap:6px}
+.slist .kinds button{min-height:36px;padding:4px 10px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.slist .rows{overflow:auto;display:flex;flex-direction:column;gap:4px;scrollbar-width:thin}
+.slist .rows button{background:rgba(20,24,17,.82);border-color:transparent;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;text-align:left;padding:6px 10px;flex:none}
+.slist .rows button[aria-pressed=true]{background:#3a4030;border-color:var(--ink)}
+.slist .rows b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.slist .rows span{font-size:12.5px;color:var(--dim)}
+.ssheet{position:absolute;right:calc(16px + var(--sr));top:calc(72px + var(--st));max-height:calc(100% - 150px);width:318px;overflow:auto;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:4px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin}
+.ssheet h3{font-size:24px;color:#fff}
+.ssheet p{font-size:14.5px;margin:0}.ssheet .kind{display:flex;align-items:center;gap:8px;color:var(--dim)}.ssheet .snote{font-size:13px;color:var(--dim)}
+.ssheet dl{margin:0;display:grid;gap:5px}
+.ssheet dl div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.ssheet dt{color:var(--dim);white-space:nowrap}.ssheet dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.ssheet .live{grid-template-columns:1fr 1fr;gap:8px 14px;padding:10px 0;border-block:1px solid var(--line)}
+.ssheet .live div{flex-direction:column;gap:0}.ssheet .live dd{text-align:left;font-weight:700;font-size:16px}
+.sbtn{display:flex;gap:8px}.sbtn .main{flex:1}
+.stime{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--sb));display:flex;align-items:center;gap:6px;white-space:nowrap}
+.stime button{padding-inline:12px;font-size:14px}.stime output{margin-left:8px;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
+.stag{position:absolute;left:0;top:0;pointer-events:none;font-style:normal;font-size:14px;font-weight:700;color:#fff;text-shadow:0 0 4px #000,0 1px 3px #000;white-space:nowrap}
+.stag[hidden]{display:none}
+.ssrc{position:absolute;right:calc(16px + var(--sr));bottom:calc(14px + var(--sb));margin:0;font-size:12px;color:var(--dim);pointer-events:none;max-width:318px;text-align:right}
+@media(max-width:1000px){.ssrc{display:none}.slist{width:210px}.ssheet{width:276px}}
+@media(max-width:720px),(orientation:portrait){
+.space h2{font-size:20px}.space header{gap:10px;left:calc(12px + var(--sl));right:calc(12px + var(--sr))}.space .snat{font-size:0;gap:0}.space .snat select{min-width:104px}
+.slist{left:0;right:0;width:auto;top:auto;bottom:calc(38% + 8px + var(--sb));gap:6px;padding:0 calc(12px + var(--sr)) 0 calc(12px + var(--sl))}
+.slist .kinds,.slist .rows{flex-flow:row nowrap;overflow-x:auto;overflow-y:hidden;margin:0 -12px;padding:0 12px;scrollbar-width:none}
+.slist .kinds button{flex:none;min-height:44px}.slist .rows button{width:auto}.slist .rows span{display:none}
+.ssheet{left:0;right:0;width:auto;top:auto;bottom:0;height:38%;max-height:none;border-width:1px 0 0;border-radius:0;padding:14px calc(16px + var(--sr)) calc(20px + var(--sb)) calc(16px + var(--sl))}
+.ssheet .live{grid-template-columns:repeat(4,auto)}.ssheet .live dd{font-size:14.5px}
+.stime{bottom:auto;top:calc(66px + var(--st));flex-wrap:wrap;justify-content:center;width:100%}.stime output{margin:0;width:100%;text-align:center}
+}
+@media(max-height:500px) and (orientation:landscape){
+.space header{top:calc(6px + var(--st))}.slist{top:calc(58px + var(--st));bottom:calc(58px + var(--sb));width:196px}.slist .kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.slist .kinds button{flex:none}
+.ssheet{top:calc(58px + var(--st));max-height:calc(100% - 66px);width:256px}.stime{bottom:calc(8px + var(--sb));left:calc(50% - 30px)}.stime output{display:none}
+}
+@media(prefers-reduced-motion:reduce){.space *{transition:none}}
+/* 전투 화면: 좁은 화면에서 '정찰위성' 단추가 한 줄을 더 쓰므로 부대 묶음을 그만큼 올린다 */
+.sats .ew{margin:0}
+@media(max-width:700px){.hud:has(#sat) .grps{bottom:calc(284px + var(--sb))}.hud:has(#sat) .info{bottom:calc(330px + var(--sb))}}
