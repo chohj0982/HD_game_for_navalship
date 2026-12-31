@@ -29,6 +29,7 @@ export class CraftView {
       let e = [craft.L * 0.28, 0.95, 0]
       if (m.glass) { m.glass.computeBoundingBox(); const b = m.glass.boundingBox, l = b.max.x - b.min.x; e = [b.max.x - Math.min(l * 0.46, 1.55), b.max.y - 0.2, 0] }
       if (m.eye) e = m.eye
+      if (craft.id === 'b2') e = [e[0] + 0.7, e[1] + 0.45, 0]
       this.eye = new THREE.Vector3(e[0] - craft.cg, e[1] + this.inner.position.y, m.eye?.[2] ?? (craft.id === 'b2' ? -0.45 : 0))
       const X = -craft.L / 2 - craft.cg, y = this.inner.position.y
       this.lightDef = { nav: [[-craft.L * 0.2 - craft.cg, y, -craft.span / 2, 0xff2a1a], [-craft.L * 0.2 - craft.cg, y, craft.span / 2, 0x22ff55], [X, y + 0.3, 0, 0xffffff]], beacon: [[-craft.cg - craft.L * 0.1, y + 1.1, 0]], land: [[craft.L * 0.2, -craft.h * 0.6, 0]] }
