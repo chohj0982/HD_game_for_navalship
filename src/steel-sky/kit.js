@@ -219,7 +219,7 @@ float kf(vec3 p){ return kn(p)*.55+kn(p*2.1+7.)*.3+kn(p*4.3+3.)*.15; }
 `
 
 /** 위장 도색 재질. camo = { mode:'blob'|'digital'|'plain'|'twotone', c:[색...], scale, dust } */
-export function paintMaterial(camo, { quality = 1 } = {}) {
+export function paintMaterial(camo, { quality = 1, land = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 1 })
   const c = [0, 1, 2, 3].map((i) => new THREE.Color(camo.c[Math.min(i, camo.c.length - 1)]))
   const mode = { plain: 0, blob: 1, digital: 2, twotone: 3 }[camo.mode] ?? 1
@@ -228,19 +228,19 @@ export function paintMaterial(camo, { quality = 1 } = {}) {
     uSplit: { value: camo.split ?? 0 }, uPanel: { value: camo.panel ?? 0.9 }, uCell: { value: camo.cell ?? 0.13 },
   }
   m.userData.u = u
-  m.defines = { ...m.defines, KMODE: mode, KQ: quality }
+  m.defines = { ...m.defines, KMODE: mode, KQ: quality, KLAND: land && quality > 1 ? 1 : 0 }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; varying vec4 vSurf; varying vec3 vOP; varying vec3 vON;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=aSurf; vOP=position; vON=normal;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aSurf; attribute float aLift; varying float vLift; varying vec4 vSurf; varying vec3 vOP; varying vec3 vON;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf=aSurf; vLift=aLift; vOP=position; vON=normal;')
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vSurf; varying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform float uScale,uDust,uBurn,uSplit,uPanel,uCell; float kDust; float kLine; float kGrime;
+varying vec4 vSurf; varying float vLift; varying vec3 vOP; varying vec3 vON; uniform vec3 uC[4]; uniform float uScale,uDust,uBurn,uSplit,uPanel,uCell; float kDust; float kLine; float kGrime; float kGrit=0.; float kMud=0.; float kMudN=0.; float kChip=0.;
 ${NOISE}
 float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwidth(v),1e-4)*1.2,d); }`)
       .replace('#include <color_fragment>', `
- vec3 vc=vColor.rgb; vec3 p=vOP; vec3 an=abs(vON); vec3 cam=uC[0];
+ vec3 vc=vColor.rgb; vec3 p=vOP; float hy=p.y+vLift; vec3 an=abs(vON); vec3 cam=uC[0];
  #if KMODE==1
   float e1=kf(p*uScale), e2=kf(p*uScale*1.15+vec3(31.,7.,13.));
   cam=mix(cam,uC[1],smoothstep(.53,.535+fwidth(e1),e1)); cam=mix(cam,uC[2],smoothstep(.575,.58+fwidth(e2),e2));
@@ -267,22 +267,44 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
   kLine=max(max(lx,ls*.7),sub*.55)*vSurf.w*uPanel; base*=1.-.17*kLine;
   float pt=kh(vec3(floor(p.x/1.35+.5+ox),floor(s/(.75+cs*.5)+cs),4.)); base*=.978+.044*pt;
  }
+ #if KLAND==1
+  { // 미끄럼 방지 도료: 사람이 밟는 윗면에만, 네모난 구획으로 거칠게 뿌린다
+   float top=smoothstep(.8,.93,vON.y)*smoothstep(.95,1.15,hy)*vSurf.z; vec2 cl=vec2(1.05,.78), q=p.xz/cl+vec2(.31,.5), f=abs(fract(q)-.5)*cl;
+   float in1=smoothstep(.0,.012,cl.x*.5-.05-f.x)*smoothstep(.0,.012,cl.y*.5-.05-f.y); kGrit=top*in1*step(.22,kh(vec3(floor(q),2.)));
+   float px=max(fwidth(p.x)+fwidth(p.z),1e-4); base*=1.-kGrit*(.10+.16*(kn(p*150.)-.5)*(1.-smoothstep(.004,.02,px)));
+   base*=1.+.10*max(vON.y,0.)*vSurf.z*smoothstep(.35,.7,kn(p*.9+4.)); // 햇볕에 바랜 윗면
+   // 빗물이 흘러내린 자국
+   float side=(1.-smoothstep(.35,.7,an.y))*vSurf.z; float run=smoothstep(.56,.86,kn(vec3(p.x*13.,p.y*.8,p.z*13.)))*smoothstep(.3,.65,kn(p*1.7+21.));
+   base=mix(base,base*.62+vec3(.045,.036,.026),run*side*.5*uDust/.35);
+   // 칠이 벗겨진 자리
+   kChip=step(.87,kn(p*30.+5.))*step(.62,kf(p*2.6+40.))*vSurf.z*(1.-kGrit); base=mix(base,vec3(.075,.068,.062),kChip*.8);
+  }
+ #endif
  // 먼지: 아래쪽과 윗면에 내려앉는다
- kDust=uDust*(smoothstep(1.35,.15,p.y)*.75+.28*max(vON.y,0.))*smoothstep(.25,.75,kGrime+.18);
+ kDust=uDust*(smoothstep(1.35,.15,hy)*.75+.28*max(vON.y,0.))*smoothstep(.25,.75,kGrime+.18);
  kDust*=mix(.55,1.,vSurf.z);
  base=mix(base,vec3(.235,.185,.128),clamp(kDust,0.,.85));
+ #if KLAND==1
+  { // 아래쪽에 튄 진흙: 두께가 있고 가장자리가 끊긴다
+   kMudN=kf(p*vec3(6.,8.,6.)+2.)*.7+kn(p*31.)*.3; float lvl=mix(.36,.80,smoothstep(.15,1.15+.25*kn(p*1.1),hy)); kMud=smoothstep(lvl,lvl+.05,kMudN)*smoothstep(1.35,.9,hy)*min(uDust/.3,1.);
+   base=mix(base,vec3(.165,.122,.080)*(.72+.55*kMudN),kMud*.92);
+  }
+ #endif
  base=mix(base,vec3(.012,.011,.010)*(1.+kGrime),uBurn*smoothstep(.15,.6,kGrime+uBurn*.35));
  diffuseColor.rgb=base;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vSurf.x+(kGrime-.5)*.22+kDust*.45+uBurn*.3+kLine*.2,.03,1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vSurf.y*(1.-kDust)*(1.-uBurn*.7);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(vSurf.x+(kGrime-.5)*.22+kDust*.45+uBurn*.3+kLine*.2+kGrit*.3+kMud*.35-kChip*.2,.03,1.);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(vSurf.y,.6,kChip)*(1.-kDust)*(1.-kMud)*(1.-uBurn*.7);')
       .replace('#include <normal_fragment_maps>', `
  #if KQ>1
  { float h=(kn(vOP*70.)*.0004+kn(vOP*14.)*.0014)*step(.5,vSurf.x);
+  #if KLAND==1
+   float far=1.-smoothstep(.004,.02,length(vec2(length(dFdx(vOP)),length(dFdy(vOP))))); h+=kGrit*(kn(vOP*150.)*.0035*far+.0015)+kMud*kMudN*.03-kChip*.0015+kn(vOP*5.)*.0022*vSurf.z;
+  #endif
   vec3 sp=-vViewPosition; vec3 sx=dFdx(sp), sy=dFdy(sp); vec3 r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1)*faceDirection;
   vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normal=normalize(abs(det)*normal-g); }
  #endif`)
   }
-  m.customProgramCacheKey = () => `paint${mode}q${quality}`
+  m.customProgramCacheKey = () => `paint${mode}q${quality}${land ? 'l' : ''}`
   return m
 }
 

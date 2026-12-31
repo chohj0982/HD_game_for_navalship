@@ -23,6 +23,9 @@ export function modelOf(id, hi) {
     add(m.hull); add(m.stores); add(m.gear?.[0]); if (m.turret) add(m.turret, m.tpos)
     if (m.gun && m.turret && !m.vertical) add(m.gun, [m.tpos[0] + m.gpos[0], m.tpos[1] + m.gpos[1], 0])
     m.box = box
+    // 포탑·포신은 제 좌표계를 쓰므로 땅에서 얼마나 높은지 따로 적어 둔다(진흙·먼지는 높이로 정한다)
+    const lift = (g, y) => { if (g && m.tpos && !g.attributes.aLift) g.setAttribute('aLift', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(y), 1)) }
+    lift(m.turret, m.tpos?.[1]); lift(m.gun, (m.tpos?.[1] ?? 0) + (m.gpos?.[1] ?? 0))
     m.tris = [m.hull, m.turret, m.gun, m.gear?.[0]].reduce((s, g) => s + (g ? g.attributes.position.count / 3 : 0), 0)
     cache.set(key, m)
   }
@@ -32,7 +35,7 @@ export function modelOf(id, hi) {
 const mats = new Map()
 export function matOf(id, quality) {
   const key = `${id}:${quality}`
-  if (!mats.has(key)) mats.set(key, paintMaterial(UNITS[id].camo, { quality: Math.floor(quality) }))
+  if (!mats.has(key)) mats.set(key, paintMaterial(UNITS[id].camo, { quality: Math.floor(quality), land: id in GROUND }))
   return mats.get(key)
 }
 
