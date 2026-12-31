@@ -252,11 +252,13 @@ function mountOnWall(obj, poly, i, y0, h, slope, t, out = 0.15, along = 0) {
 /** 창 띠(경사면에 붙는 짙은 유리 + 창틀) */
 function windowStrip(w, h, { trim = true } = {}) {
   const g = new THREE.Group()
-  const geo = new THREE.PlaneGeometry(w, h)
-  geo.rotateY(Math.PI / 2)
-  const uv = geo.attributes.uv
-  for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * (w / 1.6))
-  put(g, geo, M.window(), 0, 0, 0, false)
+  // 낱장 창: 창마다 어두운 유리와 살짝 나온 창틀, 사이에는 벽이 보인다
+  const n = Math.max(1, Math.round(w / 1.05)), p = w / n, gw = p - 0.2, gh = h * 0.84, glass = solid('#101b20', { roughness: 0.14, metalness: 0.35 }), rim = solid('#50585c', { roughness: 0.6 })
+  for (let i = 0; i < n; i += 1) {
+    const z = -w / 2 + p * (i + 0.5), pane = new THREE.PlaneGeometry(gw, gh)
+    pane.rotateY(Math.PI / 2); put(g, pane, glass, 0.012, 0, z, false)
+    for (const s of [-1, 1]) { put(g, box(0.05, 0.05, gw + 0.1), rim, 0.02, s * (gh / 2 + 0.02), z, false); put(g, box(0.05, gh, 0.05), rim, 0.02, 0, z + s * (gw / 2 + 0.02), false) }
+  }
   // 창 위 차양(빗물·햇빛 가림) + 아래 창턱: 벽에서 살짝 나온 얇은 띠로 창이 벽에 묻혀 보이게
   if (trim) {
     put(g, box(0.32, 0.06, w + 0.2), M.trim(), 0.12, h / 2 + 0.08, 0, false)

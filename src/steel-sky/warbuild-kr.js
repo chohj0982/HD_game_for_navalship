@@ -16,8 +16,8 @@ function aegis(team, two) {
   const A = s.tier({ b: [[29, 4.6], [24, hb(24) - 1.9], [6, hb(6) - 1.6], [2, hb(2) - 0.3], [-31, hb(-31) - 0.3]], t: [[28.2, 4.4], [23.6, hb(24) - 2.4], [6, hb(6) - 2.1], [2, hb(2) - 0.9], [-31, hb(-31) - 0.9]], h: 3.6 })
   // 앞 받침(RAM 또는 팰렁스)
   const R = s.tier({ b: [[37, 2.6], [34.6, 4.8], [27, 5.2]], t: 0.3, h: 3.4, props: 0.6, clutter: 0 }); void R; s.close(32.6, two ? 'gun' : 'ram', 0, 0.3, false)
-  const B = s.tier({ b: [[27.6, 3.6], [20.6, 9.0], [6.4, 9.0], [0.4, 5]], t: [[24.6, 3.2], [18.8, 7.9], [7.2, 7.9], [1.6, 4.2]], y: A.y1, h: 8.2, props: 0.8, rail: 0 }); s.radar(B, [1, 3], 4.1, { v: 0.5, white: SPY })
-  const C = s.tier({ b: [[24.6, 3.2], [18.8, 7.9], [7.2, 7.9], [1.6, 4.2]], t: [[25.5, 3.4], [19.3, 8.3], [7.2, 8.0], [1.6, 4.3]], y: B.y1, h: 2.9, props: 0 }); s.windows(C, [0, 1], { v: 0.6, h: 1.2 }); { const F = s.face(C, 2, 1); void F }
+  const B = s.tier({ bare: [1, 3], b: [[27.6, 3.6], [20.6, 9.0], [6.4, 9.0], [0.4, 5]], t: [[24.6, 3.2], [18.8, 7.9], [7.2, 7.9], [1.6, 4.2]], y: A.y1, h: 8.2, props: 0.8, rail: 0 }); s.radar(B, [1, 3], 5, { w: 4.5, v: 0.62, white: '#98917f' })
+  const C = s.tier({ b: [[24.6, 3.2], [18.8, 7.9], [7.2, 7.9], [1.6, 4.2]], t: [[23.7, 3.05], [18.25, 7.6], [7.5, 7.6], [1.9, 4]], y: B.y1, h: 2.5, props: 0, ao: false }); s.windows(C, [0, 1, 2], { side: 5 })
   both((k) => { s.deck2(13.2, 17.4, 1.2, B.y1 + 0.1, k * 8.9); s.dome(9.6, C.y1, k * 5.9, 1.05); s.add(eoTracker(), 22.6, C.y1, k * 2.2) })
   s.deck2(16.6, 24.4, 3.2, C.y1 + 0.35); s.director(21, C.y1 + 0.5, 0); both((k) => s.director(5.6, C.y1, k * 3.2, Math.PI))
   // 뒤로 기운 기둥 마스트: 발판 세 층과 긴 가로대, 꼭대기 전술항법 안테나
@@ -43,8 +43,8 @@ function aegis(team, two) {
 function frigate(team, three) {
   const L = three ? 129 : 122, s = new Ship({ num: three ? '828' : '818', col: { ...COL, hull: three ? '#838c8e' : '#7d8688' }, hull: { L, B: three ? 14.8 : 14.2, Bwl: three ? 13.8 : 13.2, T: 4.2, Dmid: 6.4, Dbow: 9.6, Dstern: 6, stemRake: 0.085, knuckleFlare: 0.9 } }, team), hb = (x) => s.f.halfBreadth(x, s.D(x)) - 0.12
   // 선체 옆면과 한 면으로 이어진 긴 옆판
-  const A = s.tier({ b: [[25.4, 4.6], [22, hb(22)], [4, hb(4)], [-26, hb(-26)], [-41, hb(-41)]], t: [[23.6, 4.2], [20.6, hb(22) - 0.8], [4, hb(4) - 0.9], [-26, hb(-26) - 0.9], [-40.4, hb(-41) - 0.9]], h: 6.2, props: 0.7 })
-  const B = s.tier({ b: [[23.6, 4.2], [20.6, hb(22) - 0.8], [6, hb(6) - 0.9], [4, 4.4]], t: [[23, 4.1], [20.1, hb(22) - 1.0], [6.2, hb(6) - 1.1], [4.4, 4.2]], y: A.y1, h: 3.0, props: 0 }); s.windows(B, [0, 1], { v: 0.6, h: 1.05 }); { const o = s.face(B, 2, 1); void o }
+  const A = s.tier({ rail: 0, b: [[25.4, 4.6], [22, hb(22)], [4, hb(4)], [-26, hb(-26)], [-41, hb(-41)]], t: [[23.6, 4.2], [20.6, hb(22) - 0.8], [4, hb(4) - 0.9], [-26, hb(-26) - 0.9], [-40.4, hb(-41) - 0.9]], h: 6.2, props: 0.7 })
+  const B = s.tier({ b: [[23.6, 4.2], [20.6, hb(22) - 0.8], [6, hb(6) - 0.9], [4, 4.4]], t: [[23, 4.1], [20.1, hb(22) - 1.0], [6.2, hb(6) - 1.1], [4.4, 4.2]], y: A.y1, h: 3.0, props: 0, ao: false }); s.windows(B, [0, 1]); { const o = s.face(B, 2, 1); void o }
   both((k) => { s.deck2(15.4, 18.4, 1.1, A.y1 + 0.15, k * (hb(17) - 0.2)); s.dome(7, B.y1, k * 4, 0.85) })
   const y = B.y1
   if (three) {
@@ -80,7 +80,7 @@ export const KR_BUILD = {
     const s = new Ship({ num: '975', col: { ...COL, hull: '#7e8789' }, hull: { L: 150, B: 17.4, Bwl: 16.2, T: 5, Dmid: 7.2, Dbow: 11, Dstern: 6.6, stemRake: 0.08, knuckleFlare: 0.8 } }, team), hb = (x) => s.f.halfBreadth(x, s.D(x)) - 0.12
     s.tier({ b: [[39, 5.4], [30, 6.4]], t: 0.25, h: 2.3, props: 0.4, clutter: 0 }); s.vls(34.8, 4, 8, 1.1, 0, 0.2)
     const A = s.tier({ b: [[30, hb(30)], [8, hb(8)], [-6, hb(-6)]], t: [[28.6, hb(30) - 1.3], [8, hb(8) - 1.2], [-6, hb(-6) - 1.2]], h: 6 })
-    const B = s.tier({ b: [[28, 6.6], [8, 6.8]], t: [[27.4, 6.3], [8.6, 6.5]], y: A.y1, h: 3.1, props: 0 }); s.windows(B, [0, 1], { v: 0.62, h: 1.1, fill: 0.92 }); both((k) => { s.deck2(22.6, 26, 0.9, A.y1 + 0.2, k * 7.4) })
+    const B = s.tier({ b: [[28, 6.6], [8, 6.8]], t: [[27.4, 6.3], [8.6, 6.5]], y: A.y1, h: 3.1, props: 0 }); s.windows(B, [0, 1]); both((k) => { s.deck2(22.6, 26, 0.9, A.y1 + 0.2, k * 7.4) })
     s.close(23.6, 'ram', 0, 0.6, false); both((k) => { s.dome(18, B.y1, k * 4.4, 1); s.dome(10.2, B.y1, k * 4.6, 0.8) }); s.director(19, B.y1 + 0.2, 0)
     // 앞 마스트: 가는 기둥 + 넓은 발판 + 삼차원 레이더
     const m = s.tier({ b: [[16, 1.6], [14.8, 2.4], [11.4, 2.4], [10.2, 1.6]], t: [[14, 1], [13.4, 1.4], [11.6, 1.4], [11, 1]], y: B.y1, h: 9.4, rail: 0, props: 0.4, clutter: 0 }); s.deck2(9.6, 15.8, 3.4, m.y1); s.deck2(10, 15.4, 2.7, m.y1 - 4.4); s.yards(12.4, m.y1, [[-2.2, 11], [0.8, 8.4]], B.y1)
@@ -97,7 +97,7 @@ export const KR_BUILD = {
   /** 남포급 기뢰부설함 */
   nampo(team) {
     const s = new Ship({ num: '570', col: { ...COL, hull: '#7d8688' }, hull: { L: 114, B: 17, Bwl: 16, T: 3.8, Dmid: 7, Dbow: 9.6, Dstern: 6.4, stemRake: 0.08, knuckleFlare: 0.8 } }, team), hb = (x) => s.f.halfBreadth(x, s.D(x)) - 0.12
-    const A = s.tier({ b: [[24, 5.4], [21, hb(21)], [-8, hb(-8)], [-32, hb(-32)]], t: [[22.4, 5], [19.8, hb(21) - 0.9], [-8, hb(-8) - 1], [-31.6, hb(-32) - 1]], h: 5.8 }), B = s.tier({ b: [[22, 4.8], [19.4, hb(21) - 1.1], [2, hb(2) - 1.2]], t: [[21.6, 4.7], [19, hb(21) - 1.3], [2.4, hb(2) - 1.4]], y: A.y1, h: 3, props: 0 }); s.windows(B, [0, 1, 2], { v: 0.6, h: 1.05, fill: 0.94 })
+    const A = s.tier({ b: [[24, 5.4], [21, hb(21)], [-8, hb(-8)], [-32, hb(-32)]], t: [[22.4, 5], [19.8, hb(21) - 0.9], [-8, hb(-8) - 1], [-31.6, hb(-32) - 1]], h: 5.8 }), B = s.tier({ b: [[22, 4.8], [19.4, hb(21) - 1.1], [2, hb(2) - 1.2]], t: [[21.6, 4.7], [19, hb(21) - 1.3], [2.4, hb(2) - 1.4]], y: A.y1, h: 3, props: 0 }); s.windows(B, [0, 1, 2])
     const y = B.y1, a = s.tier({ b: [[14, 1.8], [12.6, 3], [7, 3], [5.4, 1.8]], t: [[12, 1.1], [11.2, 1.8], [8.2, 1.8], [7.4, 1.1]], y, h: 7.4, rail: 0, props: 0.5, clutter: 0 }); s.deck2(5.8, 13.4, 3, a.y1); s.deck2(6, 14, 3.4, a.y1 - 3.4); s.yards(9.6, a.y1, [[-1.6, 11], [1.2, 7]], y); both((k) => { s.put(cyl(0.42, 0.42, 1, 16), M.white(), 12.4, a.y1 - 2.8, k * 2.7); s.dome(4, y, k * 4.4, 0.85) }); const r = new THREE.Group(); put(r, cyl(0.6, 0.7, 0.9, 18), M.white(), 0, 0.45, 0); put(r, box(0.8, 1.8, 3), M.white(), 0.2, 1.7, 0).rotation.z = 0.2; s.spin(r); s.add(r, 11, a.y1 + 0.1, 0); s.put(cyl(0.2, 0.36, 6, 12), s.P, 7.6, a.y1 + 3, 0); s.put(cyl(0.05, 0.12, 4, 8), M.dark(), 7.6, a.y1 + 8, 0)
     s.funnel({ x0: -14, x1: -5, w: 4.4, t: [0.7, 0.8], h: 3.8, y: A.y1, pipes: 2, cap: 0.6, ch: 0.16, louvre: [3, 1, { v: 0.6, w: 6.6, h: 1.9 }] }); both((k) => { s.bay(A, 2, k, 0.24, 0.62, 8, 2.9); s.add(decoy(), -18, A.y1, k * 5); whip(s.g, -20, A.y1, k * 6, 9, 0.05) }); s.director(17, y, 0); s.dome(-24, A.y1, 0, 1.1)
     s.vls(-28.6, 1, 4, 1.2); s.gun(37, 'oto'); for (const z of [-5, 5]) for (const w of [0, 1]) s.put(box(1.6, 1.7, 2.4), solid('#1d2123'), -56.2, 2.2 + w * 2.1, z)
@@ -113,7 +113,7 @@ export const KR_BUILD = {
     s.put(box(32, 0.12, 11.5), solid('#3c4043', { roughness: 0.95 }), 25.5, y + 0.14, 0); for (let i = 0; i < 4; i += 1) s.put(box(0.18, 0.14, 11.2), solid('#777d7f'), 12.6 + i * 8.4, y + 0.24, 0)
     for (const x of [19, 33.4]) { const g = new THREE.Group(); put(g, box(12.4, 1.4, 4.2), s.P, 0, 0.9, 0); both((k) => put(g, box(12.4, 1.2, 0.3), s.P, 0, 2.1, k * 1.95)); put(g, box(10.4, 0.1, 3.4), solid('#474c4f'), 0.4, 1.66, 0); put(g, box(0.25, 2, 3.6), s.P, 6.3, 2.1, 0); put(g, box(2.2, 2.1, 1.8), s.P, -4.6, 2.7, 0.8); put(g, box(0.08, 0.6, 1.5), M.window(), -3.46, 3.1, 0.8, false); s.add(g, x, y + 0.2, x < 25 ? 1.8 : -1.4) }
     const cr = knuckleCrane('#8f9896', { reach: 14, yaw: 0.02 }); s.add(cr, 10.4, y, -(hb(12) - 2.2))
-    const A = s.tier({ b: [[7, 6.8], [5.2, hb(5)], [-20, hb(-20)]], t: [[6.2, 6.4], [4.6, hb(5) - 0.7], [-19.6, hb(-20) - 0.8]], h: 6.4, props: 1.1 }), B = s.tier({ b: [[5.6, 6.2], [4, hb(4) - 1], [-14, hb(-14) - 1.4]], t: [[5.2, 6.1], [3.7, hb(4) - 1.2], [-13.6, hb(-14) - 1.7]], y: A.y1, h: 3, props: 0 }); s.windows(B, [0, 1], { v: 0.62, h: 1.1, fill: 0.94 }); both((k) => { s.deck2(-0.4, 3, 1, A.y1 + 0.2, k * (hb(2) - 0.2)); s.louvre(A, 2, k, 7, 2, { u: 0.05, v: 0.42, w: 9, h: 2.6 }) })
+    const A = s.tier({ b: [[7, 6.8], [5.2, hb(5)], [-20, hb(-20)]], t: [[6.2, 6.4], [4.6, hb(5) - 0.7], [-19.6, hb(-20) - 0.8]], h: 6.4, props: 1.1 }), B = s.tier({ b: [[5.6, 6.2], [4, hb(4) - 1], [-14, hb(-14) - 1.4]], t: [[5.2, 6.1], [3.7, hb(4) - 1.2], [-13.6, hb(-14) - 1.7]], y: A.y1, h: 3, props: 0 }); s.windows(B, [0, 1]); both((k) => { s.deck2(-0.4, 3, 1, A.y1 + 0.2, k * (hb(2) - 0.2)); s.louvre(A, 2, k, 7, 2, { u: 0.05, v: 0.42, w: 9, h: 2.6 }) })
     const m = s.tier({ b: [[0, 1.7], [-1.4, 2.6], [-6, 2.6], [-7.4, 1.7]], t: [[-2, 0.9], [-2.6, 1.4], [-5, 1.4], [-5.6, 0.9]], y: B.y1, h: 6.6, rail: 0, props: 0.5, clutter: 0 }); s.deck2(-7, -1, 2.5, m.y1); s.yards(-4, m.y1, [[-1.4, 9.6], [1, 6]], B.y1); s.spin(s.put(box(0.4, 0.7, 3.4), M.white(), -2.4, m.y1 + 1.4, 0)); s.put(cyl(0.3, 0.4, 1.2, 12), s.P, -2.4, m.y1 + 0.6, 0); s.put(cyl(0.18, 0.34, 6, 10), s.P, -5.2, m.y1 + 3, 0); both((k) => { s.dome(-10.6, B.y1, k * 4.6, 0.9); whip(s.g, -13, B.y1, k * 6, 8, 0.05) })
     both((k) => s.funnel({ x0: -19, x1: -13.4, w: 1.7, t: [0.5, 0.3], h: 5, y: A.y1, pipes: 2, z: k * 6, cap: 0.5, ch: 0.2 })); s.vls(-17, 1, 4, 1.1)
     s.outfit({ boats: [], rafts: [[2, 8.0, 5]], rails: [[-63, -20.4]] }); const g = twinGun(s.grey, 1); g.name = 'gun'; s.add(g, 46.4, s.D(46.4) + 0.1, 0); s.hangar(-20, { doors: 1, w: 12, h: 5.2, heli: 1 })

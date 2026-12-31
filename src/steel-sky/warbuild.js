@@ -2,10 +2,11 @@
 // 형태 근거: 위키백과 각 함급 문서의 공개 제원과 배치 설명, 사용자가 준 참고 화면의 비례. 다른 게임의 모델·텍스처는 쓰지 않았다.
 // 좌표: 함수 +X, 위 +Y, 우현 +Z, 수선 y=0, 단위 m
 import * as THREE from 'three'
-import { M, paint, solid, put, box, cyl, lathe, frustum, offsetPoly, vls, ciwsGun, ciwsHeavy, ramLauncher, ssmQuad, octArray, satDome, eoTracker, whip, decoy, rhib, helo, railing, railPoly, rod, whiteColors, windlass, anchor, bollard, yardArm, edgeClutter } from '../fleet-ops/shipKit.js'
-import { baseHull, windowStrip, deckRails, flightDeck, edgePoly, bowFittings } from '../fleet-ops/warship.js'
+import { M, paint, solid, put, box, cyl, lathe, frustum, offsetPoly, vls, ciwsGun, ciwsHeavy, ramLauncher, ssmQuad, satDome, eoTracker, whip, decoy, rhib, helo, railing, railPoly, rod, whiteColors, windlass, anchor, bollard, yardArm, edgeClutter } from '../fleet-ops/shipKit.js'
+import { baseHull, deckRails, flightDeck, edgePoly, bowFittings } from '../fleet-ops/warship.js'
 import { KR_BUILD } from './warbuild-kr.js'
 import { W_BUILD } from './warbuild-w.js'
+import { bridgeWindows, spyPanel, porthole } from './bridge.js'
 import { knuckleCrane } from '../fleet-ops/shipDetail.js'
 
 export const both = (fn) => { fn(1); fn(-1) }
@@ -38,19 +39,19 @@ export class Ship {
    * 상부 구조 한 단. b: 바닥 절반 윤곽 [[x,z]…](앞→뒤), t: 윗면 절반 윤곽(같은 개수) 또는 안쪽으로 들어가는 양,
    * h: 높이, y: 바닥 높이(없으면 갑판), rail: 지붕 난간, props: 문·사다리 등 소품 밀도
    */
-  tier({ b, t = 0.6, h, y, rail = 1, props = 1, roof = 1, col, clutter = 1 }) {
+  tier({ b, t = 0.6, h, y, rail = 1, props = 1, roof = 1, col, clutter = 1, ao = true, bare = [] }) {
     const B = full(b), T = typeof t === 'number' ? offsetPoly(B, t) : full(t)
     let y0 = y
     if (y0 === undefined) { y0 = Infinity; for (const [x] of b) y0 = Math.min(y0, this.D(x)) }
     const y1 = (y === undefined ? this.D((b[0][0] + b.at(-1)[0]) / 2) : y) + h, sink = y === undefined ? 0.5 : 0
     const k = -sink / (y1 - y0), low = B.map((p, i) => [p[0] + (T[i][0] - p[0]) * k, p[1] + (T[i][1] - p[1]) * k])
     const mat = col ? paint(col) : this.P
-    this.put(frustum(low, T, y0 - sink, y1, { base: false }), mat)
+    const wall = this.put(frustum(low, T, y0 - sink, y1, { base: false }), mat)
     if (roof) this.put(frustum(offsetPoly(T, 0.28), offsetPoly(T, 0.32), y1, y1 + 0.05, { ao: false, base: false }), solid(this.roofCol, { roughness: 0.92 }), 0, 0, 0, false)
-    const q = { b, t: T, y0, y1, n: b.length, bot: B, top: T, h: y1 - y0, wide: Math.max(...T.map((p) => p[1])) }
+    const q = { b, t: T, y0, y1, n: b.length, bot: B, top: T, h: y1 - y0, wall, low, sink, mat, ao, wide: Math.max(...T.map((p) => p[1])) }
     this.tiers.push(q)
     if (rail) railPoly(this.g, offsetPoly(T, 0.12), y1, 1.0, [])
-    if (props) this.dress(q, props)
+    if (props) this.dress(q, props, bare)
     if (clutter && q.top[0][0] - q.top[q.n - 1][0] > 7 && rail) edgeClutter(this.g, offsetPoly(T, 0.7), y1, this.grey, { inset: 0.5, every: 3.4, seed: this.tiers.length, minLen: 5 })
     return q
   }
@@ -77,23 +78,23 @@ export class Ship {
     const m = new THREE.Matrix4().makeBasis(F.n, F.up, F.n.clone().cross(F.up)); o.quaternion.setFromRotationMatrix(m); o.position.copy(F.at(u, v)).addScaledVector(F.n, out); this.g.add(o); return o
   }
 
-  /** 함교 창 띠. faces: 면 번호 목록 */
-  windows(q, faces, { v = 0.55, h = 1.15, fill = 0.95 } = {}) { for (const i of faces) for (const s of i === 0 || i === q.n ? [1] : [1, -1]) { const F = this.face(q, i, s), w = F.len(v) * fill; if (w > 1) this.stick(F, windowStrip(w, h), 0, v, 0.05) } }
+  /** 함교 창. faces: 면 번호 목록 */
+  windows(q, faces, o) { bridgeWindows(this, q, faces, o) }
   /** 고정형 위상배열 레이더 판 */
   radar(q, faces, size, { v = 0.5, kind = 'oct', white = false, w = size, u = 0 } = {}) {
     for (const i of faces) for (const s of i === 0 || i === q.n ? [1] : [1, -1]) {
       let o
-      if (kind === 'oct') o = octArray(size, typeof white === 'string' ? white : white ? '#c9cdcb' : '#969c9d', { flush: true })
+      if (kind === 'oct') o = spyPanel(w, size, typeof white === 'string' ? white : white ? '#c9cdcb' : '#969c9d', this.dark)
       else { o = new THREE.Group(); put(o, box(0.28, size + 0.5, w + 0.5), this.P, 0.06); put(o, box(0.12, size, w), solid(white ? '#cfd3d1' : '#a9aeae', { roughness: 0.42 }), 0.18); for (const k of [-1, 1]) { put(o, box(0.05, size, 0.05), solid('#7b8184'), 0.25, 0, k * w * 0.167, false) } }
       this.stick(this.face(q, i, s), o, u, v, 0.05)
     }
   }
 
   /** 벽 소품: 수밀문, 사다리, 소화전함, 환기구, 배관, 등, 작은 창 */
-  dress(q, k = 1) {
+  dress(q, k = 1, bare = []) {
     const { rnd } = this, D = solid(this.dark, { roughness: 0.55 }), G = solid(this.grey, { roughness: 0.6 }), R = solid('#8b2a22', { roughness: 0.6 })
     for (let i = 0; i <= q.n; i += 1) for (const s of i === 0 || i === q.n ? [1] : [1, -1]) {
-      const F = this.face(q, i, s), L = F.len(0.4); if (L < 2.4 || F.h < 1.8) continue
+      const F = this.face(q, i, s), L = F.len(0.4); if (L < 2.4 || F.h < 1.8 || bare.includes(i)) continue
       const add = (o, x, y, out) => this.stick(F, o, x / L, y / F.h, out)
       const n = Math.max(1, Math.round(L / 4.6 * k))
       for (let j = 0; j < n; j += 1) {
@@ -217,8 +218,8 @@ const BUILD = {
   t055(team) {
     const s = new Ship({ num: '101', col: CN, hull: { L: 180, B: 21, Bwl: 19.4, T: 6.6, Dmid: 8.6, Dbow: 13, Dstern: 7.6, stemRake: 0.066, knuckleFlare: 0.86 } }, team), hb = (x) => s.f.halfBreadth(x, s.D(x)) - 0.12
     const A = s.tier({ b: [[36, 4.6], [30, hb(30)], [10, hb(10)], [-14, hb(-14)], [-40, hb(-40)], [-58, hb(-58)]], t: [[34.5, 4.2], [28.6, hb(30) - 1.2], [10, hb(10) - 1.3], [-14, hb(-14) - 1.3], [-40, hb(-40) - 1.3], [-57.4, hb(-58) - 1.3]], h: 5.6 })
-    const B = s.tier({ b: [[29.5, 3.4], [20.5, 9], [7, 9], [-1, 5]], t: [[25.4, 3], [18, 7.2], [8, 7.2], [1.4, 4]], y: A.y1, h: 8.2, props: 0.5 }); s.radar(B, [2, 4], 4.9, { kind: 'flat', white: true, w: 4.7, v: 0.52 }); void 0
-    const C = s.tier({ b: [[25.2, 3.1], [18.2, 7.4], [9, 7.4], [3, 4.4]], t: [[24.6, 3], [17.8, 7.1], [9.2, 7.1], [3.4, 4.2]], y: B.y1, h: 2.9, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.55, h: 1.25 })
+    const B = s.tier({ bare: [2, 4], b: [[29.5, 3.4], [20.5, 9], [7, 9], [-1, 5]], t: [[25.4, 3], [18, 7.2], [8, 7.2], [1.4, 4]], y: A.y1, h: 8.2, props: 0.5, rail: 0 }); s.radar(B, [2, 4], 4.9, { kind: 'flat', white: true, w: 4.7, v: 0.52 }); void 0
+    const C = s.tier({ b: [[25.4, 3], [18, 7.2], [8, 7.2], [1.4, 4]], t: [[24.2, 2.9], [17.2, 6.7], [8.2, 6.7], [2.1, 3.8]], y: B.y1, h: 2.5, props: 0, ao: false }); s.windows(C, [0, 1, 2], { rake: 0.1, h: 0.95 })
     const E = s.tier({ b: [[21, 2.4], [18, 5], [9, 5], [5.4, 2.6]], t: [[15.8, 1.1], [14.9, 1.9], [12.2, 1.9], [11.2, 1.1]], y: C.y1, h: 12.5, rail: 0, props: 0.25 }); s.radar(E, [1, 2, 3], 1.9, { kind: 'flat', white: true, v: 0.42 }); s.radar(E, [0], 2.2, { kind: 'flat', white: true, v: 0.28 })
     s.put(cyl(1.1, 1.3, 2.4, 20), s.P, 13.5, E.y1 + 1.2, 0); s.put(cyl(1.5, 1.5, 0.5, 24), M.white(), 13.5, E.y1 + 2.6, 0); s.put(cyl(0.22, 0.5, 5.5, 12), s.P, 13.5, E.y1 + 5.4, 0); s.put(cyl(0.75, 0.75, 0.9, 20), M.white(), 13.5, E.y1 + 8.3, 0); s.yards(13.5, E.y1, [[1.6, 7], [4.4, 4.4]]); both((k) => { s.dome(17.5, C.y1, k * 5.6, 0.8); s.dome(8, C.y1, k * 5.6, 0.8) })
     s.funnel({ x0: -25, x1: -5, w: 7.4, t: [2.4, 2.9], h: 8.4, y: A.y1, pipes: 3, slope: 1.6 }); both((k) => { s.dome(-2, A.y1, k * 6.6, 1.35); s.add(decoy(), -28, A.y1, k * 6.6) })
@@ -234,8 +235,8 @@ const BUILD = {
   burke(team) {
     const s = new Ship({ num: '128', col: US, hull: { L: 155.3, B: 20.1, Bwl: 18.6, T: 6.3, Dmid: 7.4, Dbow: 12, Dstern: 6.6, stemRake: 0.075 } }, team)
     const A = s.tier({ b: [[31, 3.6], [25, 9], [6, 9.5], [1, 8.4]], t: [[30, 3.2], [24.3, 8.2], [6, 8.5], [1.4, 7.4]], h: 5 })
-    const B = s.tier({ b: [[27.6, 2.8], [20.6, 8.1], [9.4, 8.1], [2.6, 3.4]], t: [[25.6, 2.5], [19.4, 7], [10, 7], [4, 2.9]], y: A.y1, h: 6.8, props: 0.7 }); s.radar(B, [1, 3], 3.8, { v: 0.52 })
-    const C = s.tier({ b: [[25.4, 2.5], [21.6, 6.6], [14, 7.2], [12, 5]], t: [[25, 2.5], [21.3, 6.4], [14, 7], [12.2, 4.8]], y: B.y1, h: 3, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.58, h: 1.1 }); both((k) => { s.put(box(3.2, 0.25, 3.2), s.P, 18.4, B.y1, k * 8.2); railPoly(s.g, [[16.8, k * 6.7], [20, k * 6.7], [20, k * 9.8], [16.8, k * 9.8]], B.y1 + 0.1, 1.15, []) })
+    const B = s.tier({ bare: [1, 3], b: [[27.6, 2.8], [20.6, 8.1], [9.4, 8.1], [2.6, 3.4]], t: [[25.6, 2.5], [19.4, 7], [10, 7], [4, 2.9]], y: A.y1, h: 6.8, props: 0.7, rail: 0 }); s.radar(B, [1, 3], 4.5, { w: 4.1, v: 0.56, white: '#a2977b' })
+    const C = s.tier({ b: [[25.6, 2.5], [19.4, 7], [11.4, 7], [9, 4.8]], t: [[24.8, 2.4], [18.9, 6.6], [11.6, 6.6], [9.3, 4.6]], y: B.y1, h: 2.6, props: 0, ao: false }); s.windows(C, [0, 1, 2]); both((k) => { s.put(box(3.2, 0.25, 3.2), s.P, 18.4, B.y1, k * 8.2); railPoly(s.g, [[16.8, k * 6.7], [20, k * 6.7], [20, k * 9.8], [16.8, k * 9.8]], B.y1 + 0.1, 1.15, []) })
     s.tier({ b: [[14, 3.4], [6, 3.4]], t: 0.4, y: B.y1, h: 2.4, props: 0.4 })
     // 마스트: 굵은 앞다리가 뒤로 눕고 뒷다리 둘이 받친다
     const mx = 11, my = B.y1 + 2.4, H = 19, lean = 0.32, P = (k, z = 0, dx = 0) => V(mx - lean * H * k + dx, my + H * k, z)
@@ -257,8 +258,8 @@ const BUILD = {
   maya(team) {
     const s = new Ship({ num: '179', col: JP, hull: { L: 170, B: 22.2, Bwl: 20.2, T: 6.4, Dmid: 7.8, Dbow: 12.4, Dstern: 7, stemRake: 0.07 } }, team)
     const A = s.tier({ b: [[33, 3.8], [27, 9.6], [4, 10.3], [-1, 9]], t: [[32, 3.4], [26.4, 8.7], [4, 9.2], [-0.4, 8]], h: 5.4 })
-    const B = s.tier({ b: [[29.4, 3], [21.8, 8.8], [8, 8.8], [0.6, 3.8]], t: [[26.6, 2.6], [20, 7.2], [9, 7.2], [2.4, 3]], y: A.y1, h: 10, props: 0.8 }); s.radar(B, [1, 3], 3.9, { v: 0.48 })
-    const C = s.tier({ b: [[26.4, 2.6], [21.8, 7], [12, 7.4], [9, 5]], t: [[26, 2.6], [21.5, 6.8], [12, 7.2], [9.2, 4.8]], y: B.y1, h: 3.1, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.58 }); both((k) => { s.put(box(3.4, 0.25, 2.8), s.P, 18, B.y1, k * 8.2); railPoly(s.g, [[16.3, k * 6.9], [19.7, k * 6.9], [19.7, k * 9.6], [16.3, k * 9.6]], B.y1 + 0.1, 1.15, []) })
+    const B = s.tier({ bare: [1, 3], b: [[29.4, 3], [21.8, 8.8], [8, 8.8], [0.6, 3.8]], t: [[26.6, 2.6], [20, 7.2], [9, 7.2], [2.4, 3]], y: A.y1, h: 10, props: 0.8, rail: 0 }); s.radar(B, [1, 3], 4.7, { w: 4.2, v: 0.6 })
+    const C = s.tier({ b: [[26.6, 2.6], [20, 7.2], [11.6, 7.2], [9, 5]], t: [[25.9, 2.5], [19.5, 6.8], [11.8, 6.8], [9.4, 4.7]], y: B.y1, h: 2.6, props: 0, ao: false }); s.windows(C, [0, 1, 2]); both((k) => { s.put(box(3.4, 0.25, 2.8), s.P, 18, B.y1, k * 8.2); railPoly(s.g, [[16.3, k * 6.9], [19.7, k * 6.9], [19.7, k * 9.6], [16.3, k * 9.6]], B.y1 + 0.1, 1.15, []) })
     const E = s.tier({ b: [[17.4, 1.8], [16, 2.8], [10, 2.8], [8.6, 1.8]], t: [[11.4, 0.7], [11, 1.1], [8.6, 1.1], [8, 0.7]], y: C.y1, h: 14, rail: 0, props: 0.2 })
     for (const [k, w] of [[0.3, 7.6], [0.52, 6.4], [0.74, 5]]) { const x = 13 - 3.4 * k, y = E.y0 + 14 * k; s.put(box(3.2, 0.18, w), s.P, x + 0.6, y, 0); railPoly(s.g, [[x - 1, -w / 2], [x + 2.2, -w / 2], [x + 2.2, w / 2], [x - 1, w / 2]], y + 0.1, 0.8, []); both((q) => s.put(cyl(0.36, 0.36, 0.9, 14), M.white(), x + 1, y + 0.55, q * w * 0.42)) }
     s.yards(10, E.y1 - 3, [[0, 11], [2.6, 8]], C.y1); s.spin(s.put(box(0.5, 0.8, 3.8), M.white(), 14, E.y0 + 5.6, 0)); s.put(cyl(0.9, 0.9, 0.9, 22), M.white(), 9.7, E.y1 + 0.5, 0); s.put(cyl(0.07, 0.16, 5, 8), M.dark(), 9.7, E.y1 + 3.4, 0)
@@ -274,12 +275,12 @@ const BUILD = {
   tico(team) {
     const s = new Ship({ num: '72', col: US, hull: { L: 173, B: 16.8, Bwl: 16.2, T: 6.6, Dmid: 7.6, Dbow: 13.4, Dstern: 6.4, stemRake: 0.06, entryDeck: 0.4 } }, team)
     const A = s.tier({ b: [[38, 6.2], [36.6, 7.7], [9, 7.9]], t: [[36.6, 5.9], [35.2, 7.2], [9.4, 7.4]], h: 6.4 })
-    const B = s.tier({ b: [[36.6, 5.9], [35.2, 7.2], [12, 7.3]], t: [[34.6, 4.6], [31.6, 7], [12.4, 7.1]], y: A.y1, h: 5.6, props: 0.8, rail: 0 }); s.radar(B, [0], 3.8, { v: 0.46 }); s.stick(s.face(B, 2, 1), octArray(3.8, '#969c9d', { flush: true }), -0.28, 0.46, 0.05)
-    const C = s.tier({ b: [[34, 4.6], [31, 6.8], [17, 6.8]], t: [[33.6, 4.5], [30.7, 6.6], [17.2, 6.6]], y: B.y1, h: 2.9, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.58, fill: 0.9 }); both((k) => { s.put(box(3, 0.25, 2.2), s.P, 27, B.y1, k * 7.7); railPoly(s.g, [[25.5, k * 6.8], [28.5, k * 6.8], [28.5, k * 8.8], [25.5, k * 8.8]], B.y1 + 0.1, 1.1, []) })
+    const B = s.tier({ bare: [0], b: [[36.6, 5.9], [35.2, 7.2], [12, 7.3]], t: [[34.6, 4.6], [31.6, 7], [12.4, 7.1]], y: A.y1, h: 5.6, props: 0.8, rail: 0 }); s.radar(B, [0], 3.8, { v: 0.46 }); s.stick(s.face(B, 2, 1), spyPanel(4.1, 4.5, '#a2977b', s.dark), -0.28, 0.46, 0.05)
+    const C = s.tier({ b: [[34, 4.6], [31, 6.8], [17, 6.8]], t: [[33.6, 4.5], [30.7, 6.6], [17.2, 6.6]], y: B.y1, h: 2.9, props: 0 }); s.windows(C, [0, 1, 2]); both((k) => { s.put(box(3, 0.25, 2.2), s.P, 27, B.y1, k * 7.7); railPoly(s.g, [[25.5, k * 6.8], [28.5, k * 6.8], [28.5, k * 8.8], [25.5, k * 8.8]], B.y1 + 0.1, 1.1, []) })
     s.dome(28, C.y1 + 1.2, -2, 1.5); s.put(cyl(1, 1.3, 1.4, 18), s.P, 28, C.y1 + 0.6, -2); both((k) => s.director(23.4, C.y1, k * 3.4)); s.dome(21, C.y1, 3, 0.9)
     const a = s.lattice(13.4, B.y1, 17, 2.2, 0.8, 0.05); s.put(box(4.4, 0.2, 6), s.P, a.x, a.y, 0); railPoly(s.g, [[a.x - 2.2, -3], [a.x + 2.2, -3], [a.x + 2.2, 3], [a.x - 2.2, 3]], a.y + 0.1, 0.9, []); s.spin(s.put(box(0.6, 1.4, 6.2), M.white(), a.x + 0.6, a.y + 2, 0)); s.put(cyl(0.4, 0.5, 1.4, 12), s.P, a.x + 0.6, a.y + 0.8, 0); s.yards(a.x - 1, a.y, [[-4, 12], [-1, 8]], B.y1); s.put(cyl(0.1, 0.2, 8, 8), M.dark(), a.x - 1.4, a.y + 4, 0); s.put(cyl(0.8, 0.8, 0.8, 20), M.white(), a.x - 1.4, a.y + 6, 0)
     const E = s.tier({ b: [[9, 5.6], [-14, 5.6]], t: 0.4, h: 3.4 }); for (const [x0, x1, h, z] of [[0, 7.6, 12, 1], [-19, -11, 11, -1]]) { const q = s.funnel({ x0, x1, w: 3.8, t: [0.7, 0.9], h: h - 3.4, y: E.y1, pipes: 3, cap: 0.4, slope: 0.2 }); void q; void z }
-    const F = s.tier({ b: [[-13, 7.6], [-35, 7.6]], t: [[-13.6, 7.1], [-34.4, 7.1]], h: 6 }), G = s.tier({ b: [[-20, 6.8], [-33.6, 6.8]], t: [[-20.6, 6.2], [-32.4, 6]], y: F.y1, h: 5.4, props: 0.7 }); s.radar(G, [2], 3.8, { v: 0.5 }); s.stick(s.face(G, 1, -1), octArray(3.8, '#969c9d', { flush: true }), 0.2, 0.5, 0.05)
+    const F = s.tier({ b: [[-13, 7.6], [-35, 7.6]], t: [[-13.6, 7.1], [-34.4, 7.1]], h: 6 }), G = s.tier({ b: [[-20, 6.8], [-33.6, 6.8]], t: [[-20.6, 6.2], [-32.4, 6]], y: F.y1, h: 5.4, props: 0.7 }); s.radar(G, [2], 3.8, { v: 0.5 }); s.stick(s.face(G, 1, -1), spyPanel(4.1, 4.5, '#a2977b', s.dark), 0.2, 0.5, 0.05)
     const b = s.lattice(-16.6, F.y1, 17, 1.9, 0.7, 0.04); s.yards(b.x, b.y, [[-3, 9]], F.y1); s.put(cyl(0.1, 0.18, 6, 8), M.dark(), b.x, b.y + 3, 0); s.put(box(2.4, 0.2, 3.4), s.P, b.x, b.y, 0); s.put(box(0.5, 1.6, 4.4), M.white(), b.x + 0.4, b.y + 1.4, 0); both((k) => s.director(-28, G.y1, k * 2.8, Math.PI)); s.dome(-23.4, G.y1, 0, 1.1)
     both((k) => { s.put(cyl(2, 1.6, 2.2, 20), s.P, -4, E.y1 - 1.1, k * 6.4); s.add(ciwsGun(), -4, E.y1, k * 6.4, -k * Math.PI / 2) })
     s.vls(48, 8, 8, 1.05); s.vls(-57.6, 8, 8, 1.05); s.gun(60, 'mk45'); s.gun(-70.4, 'mk45', { back: true })
@@ -296,9 +297,9 @@ export function island(group, I, { z0, D, grey, num }) {
   Object.assign(s, { g, grey, P: paint(grey), tiers: [], rnd: mulberry(Math.round(D * 91 + I.x1)), dark: new THREE.Color(grey).multiplyScalar(0.62).getStyle(), roofCol: I.roof ?? '#565c60', f: { deckY: () => D, halfBreadth: () => I.w, L: 200, xBow: 100, xAft: -100 }, o: {} })
   const w = I.w, h1 = Math.min(5.6, I.h * 0.56), h2 = I.h - h1
   const A = s.tier({ b: [[I.x1, w - 1.1], [I.x1 - 1.3, w], [I.x0 + 1, w], [I.x0, w - 0.9]], t: 0.18, h: h1, props: 1.3, rail: 0, roof: 0 })
-  const B = s.tier({ b: [[I.x1 - 0.6, w - 1.2], [I.x1 - 1.8, w - 0.15], [I.x0 + 1.4, w - 0.15], [I.x0 + 0.6, w - 0.9]], t: 0.2, y: A.y1, h: h2, props: 1 }); s.windows(B, [0, 1], { v: 0.62, h: 0.95, fill: 0.86 })
+  const B = s.tier({ b: [[I.x1 - 0.6, w - 1.2], [I.x1 - 1.8, w - 0.15], [I.x0 + 1.4, w - 0.15], [I.x0 + 0.6, w - 0.9]], t: 0.2, y: A.y1, h: h2, props: 1 }); s.windows(B, [0, 1])
   both((k) => { s.deck2(I.b0 - 2, I.x1 + 0.4, 0.75, A.y1, k * (w + 0.35)); for (const v of [0.35, 0.78]) { const F = s.face(A, 2, k), L = F.len(v); for (let i = 0; i < Math.floor(L / 3.4); i += 1) { const o = new THREE.Group(); put(o, cyl(0.24, 0.24, 0.1, 14).rotateZ(Math.PI / 2), M.dark()); put(o, cyl(0.17, 0.17, 0.12, 12).rotateZ(Math.PI / 2), M.window()); s.stick(F, o, (i + 0.7) / Math.floor(L / 3.4) - 0.52, v, 0.03) } } })
-  const C = s.tier({ b: [[I.x1 - 1.4, w - 0.9], [I.x1 - 2.6, w + 0.25], [I.b0, w + 0.25], [I.b0 - 1, w - 1]], t: [[I.x1 - 0.9, w - 0.8], [I.x1 - 2.2, w + 0.4], [I.b0, w + 0.35], [I.b0 - 1, w - 0.9]], y: B.y1, h: 3, props: 0 }); s.windows(C, [0, 1, 2], { v: 0.6, h: 1.15, fill: 0.95 })
+  const C = s.tier({ b: [[I.x1 - 1.4, w - 0.9], [I.x1 - 2.6, w + 0.25], [I.b0, w + 0.25], [I.b0 - 1, w - 1]], t: [[I.x1 - 0.9, w - 0.8], [I.x1 - 2.2, w + 0.4], [I.b0, w + 0.35], [I.b0 - 1, w - 0.9]], y: B.y1, h: 3, props: 0 }); s.windows(C, [0, 1, 2])
   for (const [x, l, h] of I.funnels) s.funnel({ x0: x - l / 2, x1: x + l / 2, w: w * 0.82, t: [0.6, 0.6], h, y: B.y1, pipes: 3, cap: 0.7, ch: 0.2, louvre: [3, 1, { v: 0.55, w: l * 0.72, h: h * 0.42 }] })
   I.masts.forEach((m, i) => {
     const y = m.x > I.b0 - 1 ? C.y1 : B.y1, H = i ? 5.4 : 8.4, r = i ? 1.5 : 2.1, a = s.tier({ b: [[m.x + r, r * 0.6], [m.x + r * 0.5, r], [m.x - r * 0.7, r], [m.x - r * 1.2, r * 0.6]], t: [[m.x + r * 0.5, r * 0.36], [m.x + r * 0.2, r * 0.6], [m.x - r * 0.5, r * 0.6], [m.x - r * 0.8, r * 0.36]], y, h: H, rail: 0, props: 0.4, clutter: 0 })
