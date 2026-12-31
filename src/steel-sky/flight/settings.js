@@ -16,6 +16,7 @@ export const FLIGHT_SETTINGS = [
   { id: 'fov', group: '화면', name: '시야각', type: 'range', min: 40, max: 85, step: 1, def: 58 },
   { id: 'shake', group: '화면', name: '화면 흔들림', type: 'toggle', def: true },
   { id: 'bloom', group: '화면', name: '빛 번짐', type: 'toggle', def: true },
+  { id: 'flow', group: '화면', name: '공기 흐름 효과', type: 'toggle', def: true, note: '응결 구름, 와류, 비행운, 아지랑이를 그려요.' },
   { id: 'hud', group: '화면', name: '바깥 시점 계기 표시', type: 'toggle', def: true },
   { id: 'real', group: '화면', name: '실제 항공사 도장', type: 'toggle', def: true, note: '끄면 가상 항공사 도장으로 바뀌어요.' },
   { id: 'engineVol', group: '소리', name: '엔진 소리', type: 'range', min: 0, max: 1, step: 0.05, def: 0.6 },

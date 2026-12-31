@@ -47,6 +47,8 @@ const F = {
 }
 F.f15ex = jet({ ...F.f15, mass: 23500, thrust: 2 * 76e3, ab: 2 * 131e3 })
 F.f15se = jet({ ...F.f15, mass: 23500 })
+F.f15k = jet({ ...F.f15, mass: 23600, ab: 2 * 129e3 })
+F.f15j = jet({ ...F.f15, mass: 22500, thrust: 2 * 65e3, ab: 2 * 106e3 })
 
 export const CRAFT = { ...LINERS, ...SUPPORT, ...F }
 export const LINER_IDS = Object.keys(LINERS), SUPPORT_IDS = Object.keys(SUPPORT)

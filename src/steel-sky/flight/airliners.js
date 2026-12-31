@@ -277,6 +277,8 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   let spin = 0
   return {
     root, craft, livery: liv, nr: D.r,
+    /** 공기 흐름 효과가 쓰는 자리: 날개, 플랩 바깥 끝, 배기구 */
+    air: { r: D.r, wing: { x: X(w.d), cr: w.cr, ct: w.ct, tan, y: yw + 0.15, di: Math.tan(w.di * RAD) }, edges: [-1, 1].map((s) => { const e = secAt(w.semi * 0.68); return [e.p[0] - e.c * 0.95, e.p[1], s * e.p[2]] }), jets: [...D.eng].flatMap(([z, r, len, fwd]) => [-1, 1].map((s) => { const e = secAt(z); return [e.p[0] + fwd - len, D.high ? e.p[1] - r * 1.25 : e.p[1] - r * (D.flat ? 0.92 : 1.12) - 0.15, s * z, r * 0.8] })) },
     lights: { nav: [[tipS.p[0] - 0.4, tipS.p[1] + 0.15, -(tipS.p[2] + 0.3), 0xff2a1a], [tipS.p[0] - 0.4, tipS.p[1] + 0.15, tipS.p[2] + 0.3, 0x22ff55], [X(L), D.t * 0.55, 0, 0xffffff]], beacon: [[X(L * 0.45), D.t + 0.15, 0], [X(L * 0.45), -D.b - 0.25, 0]], land: [[X(w.d + D.r * tan), yw + 0.1, -D.r * 1.15], [X(w.d + D.r * tan), yw + 0.1, D.r * 1.15], [X(craft.nose) + 0.2, -craft.h * 0.62, 0]] },
     eye: [X(f.eye[0]) - 0.9, f.eye[1] + 0.12, D.r * -0.32], radius: Math.max(L, craft.span) / 2, top: fy + fh,
     /** 조종면·바퀴·팬을 비행 상태에 맞춘다 */

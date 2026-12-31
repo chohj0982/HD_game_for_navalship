@@ -16,7 +16,7 @@ export function condensation({ mach, CL, T, h }) {
   const wet = clamp(Math.exp((T - 288) / 13), 0, 1.3), gap = (1 - h) * 22 // 이슬점까지 남은 온도
   const dT = 0.36 * mach * mach * Math.max(0, CL) * T
   const cone = Math.exp(-(((mach - 0.985) / (mach > 0.985 ? 0.05 : 0.035)) ** 2)) * smooth(17, 6, gap) * clamp(wet * 1.4, 0, 1)
-  return { cone, wing: smooth(gap + 1, gap + 26, dT) * clamp(wet * 1.3, 0, 1), tip: smooth(gap * 0.9, gap * 0.9 + 16, dT * 2.6) * clamp(wet * 1.5, 0, 1) }
+  return { cone, wing: smooth(gap + 1, gap + 26, dT) * clamp(wet * 1.3, 0, 1), tip: smooth(gap * 1.8 + 7, gap * 1.8 + 28, dT * 1.5) * clamp(wet * 1.5, 0, 1) }
 }
 /** 비행운이 생기는지: 영하 40도 아래에서 습할수록 오래 남는다 */
 export const contrail = ({ T, h, alt }) => smooth(236, 230, T) * smooth(7000, 8200, alt) * (0.45 + 0.55 * h)
@@ -62,12 +62,12 @@ const vapourMat = (u, steps) => new THREE.ShaderMaterial({
   fragmentShader: `uniform vec3 uB0,uB1,uLit,uShade,uSunB; uniform vec4 uW,uW2; uniform vec3 uK; uniform vec2 uF; uniform float uT; varying vec3 vP; varying vec3 vE; ${NOISE}
   // uW: 앞전 뿌리 x, 뿌리 시위, 끝 시위, 후퇴각 tan / uW2: 반폭, 날개 높이 y, 상반각 tan, 구름 높이 / uF: 동체 반지름, 길이
   float dens(vec3 p){ float r=length(p.yz), d=0.; float az=atan(p.z,p.y); vec3 q=vec3(p.x+uT,p.yz);
-    if(uK.x>.01){ float x0=uW.x-uW.y*.05, len=uW2.x*.95, t=(x0-p.x)/len; float R=uF.x*.9+(uW2.x*1.02-uF.x*.9)*pow(clamp(t,0.,1.),.62); float th=mix(.05,.3,t)*uW2.x; float s=smoothstep(R+th*.25,R-th*.25,r)*mix(smoothstep(R-th*2.2,R-th*.2,r),1.,smoothstep(.72,1.,t)*.8);
-      float edge=smoothstep(0.,.12,t)*smoothstep(1.02+.02*sin(az*5.+uT*.3),.985,t); d+=uK.x*s*edge*(.35+t*t*1.5)*(.55+.75*n3(vec3(q.x*.35,az*4.,r*.7))); }
+    if(uK.x>.01){ float x0=uW.x+uW.y*.12, len=uW.y*1.25, t=(x0-p.x)/len; float R=uF.x*.9+(uW2.x*1.02-uF.x*.9)*pow(clamp(t,0.,1.),.85); float th=mix(.05,.3,t)*uW2.x; float s=smoothstep(R+th*.25,R-th*.25,r)*mix(smoothstep(R-th*2.2,R-th*.2,r),1.,smoothstep(.72,1.,t)*.8);
+      float edge=smoothstep(0.,.12,t)*smoothstep(1.02+.02*sin(az*5.+uT*.3),.985,t); d+=uK.x*s*edge*(.18+t*t*1.6)*(.25+1.2*smoothstep(.2,.8,n3(vec3(q.x*.5,az*6.,r*.9))*.6+n3(vec3(q.x*1.4,az*15.,r*2.2))*.4)); }
     float z=abs(p.z), wz=clamp((z)/uW2.x,0.,1.); float le=uW.x-z*uW.w, ch=mix(uW.y,uW.z,wz), yw=uW2.y+z*uW2.z; float c=(le-p.x)/ch, h=p.y-yw;
     if(uK.y>.01&&z<uW2.x*1.03&&c>.04&&c<2.4&&h>-.12){ float top=uW2.w*(.18+.95*smoothstep(.05,.8,c))*(1.-.45*wz); float n=n3(vec3(q.x*.9,p.z*1.1,h*1.6))*.6+n3(vec3(q.x*2.3,p.z*2.7,h*3.5))*.4; float b=smoothstep(top,top*.2,h+n*top*.55)*smoothstep(.04,.2,c)*(1.-smoothstep(1.,1.25+1.05*n*uK.y,c)); d+=uK.y*b*(1.-smoothstep(.93,1.03,wz))*(.35+1.1*n)*1.5; }
     return d; }
-  void main(){ vec3 rd=normalize(vP-vE); vec3 iv=1./rd, a=(uB0-vE)*iv, b=(uB1-vE)*iv; vec3 mn=min(a,b), mx=max(a,b); float t0=max(max(mn.x,mn.y),max(mn.z,0.)), t1=min(mx.x,min(mx.y,mx.z)); if(t1<=t0) discard;
+  void main(){ vec3 rd=normalize(vP-vE); vec3 iv=1./rd, l0=uB0, l1=uB1; if(uK.x<.01){ l0.y=uW2.y-.15; l1.y=uW2.y+max(0.,uW2.z)*uW2.x+uW2.w*1.5; } vec3 a=(l0-vE)*iv, b=(l1-vE)*iv; vec3 mn=min(a,b), mx=max(a,b); float t0=max(max(mn.x,mn.y),max(mn.z,0.)), t1=min(mx.x,min(mx.y,mx.z)); if(t1<=t0) discard;
     // 동체와 날개 뒤쪽은 가려진다
     { float A=dot(rd.yz,rd.yz), B=dot(vE.yz,rd.yz), C=dot(vE.yz,vE.yz)-uF.x*uF.x, D=B*B-A*C; if(D>0.){ float h=(-B-sqrt(D))/A; float x=vE.x+rd.x*h; if(h>0.&&abs(x)<uF.y*.47) t1=min(t1,h); } }
     if(vE.y<uW2.y){ float h=(uW2.y-vE.y)/rd.y; if(h>0.){ vec3 p=vE+rd*h; float z=abs(p.z), c=(uW.x-z*uW.w-p.x)/mix(uW.y,uW.z,clamp(z/uW2.x,0.,1.)); if(z<uW2.x&&c>0.&&c<1.) t1=min(t1,h); } }
@@ -79,7 +79,7 @@ const vapourMat = (u, steps) => new THREE.ShaderMaterial({
 
 // ---- 에프터버너 불꽃: 충격파 무늬는 압력비(고도)에 따라 길어지고 부푼다 ----
 const plumeMat = (u) => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: EYE,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: EYE.replace('vP=position;', 'vP=position*vec3(uL,1.,1.);').replace('.xyz; gl', '.xyz*vec3(uL,1.,1.); gl').replace('varying', 'uniform float uL; varying'),
   fragmentShader: `uniform float uP,uT,uL,uS,uG,uDay; varying vec3 vP; varying vec3 vE; ${NOISE}
   // 노즐 반지름을 1로 본 좌표. uL 길이, uS 무늬 간격, uG 부푸는 정도
   void main(){ vec3 rd=normalize(vP-vE), lo=vec3(-uL,-2.4,-2.4), hi=vec3(0.,2.4,2.4), iv=1./rd, a=(lo-vE)*iv,b=(hi-vE)*iv, mn=min(a,b), mx=max(a,b); float t0=max(max(mn.x,mn.y),max(mn.z,0.)), t1=min(mx.x,min(mx.y,mx.z)); if(t1<=t0) discard;
@@ -157,7 +157,7 @@ export class Airflow {
       const u = p.u, a = s.abl; u.uP.value = a > 0.01 ? (0.35 + 0.65 * a) * smooth(0, 0.15, a) : 0; u.uN.value = smooth(0.55, 1, s.n1); u.uT.value = t % 100; u.uDay.value = 1 - s.night
       u.uS.value = 1.55 + 0.75 * (pr - 1); u.uG.value = 0.06 + 0.34 * (pr - 1) / 2.2; u.uL.value = (5 + 6.5 * a) * (0.8 + 0.2 * pr); p.m.visible = a > 0.01; p.m.scale.set(this.r0(p) * u.uL.value, this.r0(p), this.r0(p)); p.disc.visible = u.uP.value + u.uN.value > 0.02
     }
-    if (this.glow) this.glow.intensity = s.abl * (0.15 + s.night) * 420 * (0.94 + 0.06 * Math.sin(t * 70))
+    if (this.glow) this.glow.intensity = s.abl * (0.05 + s.night * 0.8) * 300 * (0.94 + 0.06 * Math.sin(t * 70))
   }
   r0(p) { return p.disc.scale.x / 0.96 }
   /** 아지랑이 자리: 화면 좌표로 옮겨 HeatShader에 넣는다. 보일 만큼 있으면 true */
