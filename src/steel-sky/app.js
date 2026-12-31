@@ -5,7 +5,7 @@ import { Studio } from './studio.js'
 import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
 import { armed, canLoad, counts, racks, style, used, STYLES } from './loadout.js'
-import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, armyDeck } from './data.js'
+import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, OLD, armyDeck } from './data.js'
 import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
 import { classIcon } from './icons.js'
@@ -167,7 +167,7 @@ const screens = {
 
   armory() {
     const st = screens.armory.state ??= { cls: 'all', nation: 'all', tags: true }
-    const list = () => IDS.filter((id) => (st.cls === 'all' || UNITS[id].cls === st.cls) && (st.nation === 'all' || UNITS[id].nation === st.nation))
+    const list = () => IDS.filter((id) => (st.cls === 'all' || UNITS[id].cls === st.cls) && (st.nation === 'all' || UNITS[id].nation === st.nation || ARMIES[st.nation]?.ids.includes(id)))
     ui.innerHTML = `<section class="armory">
       <header><button id="back">처음으로</button><h2>무기 도감</h2><button id="dry" aria-pressed="false" hidden>물 빼고 보기</button><button id="tags" aria-pressed="${st.tags}">부위 이름</button></header>
       <nav class="list"><div class="pick"><label>종류<select id="f-cls"><option value="all">전체</option>${Object.entries(CLASSES).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('')}</select></label>
@@ -176,17 +176,17 @@ const screens = {
     const rows = $('.rows'), sheet = $('.sheet')
     const drawList = () => {
       const l = list()
-      rows.innerHTML = l.length ? l.map((id) => `<button data-id="${id}" aria-pressed="${id === current}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}</b><span>${NATIONS[UNITS[id].nation].name}</span></button>`).join('') : '<p>조건에 맞는 무기가 없어요. 다른 종류나 나라를 골라 보세요.</p>'
+      rows.innerHTML = l.length ? l.map((id) => `<button data-id="${id}" aria-pressed="${id === current}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}</b><span>${NATIONS[UNITS[id].nation].name}${UNITS[id].old ? ' · 퇴역' : ''}</span></button>`).join('') : '<p>조건에 맞는 무기가 없어요. 다른 종류나 나라를 골라 보세요.</p>'
     }
     const drawSheet = () => {
       const u = UNITS[current], c = CLASSES[u.cls]
       $('#dry').hidden = !studio.unit?.ship; $('#dry').setAttribute('aria-pressed', Boolean(studio.dry))
       const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom !== 'air' ? '방어' : '은밀성', u.dom === 'sea' ? u.hp / 1600 : u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom !== 'air' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
-      sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}</p><p>${u.note}</p>
+      sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}${u.old ? ' · 퇴역함' : ''}</p><p>${u.note}</p>
         <dl>${u.spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <h4>게임에서의 성격</h4><p>${c.tip}</p><ul class="bars">${bars.map(([k, v]) => `<li><span>${k}</span><i><b style="width:${Math.max(4, v * 100)}%"></b></i></li>`).join('')}</ul>
         <p class="arms">${u.weapons.map((w) => w.name).join(', ')}</p>
-        <a href="${u.src}" target="_blank" rel="noopener">제원 출처: 위키백과(영문)</a>`
+        <a href="${u.src}" target="_blank" rel="noopener">제원 출처: ${u.src.includes('wikipedia') ? '위키백과(영문)' : 'CSIS Missile Threat(영문)'}</a>`
       labels.innerHTML = st.tags ? u.parts.map((p) => `<span>${p[1]}</span>`).join('') : ''
     }
     rows.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sfx('ui'); show(b.dataset.id); $$('button', rows).forEach((x) => x.setAttribute('aria-pressed', x === b)); drawSheet(); sheet.scrollTop = 0; b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }) }
@@ -206,16 +206,16 @@ const screens = {
     const land = save.deck.some((id) => UNITS[id].dom === 'land')
     const tip = !land ? '거점은 땅 위 부대만 점령할 수 있어요. 지상 무기를 하나 이상 넣으세요.' : !miss[0] ? '앞을 막아 줄 전차나 보병전투차가 없어요.' : !miss[1] ? '적 항공기를 막을 방공이나 전투기가 없어요.' : `평균 보급 ${(cost.reduce((a, b) => a + b, 0) / cost.length).toFixed(1)} · 지상 ${save.deck.filter((id) => UNITS[id].dom === 'land').length}종, 공중 ${save.deck.filter((id) => UNITS[id].dom === 'air').length}종`
     const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어', landing: '상륙전', war: '육해공 전면전' }
-    const army = op.nations ? armyDeck(save.mine) : null
+    const army = op.nations ? armyDeck(save.mine, true, save.old) : null
     const pick = (v) => Object.entries(ARMIES).map(([k, a]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${a.name}</option>`).join('')
     ui.innerHTML = `<section class="plan">
       <header><button id="back">처음으로</button><h2>작전 준비</h2></header>
       <div class="ops">${Object.entries(OPS).map(([k, o]) => `<button data-op="${k}" aria-pressed="${k === save.op}" class="${o.sky}"><b>${o.name}</b><span>${kinds[o.kind]} · 난도 ${o.difficulty}</span>${starRow(save.stars[k] ?? 0)}</button>`).join('')}</div>
       <div class="brief"><div><h3>${op.name}</h3><p>${op.text}</p><p>${op.tip}</p></div>
         <div class="set">${op.nations ? `<label>우리 나라<select id="mine">${pick(save.mine)}</select></label><label>상대 나라<select id="rival">${pick(save.rival)}</select></label>` : ''}<label ${op.nations ? 'hidden' : ''}>상대<select id="foe">${Object.entries(FOE_DECKS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></label>
-        <label class="tick"><input type="checkbox" id="easy" ${save.easy ? 'checked' : ''}>쉬운 난도 (적 증원과 명중률이 줄어요)</label></div>
+        <label class="tick"><input type="checkbox" id="easy" ${save.easy ? 'checked' : ''}>쉬운 난도 (적 증원과 명중률이 줄어요)</label>${op.nations && (OLD[save.mine] || OLD[save.rival]) ? `<label class="tick"><input type="checkbox" id="old" ${save.old ? 'checked' : ''}>퇴역함도 함께 (물러난 군함이 다시 나와요)</label>` : ''}</div>
         <button class="main" id="start" ${land || op.nations ? '' : 'disabled'}>출격</button></div>
-      ${op.nations ? `<div class="deck"><h3>${ARMIES[save.mine].name} 전력</h3><p>실제로 쓰거나 도입 계약을 맺은 장비 가운데 이 게임에 있는 것들이에요. 빈 병종은 연합이 빌려줘요.</p><div class="group solo"><div>${army.ids.map((id) => `<div class="card"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}${army.ally.includes(id) ? '<small>연합 지원</small>' : ''}</b><em>${UNITS[id].cost}</em></div>`).join('')}</div></div></div>` : ''}
+      ${op.nations ? `<div class="deck"><h3>${ARMIES[save.mine].name} 전력</h3><p>실제로 쓰거나 도입 계약을 맺은 장비 가운데 이 게임에 있는 것들이에요. 빈 병종은 연합이 빌려줘요.</p><div class="group solo"><div>${army.ids.map((id) => `<div class="card"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}${army.ally.includes(id) ? '<small>연합 지원</small>' : UNITS[id].old ? '<small>퇴역함</small>' : ''}</b><em>${UNITS[id].cost}</em></div>`).join('')}</div></div></div>` : ''}
       <div class="deck" ${op.nations ? 'hidden' : ''}><h3>내 부대 <em>${save.deck.length}/${DECK_MAX}</em></h3><p>${tip}</p>
         <div class="pre">${Object.entries(PRESETS).map(([k, p]) => `<button data-pre="${k}" aria-pressed="${p.ids.join() === save.deck.join()}">${p.name}</button>`).join('')}</div>
         ${Object.entries(CLASSES).filter(([, c]) => c.dom !== 'sea').map(([k, c]) => `<div class="group"><h4><img alt="" src="${classIcon(k)}">${c.name}</h4><div>${IDS.filter((id) => UNITS[id].cls === k).map((id) => `<button class="card" data-id="${id}" aria-pressed="${save.deck.includes(id)}" title="${c.tip}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(k)}"><b>${UNITS[id].name}</b><em>${UNITS[id].cost}</em></button>`).join('')}</div></div>`).join('')}
@@ -223,6 +223,7 @@ const screens = {
     $('#back').onclick = () => { sfx('ui'); go('title') }
     $('#foe').value = save.foe; $('#foe').onchange = (e) => { save.foe = e.target.value; keep() }
     if (op.nations) for (const k of ['mine', 'rival']) $(`#${k}`).onchange = (e) => { save[k] = e.target.value; again() }
+    if ($('#old')) $('#old').onchange = (e) => { save.old = e.target.checked; again() }
     $('#easy').onchange = (e) => { save.easy = e.target.checked; keep() }
     const again = () => { const y = ui.scrollTop; keep(); screens.plan(); ui.scrollTop = y }
     $('.ops').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.op = b.dataset.op; again() } }
@@ -293,7 +294,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   hud?.dispose(); hud = null
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   world.nations = op.nations ? [save.mine, save.rival] : null
-  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
+  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
   mode = 'battle'; go('battle')

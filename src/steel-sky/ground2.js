@@ -151,7 +151,7 @@ function tel(o) {
       // 앞바퀴보다 앞으로 튀어나온 낮고 납작한 운전실
       const [x0, x1] = o.cab; b.sym([[x1, 0.95, w * 0.95], [x1 + 0.08, 1.55, w * 0.95], [x1 - 0.45, 2.35, w * 0.86], [x0, 2.4, w * 0.86], [x0, 0.95, w * 0.95]], S.paint, { c: 0.05 })
       both((s) => { b.poly([[x1 + 0.09, 1.62, s * 0.06], [x1 + 0.09, 1.62, s * w * 0.86], [x1 - 0.36, 2.28, s * 0.06], [x1 - 0.36, 2.28, s * w * 0.78]], S.glass, { c: 0.01 }); b.poly([[x1 - 0.35, 1.62, s * w * 0.96], [x1 - 0.65, 2.22, s * w * 0.9], [x0 + 0.35, 2.22, s * w * 0.9], [x0 + 0.35, 1.62, s * w * 0.96]], S.glass, { c: 0.01 }); headlight(b, x1 + 0.1, 1.2, s * w * 0.7); if (hi) b.tube([[x1 - 0.2, 1.7, s * w], [x1 + 0.2, 1.8, s * (w + 0.25)], [x1 + 0.2, 2.1, s * (w + 0.25)]], 0.02, S.dark, 8) }); b.box(x1 + 0.12, 0.95, 0, 0.2, 0.3, W * 0.95, S.paintDark, { c: 0.04 })
-    } else cab(b, ...o.cab, W, 1.16, 2.85, { slope: o.slope ?? 0.35 })
+    } else if (o.cabin) o.cabin(b, W); else cab(b, ...o.cab, W, 1.16, 2.85, { slope: o.slope ?? 0.35 })
     const eb = o.cab[0] - 0.65
     b.box(eb, 1.75, 0, 1.15, 1.1, W * 0.92, S.paint, { c: 0.05 }); grille(b, eb, 2.32, 0, 0.9, W * 0.72, 9)
     const deck = (o.L0 + eb - 0.6) / 2; b.box(deck, 1.4, 0, eb - 0.6 - o.L0, 0.18, W * 0.96, S.paint)
@@ -203,4 +203,5 @@ function m270(hi) {
   return finish(hi, b, t, [-1.6, 1.34, 0], g, [-1.35, 0.6, 0], 4.2, { wheels: wheelsAt(2.1, -2.2, 6), r: 0.31, y: 0.42, z: 1.22, tw: 0.53, sprocket: [2.85, 0.78, 0.27], idler: [-2.85, 0.66, 0.27], rollers: [1, -1], ry: 0.96, pads: true }, { pod: true, rest: 0, elev: 0.75, ports: [[['g', 4.2, 0.44, 0.56], ['g', 4.2, 0.44, -0.56]], [0, 1, 2, 3, 4, 5].map((i) => ['g', 4.2, 0.22 + (i > 2 ? 0.44 : 0), -0.9 + (i % 3) * 0.37])] })
 }
 
+export { tel }
 export const GROUND2 = { bmp3, zbd04, puma, type89, vbci, kaav, msta, plz05, type99spg, caesar, smerch, phl03: smerch, s400, hq9, sampt, thaad, arrow3, hyunmoo, iskander, df21, lora, m270 }

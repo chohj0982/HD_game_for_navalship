@@ -15,6 +15,7 @@ export const NATIONS = {
   jp: { name: '일본', short: 'JPN', colors: ['#f4f4f4', '#c22b3a', '#f4f4f4'] },
   ru: { name: '러시아', short: 'RUS', colors: ['#f2f2f2', '#2c50a4', '#c93636'] },
   cn: { name: '중국', short: 'CHN', colors: ['#c9302c', '#c9302c', '#eac23c'] },
+  kp: { name: '북한', short: 'PRK', colors: ['#2a4b9b', '#c22b3a', '#2a4b9b'] },
   br: { name: '브라질', short: 'BRA', colors: ['#1f9447', '#f2cf2f', '#23407f'] },
 }
 
@@ -54,6 +55,7 @@ const camo = {
   ru: { mode: 'blob', c: [0x4b5036, 0x7d7452, 0x2b2d25], scale: 0.4 },
   cn: { mode: 'digital', c: [0x5a6241, 0x8b8660, 0x2c3324, 0x6b5a3e], scale: 0.55 },
   il: { mode: 'plain', c: [0x8a8064], dust: 0.45 },
+  kp: { mode: 'blob', c: [0x4c5638, 0x6b5b3c, 0x2f3626], scale: 0.38 }, kpsand: { mode: 'blob', c: [0x9a8a64, 0x7f6f4c, 0xa99a76], scale: 0.4, dust: 0.3 }, kpgreen: { mode: 'plain', c: [0x47523a], dust: 0.35 },
   jp: { mode: 'blob', c: [0x4a5538, 0x66523a, 0x4a5538], scale: 0.36 },
 }
 const jetCamo = (a, b, u, o = {}) => ({ mode: 'twotone', c: [a, b, u], scale: 0.28, dust: 0, panel: 0.85, ...o })
@@ -249,7 +251,7 @@ export const UNITS = {
     spec: [['전장', '19.45 m'], ['날개폭', '13.05 m'], ['높이', '5.64 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F100 터보팬 2기'], ['최고속도', '마하 2.5'], ['전투행동반경', '1,272 km']],
     note: '폭탄을 많이 싣는 두 명 타는 전폭기. 한국의 F-15K가 이 기체를 바탕으로 만들어졌어요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['i', '기울어지는 흡입구', [3.4, 2.2, 1.6]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
   // 한국 공군 F-15K: 2005~2012년 59대 도입, 엔진은 F110-GE-129(1차)와 F100-PW-229(2차), 타우러스·SLAM-ER 운용. en.wikipedia.org/wiki/McDonnell_Douglas_F-15E_Strike_Eagle (F-15K 항목)
-  f15k: air({ name: 'F-15K 슬램 이글', nation: 'kr', cls: 'strike', camo: jetCamo(0x5b6268, 0x545b61, 0x5f666c), cost: 19, hp: 132, speed: 128, alt: 230, turn: 0.45, view: 560, radar: 1050, stealth: 1.1,
+  f15k: air({ name: 'F-15K 슬램 이글', nation: 'kr', cls: 'strike', camo: jetCamo(0x4d5359, 0x474d53, 0x4f555b), cost: 19, hp: 132, speed: 128, alt: 230, turn: 0.45, view: 560, radar: 1050, stealth: 1.1,
     weapons: [w('유도폭탄', 'bomb', 'G', 280, 160, 95, 2.2, { acc: 0.86, ammo: 6, splash: 30 }), w('AIM-120 공대공미사일', 'aam', 'A', 860, 108, 50, 7, { acc: 0.8, ammo: 2, speed: 400 })], src: `${W}McDonnell_Douglas_F-15E_Strike_Eagle`,
     spec: [['전장', '19.43 m'], ['날개폭', '13.05 m'], ['높이', '5.64 m'], ['최대이륙중량', '36.7 t'], ['엔진', 'F110 / F100 터보팬 2기'], ['최고속도', '마하 2.3'], ['도입', '2005~2012년']],
     note: '한국 공군이 운용하는 두 명 타는 전폭기. 적외선 추적기를 달고 멀리 나는 공대지 미사일도 실어요.', parts: [['c', '2인승 조종석', [3.7, 3.3, 0]], ['s', '적외선 추적기', [3.1, 1.3, -1.3]], ['f', '밀착형 연료탱크', [-1.6, 2.0, 2.1]], ['t', '쌍수직꼬리', [-6.6, 5.0, 1.42]]] }),
@@ -308,6 +310,49 @@ export const UNITS = {
     weapons: [w('헬파이어 미사일', 'agm', 'G', 560, 130, 112, 9, { acc: 0.9, ammo: 4, speed: 230, splash: 6 })], src: `${W}General_Atomics_MQ-9_Reaper`,
     spec: [['전장', '11 m'], ['날개폭', '20 m'], ['높이', '3.81 m'], ['최대이륙중량', '4.76 t'], ['엔진', 'TPE331 터보프롭 1기'], ['최고속도', '482 km/h'], ['체공시간', '27시간']],
     note: '사람이 타지 않고 하루 넘게 떠 있는 무인기. 지상 조종실에서 두 명이 다뤄요.', parts: [['c', '광학·적외선 카메라', [4.4, 1.0, 0]], ['s', '위성 안테나 덮개', [4.0, 2.2, 0]], ['p', '뒤쪽 프로펠러', [-5.1, 1.55, 0]], ['w', '길고 가는 날개', [0, 1.9, 6]]] }),
+  // ---- 북한 (공개 자료만. 알려지지 않은 값은 '추정'으로 적는다. 모두 재래식 무장이고 핵무기는 나오지 않는다) ----
+  cheonma20: land({ name: '천마-20 (천마-2)', nation: 'kp', cls: 'tank', camo: camo.kpsand, cost: 12, hp: 285, armor: [86, 44, 22], speed: 14, view: 410,
+    weapons: [tankGun('125mm 활강포 (추정)', { reload: 6.6, ammo: 36, acc: 0.74 }), w('불새-3 대전차미사일', 'atgm', 'G', 620, 125, 105, 14, { acc: 0.76, ammo: 2, speed: 200, est: true }), mg], src: `${W}Cheonma-2`,
+    spec: [['전투중량', '50~55 t (추정)'], ['주포', '125mm 활강포 (추정)'], ['엔진', '1,200마력 디젤 (추정)'], ['승무원', '4명 (추정)'], ['부무장', '자동 유탄발사기, 대전차미사일 2발'], ['공개', '2020년 열병식']], note: '2020년에 처음 나온 새 전차예요. 겉모습은 서방 전차를 닮았지만 속 성능은 알려진 것이 거의 없어 값은 대부분 추정이에요.', parts: [['m', '대전차미사일 2발', [0.2, 2.0, 1.65]], ['a', '능동방호 발사관', [0.9, 1.55, -1.6]], ['w', '보기륜 7개', [0, 0.5, 1.9]]] }),
+  pokpung: land({ name: '폭풍호', nation: 'kp', cls: 'tank', camo: camo.kp, cost: 9, hp: 235, armor: [70, 36, 20], speed: 13, view: 390,
+    weapons: [tankGun('115mm 활강포', { dmg: 88, ap: 88, reload: 6.8, ammo: 38, acc: 0.72, range: 470 }), mg, w('휴대용 대공미사일', 'aam', 'A', 420, 90, 50, 16, { acc: 0.5, ammo: 2, speed: 380, est: true })], src: `${W}Pokpung-ho`,
+    spec: [['전투중량', '44.3 t'], ['차체 길이', '약 7 m'], ['폭 × 높이', '약 3.5 × 2.2 m'], ['주포', '115mm 활강포 (파생형 125mm)'], ['엔진', '약 1,000마력'], ['최고속도', '60 km/h']], note: 'T-62 계열을 바탕으로 장갑과 엔진을 키운 전차. 포탑 위에 휴대용 대공미사일을 얹기도 해요.', parts: [['w', '포탑 앞 쐐기 장갑', [1.4, 1.8, 0.7]], ['s', '대공미사일 거치대', [-0.6, 2.6, 0]], ['d', '뒤쪽 연료통', [-3.9, 1.3, 0.6]]] }),
+  btr80a: land({ name: 'BTR-80A', nation: 'ru', cls: 'ifv', camo: camo.usgreen, cost: 5, hp: 110, armor: [18, 12, 9], speed: 19, view: 440, capture: 2,
+    weapons: [w('30mm 기관포', 'gun', 'GA', 360, 9, 34, 1.7, { salvo: 6, gap: 0.12, acc: 0.52, ammo: 300, speed: 760, splash: 2 })], src: `${W}BTR-80`,
+    spec: [['바퀴', '8×8'], ['무장', '30mm 2A72 기관포'], ['최고속도', '약 80 km/h'], ['물에서', '물분사로 헤엄침'], ['쓰는 나라', '러시아, 북한 등']], note: '바퀴 여덟 개로 빠르게 달리고 강도 건너는 장갑차. 북한도 들여와 쓰는 모습이 공개됐어요.', parts: [['g', '30mm 무인 포탑', [1.2, 2.7, 0]], ['d', '옆 출입문', [0.2, 1.6, 1.4]], ['j', '물분사구', [-3.8, 1.0, 0]]] }),
+  koksan: land({ name: '170mm 곡산포 (M-1989)', nation: 'kp', cls: 'spg', camo: camo.kp, cost: 11, hp: 110, armor: [16, 12, 8], speed: 9, view: 280,
+    weapons: [w('170mm 곡사포', 'arc', 'G', 2100, 108, 62, 17, { acc: 0.58, splash: 28, ammo: 24, min: 300, speed: 330 })], src: `${W}M-1978_Koksan`,
+    spec: [['전투중량', '40 t'], ['길이 × 폭 × 높이', '14.9 × 3.27 × 3.1 m'], ['사거리', '40 km, 로켓보조탄 약 60 km'], ['포', '170mm'], ['공개', '1978년형, 1989년형']], note: '차체보다 훨씬 긴 포를 지붕 없이 얹은 장거리 자주포. 멀리 쏘지만 쏘는 속도가 느리고 승무원이 드러나 있어요.', parts: [['b', '170mm 긴 포신', [4.6, 2.5, 0]], ['s', '땅을 짚는 버팀날', [-4.3, 0.9, 0]], ['c', '앞 승무원실', [1.6, 1.9, 0.7]]] }),
+  m1991: land({ name: '240mm 방사포 (M1991)', nation: 'kp', cls: 'mlrs', camo: camo.kpgreen, cost: 11, hp: 82, armor: [7, 6, 6], speed: 14, view: 290,
+    weapons: [w('240mm 로켓 22발', 'rocket', 'G', 1700, 62, 40, 58, { salvo: 22, gap: 0.3, acc: 0.44, splash: 24, ammo: 44, min: 320, speed: 320 })], src: 'https://missilethreat.csis.org/missile/m1985m1991-mlrs/',
+    spec: [['발사관', '240mm 22개'], ['배열', '여덟, 여덟, 여섯 개 세 줄'], ['사거리', '약 40~60 km'], ['차량', '6×6 트럭']], note: '트럭에 굵은 발사관 스물두 개를 얹은 방사포. 넓은 곳에 흩어져 떨어져요.', parts: [['p', '240mm 발사관 22개', [-1.6, 2.8, 0]]] }),
+  kn09: land({ name: '300mm 방사포 (KN-09)', nation: 'kp', cls: 'mlrs', camo: camo.kpgreen, cost: 15, hp: 90, armor: [8, 7, 6], speed: 13, view: 290,
+    weapons: [w('300mm 유도로켓 8발', 'rocket', 'G', 2300, 108, 62, 54, { salvo: 8, gap: 0.6, acc: 0.66, splash: 32, ammo: 16, min: 420, speed: 340, est: true })], src: `${W}KN-09`,
+    spec: [['발사관', '300mm 8개'], ['사거리', '100~200 km (추정)'], ['차량', '6×6 트럭'], ['공개', '2015년 열병식']], note: '발사관을 네 개씩 두 묶음으로 얹었어요. 로켓에 조종 날개가 있어 옛 방사포보다 잘 맞는 것으로 알려졌어요.', parts: [['p', '4연장 발사관 두 묶음', [-1.6, 3.0, 0.7]]] }),
+  kn25: land({ name: '600mm 방사포 (KN-25)', nation: 'kp', cls: 'mlrs', camo: camo.kp, cost: 21, hp: 95, armor: [8, 7, 6], speed: 11, view: 290,
+    weapons: [w('600mm 재래식 로켓 4발', 'rocket', 'G', 3300, 270, 100, 66, { salvo: 4, gap: 2.2, acc: 0.72, splash: 48, ammo: 8, min: 500, speed: 400, est: true })], src: `${W}KN-25`,
+    spec: [['발사관', '600mm 4개 (6개짜리도 있음)'], ['사거리', '약 380~400 km (추정)'], ['공개', '2019년'], ['게임에서', '재래식 탄만 사용']], note: '방사포라고 부르지만 크기와 사거리는 단거리 탄도미사일에 가까워요.', parts: [['p', '600mm 발사관 4개', [-1.0, 3.6, 0.5]]] }),
+  kn23: land({ name: '화성-11가 (KN-23)', nation: 'kp', cls: 'tbm', camo: camo.kp, cost: 20, hp: 85, armor: [9, 8, 8], speed: 12, view: 280,
+    weapons: [w('재래식 단거리 탄도미사일', 'tbm', 'G', 3500, 360, 110, 48, { salvo: 2, gap: 2.8, acc: 0.8, splash: 52, ammo: 6, min: 450, speed: 510, evade: 0.38, est: true })], src: `${W}KN-23`,
+    spec: [['미사일 길이', '약 8.8 m (추정)'], ['사거리', '최대 690~900 km (추정)'], ['발사차량', '8×8, 2발'], ['공개', '2018년 열병식'], ['게임에서', '재래식 탄두만 사용']], note: '낮게 날다 끝에서 몸을 틀어 요격이 까다로운 단거리 탄도미사일이에요.', parts: [['v', '지붕이 열리는 미사일 칸', [-1.8, 3.0, 0]]] }),
+  pongae5: land({ name: '번개-5 (KN-06)', nation: 'kp', cls: 'sam', camo: camo.kp, cost: 13, hp: 84, armor: [8, 7, 7], speed: 12, view: 330, radar: 1050,
+    weapons: [w('번개-5 지대공미사일', 'sam', 'A', 1050, 120, 58, 9, { acc: 0.62, ammo: 12, speed: 450, min: 120, est: true })], src: `${W}KN-06`,
+    spec: [['발사관', '원통 발사관 2~3개'], ['사거리', '약 150 km (추정)'], ['발사차량', '6×6 트럭'], ['공개', '2010년 열병식']], note: '원통을 하늘로 세워 쏘는 장거리 방공미사일. 생김새는 S-300과 비슷해요.', parts: [['v', '수직 발사관', [-4.6, 5.0, 0.5]]] }),
+  mig29: air({ name: 'MiG-29', nation: 'ru', cls: 'fighter', camo: jetCamo(0x7d8a8c, 0x5a6a62, 0xa7b4b8), cost: 13, hp: 108, speed: 128, alt: 235, turn: 0.55, view: 520, radar: 860, stealth: 1.05,
+    weapons: [aam('R-27 공대공미사일', 760, { acc: 0.5, ammo: 2 }), aam('R-73 공대공미사일', 420, { ammo: 4, speed: 380 }), gunAir('30mm 기관포', 150)], src: `${W}Mikoyan_MiG-29`,
+    spec: [['전장', '17.32 m'], ['날개폭', '11.36 m'], ['높이', '4.73 m'], ['최대이륙중량', '18 t'], ['최고속도', '2,450 km/h'], ['쓰는 나라', '러시아, 북한, 인도 등']], note: '가까운 거리에서 날쌔게 도는 쌍발 전투기. 북한 공군이 가진 것 가운데 가장 새로운 축에 들어요.', parts: [['l', '공기 구멍이 난 어깨 연장부', [2.2, 2.5, 0.9]], ['i', '쐐기 모양 흡입구', [2.4, 1.4, 1.0]], ['s', '적외선 탐지기', [5.7, 2.5, 0.2]]] }),
+  mig21: air({ name: 'MiG-21bis', nation: 'ru', cls: 'fighter', camo: jetCamo(0x949c9e, 0x889092, 0xa9b1b4), cost: 8, hp: 78, speed: 122, alt: 225, turn: 0.46, view: 460, radar: 560, stealth: 0.95,
+    weapons: [aam('R-60 공대공미사일', 380, { acc: 0.5, ammo: 4, speed: 370 }), gunAir('23mm 기관포', 200)], src: `${W}Mikoyan-Gurevich_MiG-21`,
+    spec: [['전장', '14.7 m (앞 막대 빼고)'], ['날개폭', '7.154 m'], ['높이', '4.1 m'], ['최대이륙중량', '8.8 t'], ['최고속도', '마하 2.05'], ['쓰는 나라', '북한 등']], note: '코끝에 공기 흡입구와 뾰족한 원뿔이 있는 옛 전투기. 1만 대 넘게 만들었어요.', parts: [['c', '흡입구 원뿔', [7.6, 1.6, 0]], ['s', '굵은 등줄기', [0, 2.7, 0]], ['w', '삼각날개', [-2.0, 1.6, 2.4]]] }),
+  su25: air({ name: 'Su-25', nation: 'ru', cls: 'strike', camo: jetCamo(0x5b6547, 0x7a6a4a, 0x8fa9b8), cost: 12, hp: 165, speed: 92, alt: 125, turn: 0.46, view: 500, radar: 0, stealth: 1,
+    weapons: [w('30mm 기관포', 'gun', 'G', 320, 9, 48, 2.6, { salvo: 14, gap: 0.05, acc: 0.52, ammo: 250, speed: 880, splash: 2, strafe: true }), w('S-8 로켓', 'agm', 'G', 420, 34, 40, 5, { salvo: 7, gap: 0.09, acc: 0.56, ammo: 40, speed: 330, splash: 9 }), bomb('500kg 폭탄', { acc: 0.7, ammo: 4 })], src: `${W}Sukhoi_Su-25`,
+    spec: [['전장', '15.53 m (앞 막대 포함)'], ['날개폭', '14.36 m'], ['높이', '4.8 m'], ['최대이륙중량', '19.3 t'], ['최고속도', '975 km/h'], ['쓰는 나라', '러시아, 북한, 우크라이나 등']], note: '낮게 날며 땅 위 목표를 치는 튼튼한 공격기. 날개 끝 통은 펼쳐지는 에어브레이크예요.', parts: [['t', '날개 끝 통', [-0.2, 2.2, 7.05]], ['e', '동체에 붙은 엔진', [2.6, 1.9, 1.3]], ['n', '레이저 창이 있는 기수', [7.4, 1.7, 0]]] }),
+  md500: air({ name: 'MD 500 디펜더', nation: 'us', cls: 'heli', camo: { mode: 'plain', c: [0x4a5138], dust: 0.08 }, cost: 6, hp: 62, speed: 34, alt: 28, turn: 1.9, view: 470, radar: 0, stealth: 0.65,
+    weapons: [w('대전차미사일 4발', 'atgm', 'G', 520, 120, 100, 7.5, { acc: 0.76, ammo: 4, speed: 210 })], src: `${W}McDonnell_Douglas_MD_500_Defender`,
+    spec: [['길이(회전날개 포함)', '9.39 m'], ['회전날개 지름', '8.05 m'], ['높이', '2.65 m'], ['최대이륙중량', '1.16~1.36 t'], ['최고속도', '244 km/h']], note: '달걀처럼 생긴 작은 헬기. 우리 육군이 대전차 헬기로 썼고, 북한도 수입 규제를 피해 들여온 같은 계열을 갖고 있어요.', parts: [['b', '다섯 장 회전날개', [1.8, 2.9, 0]], ['m', '대전차미사일', [2.0, 0.9, 1.2]], ['t', 'T자 꼬리', [-3.3, 2.7, 0.5]]] }),
+  saet9: air({ name: '샛별-9', nation: 'kp', cls: 'uav', camo: { mode: 'plain', c: [0x9aa0a2], dust: 0, panel: 0.4 }, cost: 7, hp: 52, speed: 44, alt: 290, turn: 0.4, view: 760, radar: 0, stealth: 0.75, fuel: 170,
+    weapons: [w('공대지미사일', 'agm', 'G', 480, 115, 100, 10, { acc: 0.72, ammo: 4, speed: 220, splash: 6, est: true })], src: `${W}Saetbyol-9`,
+    spec: [['날개폭', '약 21 m (추정)'], ['길이', '약 9 m (추정)'], ['역할', '정찰, 공격'], ['공개', '2023년 7월 열병식']], note: '겉모습이 미국 MQ-9와 꼭 닮은 무인기. 실제 성능은 확인되지 않았어요.', parts: [['c', '카메라', [3.6, 1.0, 0]], ['w', '길고 가는 날개', [0, 1.9, 6]], ['p', '뒤쪽 프로펠러', [-5.8, 1.55, 0]]] }),
   ...TROOPS, ...LIFT,
   ...SHIPS,
 }
@@ -329,28 +374,30 @@ export const FOE_DECKS = {
 // ---- 나라별 전력 ----
 // 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
 const FULL = {
-  kr: ['infkr', 'markr', 'ch47', 'uh60', 'kuh', 'k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
+  kr: ['infkr', 'markr', 'ch47', 'uh60', 'kuh', 'k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15k', 'f16', 'f35', 'ah64', 'md500', 'sejong', 'jeongjo', 'chungmugong', 'chungnam', 'daegu', 'nampo', 'dokdo', 'cheonwangbong', 'dosan', 'sonwonil'],
   us: ['infus', 'marus', 'ch47', 'uh60', 'm1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f16', 'f15', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'tico', 'wasp', 'virginia', 'ohio'],
   de: ['infde', 'leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
   fr: ['inffr', 'leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
   il: ['infil', 'uh60', 'merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
   jp: ['infjp', 'ch47', 'uh60', 'type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15j', 'ah64', 'maya', 'osumi', 'taigei'],
-  ru: ['infru', 't90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'slava', 'kirov', 'gren', 'kilo', 'borei'],
+  ru: ['infru', 't90m', 'bmp3', 'btr80a', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'mig29', 'su25', 'ka52', 'gorshkov', 'slava', 'kirov', 'gren', 'kilo', 'borei'],
+  kp: ['infkp', 'cheonma20', 'pokpung', 'btr80a', 'koksan', 'm1991', 'kn09', 'kn25', 'pongae5', 'kn23', 'mig29', 'mig21', 'su25', 'md500', 'saet9', 'choehyon', 'romeo'],
   cn: ['infcn', 't99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan', 't094'],
 }
 export const ARMIES = {
-  kr: { name: '대한민국', ids: FULL.kr }, us: { name: '미국', ids: FULL.us }, jp: { name: '일본', ids: FULL.jp }, cn: { name: '중국', ids: FULL.cn }, ru: { name: '러시아', ids: FULL.ru },
+  kr: { name: '대한민국', ids: FULL.kr }, us: { name: '미국', ids: FULL.us }, jp: { name: '일본', ids: FULL.jp }, cn: { name: '중국', ids: FULL.cn }, ru: { name: '러시아', ids: FULL.ru }, kp: { name: '북한', ids: FULL.kp },
   de: { name: '독일', ids: FULL.de }, fr: { name: '프랑스', ids: FULL.fr }, il: { name: '이스라엘', ids: FULL.il },
   gb: { name: '영국', ids: ['ch47', 'm270', 'typhoon', 'f35', 'ah64', 'mq9'] }, it: { name: '이탈리아', ids: ['ch47', 'pzh', 'm270', 'sampt', 'typhoon', 'f35', 'mq9', 'fremm', 't212'] },
-  pl: { name: '폴란드', ids: ['k2', 'leo2', 'm1', 'k9', 'chunmoo', 'himars', 'patriot', 'f16', 'f35', 'ah64'] }, ua: { name: '우크라이나', ids: ['leo2', 'm1', 'bradley', 'caesar', 'pzh', 'himars', 'm270', 'patriot', 'sampt', 'f16'] },
+  pl: { name: '폴란드', ids: ['k2', 'leo2', 'm1', 'k9', 'chunmoo', 'himars', 'patriot', 'f16', 'f35', 'ah64'] }, ua: { name: '우크라이나', ids: ['leo2', 'm1', 'bradley', 'caesar', 'pzh', 'himars', 'm270', 'patriot', 'sampt', 'f16', 'mig29', 'su25'] },
   no: { name: '노르웨이', ids: ['leo2', 'k9', 'chunmoo', 'f35'] }, fi: { name: '핀란드', ids: ['leo2', 'k9', 'm270', 'f35'] }, ro: { name: '루마니아', ids: ['m1', 'k9', 'himars', 'patriot', 'f16'] }, gr: { name: '그리스', ids: ['ch47', 'leo2', 'pzh', 'm270', 'patriot', 'f16', 'rafale', 'ah64', 'sonwonil'] },
-  tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'ah64', 'mq9', 'kilo'] },
+  tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'mig29', 'ah64', 'mq9', 'kilo'] },
   sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
-export function armyDeck(n, sea = true) {
-  const ids = [...ARMIES[n].ids], ally = []
-  const east = ['ru', 'cn', 'in'].includes(n)
+export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing'], us: ['perry', 'spruance', 'iowa'] }
+export function armyDeck(n, sea = true, old = false) {
+  const ids = [...ARMIES[n].ids, ...(old ? OLD[n] ?? [] : [])], ally = []
+  const east = ['ru', 'cn', 'in', 'kp'].includes(n)
   const need = { tank: 'm1', inf: east ? 'infru' : 'infus', ifv: east ? 'bmp3' : 'bradley', spg: east ? 'msta' : 'k9', sam: east ? 'pantsir' : 'patriot', fighter: east ? 'su35' : 'f16', heli: east ? 'ka52' : 'ah64', uav: 'mq9', tbm: null, ...(sea ? { dd: east ? 'gorshkov' : 'burke', lhd: east ? 'gren' : 'wasp', sub: east ? 'kilo' : 't212' } : {}) }
   for (const [c, id] of Object.entries(need)) if (id && !ids.some((q) => UNITS[q].cls === c)) { ids.push(id); ally.push(id) }
   return { ids: ids.filter((id) => sea || UNITS[id].dom !== 'sea').sort((a, b) => IDS.indexOf(a) - IDS.indexOf(b)), ally }

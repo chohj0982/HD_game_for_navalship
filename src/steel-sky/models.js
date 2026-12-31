@@ -3,13 +3,14 @@ import * as THREE from 'three'
 import { paintMaterial } from './kit.js'
 import { GROUND as G1 } from './ground.js'
 import { GROUND2 } from './ground2.js'
+import { GROUND_KP } from './ground-kp.js'
 import { AIR } from './air.js'
 import { squadModel } from './troops.js'
 import { UNITS } from './data.js'
-import { markGeometry, markMaterial } from './insignia.js'
+import { markGeometry, markMaterial, decalMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
 
-const GROUND = { ...G1, ...GROUND2 }
+const GROUND = { ...G1, ...GROUND2, ...GROUND_KP }
 
 const cache = new Map()
 export function modelOf(id, hi) {
@@ -70,7 +71,10 @@ export function assemble(id, { hi = true, quality = 1, studio = false, nation } 
   }
   const out = { root, body, model: m, mat, spin: [], flames: [] }
   mesh(m.hull, body)
-  if (m.marks?.length) { m.markGeo ??= markGeometry(m.marks); const o = new THREE.Mesh(m.markGeo, markMaterial(nation ?? (UNITS[id].nation === 'eu' ? 'de' : UNITS[id].nation))); o.renderOrder = 1; o.receiveShadow = true; body.add(o) }
+  const flagOf = nation ?? (UNITS[id].nation === 'eu' ? 'de' : UNITS[id].nation), jet = ['fighter', 'strike'].includes(UNITS[id].cls)
+  const stick = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.renderOrder = 1; o.receiveShadow = true; body.add(o) }
+  if (m.marks?.length) stick(m.markGeo ??= markGeometry(m.marks), markMaterial(flagOf === 'kr' && jet ? 'krlo' : flagOf))
+  if (hi) for (const d of m.decals ?? []) stick(d.geo ??= markGeometry(d.at), decalMaterial(d.k))
   const hiG = m.glass
   if (hiG) { out.glass = new THREE.Mesh(hiG, glassOf()); out.glass.renderOrder = 3; body.add(out.glass) }
   if (m.stores) {

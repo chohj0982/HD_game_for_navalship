@@ -50,6 +50,7 @@ const RIFLES = {
   g36: { L: 0.999, bar: 0.48, st: 0.34, hg: [0.29, 0.07, 0.056], mag: 'clear', stock: 'skel', sight: 'carry', c: POLY },
   h20: { L: 0.85, bar: 0.33, st: 0.31, hg: [0.24, 0.058, 0.05], mag: 'stanag', stock: 'm4', sight: 'scope', rail: 1, c: GUN, grip: 1 },
   ak12: { L: 0.922, bar: 0.415, st: 0.3, hg: [0.22, 0.056, 0.052], mag: 'ak', stock: 'm4', sight: 'dot', rail: 1, gas: 1, c: GUN },
+  t88: { L: 0.943, bar: 0.415, st: 0.3, hg: [0.2, 0.054, 0.05], mag: 'ak', stock: 'k2', sight: 'iron', gas: 1, c: GUN },
   q191: { L: 0.84, bar: 0.368, st: 0.3, hg: [0.22, 0.056, 0.05], mag: 'curve', stock: 'm4', sight: 'scope', rail: 1, c: GUN },
   x95: { L: 0.66, bar: 0.38, st: 0.36, hg: [0.15, 0.075, 0.056], bull: 1, mag: 'stanag', sight: 'dot', rail: 1, c: POLY },
 }

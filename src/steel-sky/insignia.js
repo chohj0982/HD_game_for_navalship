@@ -15,6 +15,8 @@ export function taeguk(g, x, y, r, tilt = Math.atan(2 / 3), red = '#cd2e3a', blu
 }
 const bands = (cols, v) => (g, w, h) => cols.forEach((c, i) => { g.fillStyle = c; if (v) g.fillRect((i * w) / cols.length, 0, w / cols.length + 1, h); else g.fillRect(0, (i * h) / cols.length, w, h / cols.length + 1) })
 const FLAG = {
+  // 북한: 나라를 구별하는 표시로만 쓴다
+  kp: (g, w, h) => { g.fillStyle = '#024fa2'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(0, h / 6, w, (h * 2) / 3); g.fillStyle = '#ed1c27'; g.fillRect(0, h * 0.195, w, h * 0.61); disc(g, w / 3, h / 2, h * 0.222, '#fff'); g.fillStyle = '#ed1c27'; star(g, w / 3, h / 2, h * 0.222) },
   kr: (g, w, h) => {
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); const r = h / 4, cx = w / 2, cy = h / 2; taeguk(g, cx, cy, r); g.fillStyle = '#111'
     const a = Math.atan(2 / 3), d = r * 2 * 0.95 + r * 0.05, W = r, t = r / 6, gap = r / 12
@@ -31,7 +33,7 @@ const FLAG = {
   // 브라질 국기
   br: (g, w, h) => { g.fillStyle = '#009b3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#fedf00'; g.beginPath(); g.moveTo(w * 0.08, h / 2); g.lineTo(w / 2, h * 0.1); g.lineTo(w * 0.92, h / 2); g.lineTo(w / 2, h * 0.9); g.fill(); disc(g, w / 2, h / 2, h * 0.24, '#002776'); g.strokeStyle = '#fff'; g.lineWidth = h * 0.04; g.beginPath(); g.arc(w * 0.44, h * 0.82, h * 0.4, -1.85, -0.75); g.stroke() },
 }
-export function flagTexture(n) { const k = 'f' + n; if (!cache.has(k)) cache.set(k, canvas(384, n === 'fr' || n === 'de' || n === 'ru' || n === 'kr' || n === 'cn' || n === 'jp' || n === 'it' ? 256 : 224, FLAG[n] ?? FLAG.us)); return cache.get(k) }
+export function flagTexture(n) { const k = 'f' + n; if (!cache.has(k)) cache.set(k, canvas(384, n === 'fr' || n === 'de' || n === 'ru' || n === 'kr' || n === 'cn' || n === 'jp' || n === 'it' ? 256 : n === 'kp' ? 192 : 224, FLAG[n] ?? FLAG.us)); return cache.get(k) }
 
 /** 뒤로 나부끼는 깃발. 깃대가 원점, −X로 휘날린다 */
 export function flag(n, w = 3.6) {
@@ -48,10 +50,18 @@ const ringD = (g, x, y, ...rc) => { for (const [r, c] of rc) disc(g, x, y, r, c)
 const MARK = {
   // 한국 공군: 태극 원판과 양옆 날개 막대
   kr: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = NAVY; g.fillRect(x - r * 2.32, y - r * 0.42, r * 4.64, r * 0.84); disc(g, x, y, r * 1.12, NAVY); g.fillStyle = '#eef0ee'; g.fillRect(x - r * 2.2, y - r * 0.31, r * 1.2, r * 0.62); g.fillRect(x + r, y - r * 0.31, r * 1.2, r * 0.62); g.fillStyle = '#c0303c'; g.fillRect(x - r * 2.2, y - r * 0.1, r * 1.2, r * 0.2); g.fillRect(x + r, y - r * 0.1, r * 1.2, r * 0.2); taeguk(g, x, y, r, 0, '#c0303c', '#23458c') },
+  // 한국 공군 전투기 저시인성 표식: 흰 회색 원판에 가는 태극 선, 양옆 세 줄 막대.
+  //  근거: 공군 F-15K 지상 전시 영상 썸네일(youtube m-g0_X0VyY8, LfhEyglmKfc, 5GLrUcg8uv8)의 동체 표식. KF-21(uXeJ3hPbd8c)도 같은 꼴
+  krlo: (g, w, h) => {
+    const x = w / 2, y = h / 2, r = h * 0.4, W = '#dde1df', D = '#4a5157'; disc(g, x, y, r, W)
+    g.strokeStyle = D; g.lineWidth = r * 0.05; g.save(); g.translate(x, y); g.rotate(-Math.atan(2 / 3)); g.beginPath(); g.arc(-r / 2, 0, r / 2, Math.PI, 0, true); g.stroke(); g.beginPath(); g.arc(r / 2, 0, r / 2, Math.PI, 0); g.stroke(); g.restore()
+    g.fillStyle = W; for (const s of [-1, 1]) for (const k of [-1, 0, 1]) g.fillRect(s > 0 ? x + r * 1.13 : x - r * 2.13, y + r * (k * 0.31 - 0.1), r, r * 0.2)
+  },
   us: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.38; g.fillStyle = LOW; g.fillRect(x - r * 2.05, y - r * 0.34, r * 4.1, r * 0.68); disc(g, x, y, r * 1.08, LOW); g.fillStyle = '#a3a9ad'; g.fillRect(x - r * 1.95, y - r * 0.22, r * 0.9, r * 0.44); g.fillRect(x + r * 1.05, y - r * 0.22, r * 0.9, r * 0.44); star(g, x, y, r) },
   jp: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.4, '#e9ebea'], [h * 0.36, '#b3202c']),
   cn: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#f0c419'; g.fillRect(x - r * 2.2, y - r * 0.3, r * 4.4, r * 0.6); star(g, x, y, r * 1.14); g.fillStyle = '#c8202a'; g.fillRect(x - r * 2.12, y - r * 0.22, r * 1.4, r * 0.44); g.fillRect(x + r * 0.72, y - r * 0.22, r * 1.4, r * 0.44); star(g, x, y, r) },
   ru: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.4; g.fillStyle = '#2a4b9b'; star(g, x, y, r * 1.2); g.fillStyle = '#f1f2f1'; star(g, x, y, r * 1.1); g.fillStyle = '#c22028'; star(g, x, y, r * 0.94) },
+  kp: (g, w, h) => { const x = w / 2, y = h / 2; ringD(g, x, y, [h * 0.42, '#24408f'], [h * 0.36, '#eceeed']); g.fillStyle = '#c22028'; star(g, x, y, h * 0.34) },
   // 독일 연방군 철십자
   de: (g, w, h) => { const x = w / 2, y = h / 2; const cross = (r, c) => { g.fillStyle = c; for (let i = 0; i < 4; i += 1) { g.save(); g.translate(x, y); g.rotate((i * Math.PI) / 2); g.beginPath(); g.moveTo(-r * 0.12, 0); g.quadraticCurveTo(-r * 0.16, -r * 0.6, -r * 0.4, -r); g.lineTo(r * 0.4, -r); g.quadraticCurveTo(r * 0.16, -r * 0.6, r * 0.12, 0); g.fill(); g.restore() } }; cross(h * 0.44, '#eceeec'); cross(h * 0.385, '#15181a') },
   fr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.29, '#eceeed'], [h * 0.15, '#243f8f']),
@@ -78,13 +88,26 @@ export function markMaterial(n) {
   if (!markMats.has(k)) markMats.set(k, new THREE.MeshStandardMaterial({ map: canvas(512, 256, MARK[k]), transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
   return markMats.get(k)
 }
+/** 국기나 글자 표식: 'flag:kr', 'text:ROKAF 049' */
+export function decalMaterial(k) {
+  if (!markMats.has(k)) {
+    const [t, v] = [k.slice(0, 4), k.slice(5)]
+    const map = t === 'flag' ? flagTexture(v) : canvas(512, 128, (g, w, h) => { const [a, b] = v.includes(' ') ? v.split(' ') : ['', v]; g.fillStyle = '#d3d8d6'; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.font = '600 62px "Arial Narrow", Arial, sans-serif'; const q = a ? g.measureText(a).width + 22 : 0; g.font = '600 112px "Arial Narrow", Arial, sans-serif'; const m = g.measureText(b).width, x = (w - q - m) / 2; g.fillText(b, x + q, h * 0.86); g.font = '600 62px "Arial Narrow", Arial, sans-serif'; if (a) g.fillText(a, x, h * 0.86) })
+    markMats.set(k, new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }))
+  }
+  return markMats.get(k)
+}
 /** 표식 자리 목록 → 한 덩어리 사각형들. q: { p:[x,y,z], u:[x,y,z] 글자 오른쪽, v:[x,y,z] 글자 위, r } */
 export function markGeometry(list) {
   const pos = [], uv = [], nor = [], idx = []
-  for (const { p, u, v, r } of list) {
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], o = pos.length / 3
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(...[0, 1, 2].map((i) => p[i] + u[i] * a * r * 2.5 + v[i] * b * r * 1.25)); nor.push(...n); uv.push((a + 1) / 2, (b + 1) / 2) }
-    idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
+  // a: 가로 반폭(r 배), bend: 동체 옆면이 위아래로 굽은 반지름(m)
+  for (const { p, u, v, r, a: wide = 2.5, h: tall = 1.25, bend } of list) {
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], rows = bend ? 6 : 1
+    for (let i = 0; i < rows; i += 1) {
+      const o = pos.length / 3
+      for (const [a, k] of [[-1, i], [1, i], [1, i + 1], [-1, i + 1]]) { const b = (k / rows) * 2 - 1, d = bend ? -((b * r * tall) ** 2) / (2 * bend) : 0; pos.push(...[0, 1, 2].map((j) => p[j] + u[j] * a * r * wide + v[j] * b * r * tall + n[j] * d)); nor.push(...n); uv.push((a + 1) / 2, (b + 1) / 2) }
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3)
+    }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g
 }
