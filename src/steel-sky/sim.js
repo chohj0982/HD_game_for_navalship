@@ -117,7 +117,7 @@ export class Sim {
         land -= sea
       }
       if (B.sea) continue // 상륙전은 함대에서 출발하므로 땅 위 병력이 없다
-      const mix = [['tank', 0.3], ['ifv', 0.16], ['inf', 0.22], ['sam', 0.12], ['spg', 0.13], ['mlrs', 0.07]].map(([c, k]) => [c, Math.max(1, Math.round(land * k))])
+      const mix = [['tank', 0.3], ['ifv', 0.16], ['inf', 0.22], ['sam', 0.12], ['spg', 0.13], ['mlrs', 0.07], ...['radar', 'engr'].filter((c) => this.sides[s].deck.some((id) => UNITS[id].cls === c)).map((c) => [c, 0.03])].map(([c, k]) => [c, Math.max(1, Math.round(land * k))])
       const line = [235, 205, 265, 135, 295, 325, 355], per = 11
       let at = 0
       for (const [c, n] of mix) {
@@ -377,7 +377,7 @@ export class Sim {
       for (const e of this.units) {
         if (!e.alive || e.side === side) continue
         let see = false
-        const wood = e.air ? 1 : 1 - 0.5 * this.map.forest(e.x, e.z), emits = !e.air && !e.sub && (e.cls === 'sam' || e.cls === 'dd' || e.cls === 'cv') // 레이더를 켜고 있는 부대
+        const wood = e.air ? 1 : 1 - 0.5 * this.map.forest(e.x, e.z), emits = !e.air && !e.sub && (e.cls === 'sam' || e.cls === 'radar' || e.cls === 'dd' || e.cls === 'cv') // 레이더를 켜고 있는 부대
         const loud = this.t - e.fired < 4 ? 1.7 : 1
         for (const s of eyes) {
           const d = D2(s, e), cover = s.d.sar ? 1 : wood
@@ -392,7 +392,7 @@ export class Sim {
             if (d < r && (s.sea || this.map.clear(s.x, s.y + (s.air ? 0 : 5), s.z, e.x, 18, e.z))) { see = true; break }
             continue
           }
-          let r = e.air ? Math.max((s.d.radar ?? 0) * (e.d.stealth ?? 1), s.d.view * 0.75) : s.d.view * cover * loud * (e.moving ? 1.1 : 0.9)
+          let r = e.air ? Math.max((s.d.radar ?? 0) * (s.d.vhf ? Math.max(0.45, e.d.stealth ?? 1) : e.d.stealth ?? 1), s.d.view * 0.75) : s.d.view * cover * loud * (e.moving ? 1.1 : 0.9)
           if (e.air && e.jet === false) r = Math.min(r, s.d.view * 1.15)
           if (e.cls === 'spg' || e.cls === 'mlrs') r *= loud > 1 ? 1.35 : 1
           if (d > r) continue
@@ -574,12 +574,27 @@ export class Sim {
   /** 1초에 한 번: 급유기는 연료를, 수송기는 탄약을 나눠 준다 */
   support() {
     if (this.t < (this.supT ?? 0)) return
-    this.supT = this.t + 1; this.jams = [[], []]
+    this.supT = this.t + 1; this.jams = [[], []]; this.cues = [[], []]; this.shades = [[], []]
     for (const a of this.units) {
-      if (!a.alive || a.exit || !a.air) continue
+      if (!a.alive || a.exit) continue
+      if (a.d.aid) this.aid(a)
+      if (a.d.cbr) for (const q of this.units) if (q.alive && q.side !== a.side && ['spg', 'mlrs', 'tbm'].includes(q.cls) && q.fired && this.t - q.fired < 5 && D2(q, a) < a.d.cbr) this.seen[a.side].set(q.id, this.t + 5)
+      if (a.d.cue) this.cues[a.side].push(a)
+      if (a.d.shade) this.shades[a.side].push(a)
+      if (!a.air) continue
       if (a.d.jam) this.jams[a.side].push(a)
       if (a.d.tanker) for (const q of this.units) if (q.jet && q.alive && !q.exit && q.side === a.side && q !== a && !q.d.tanker && D2(q, a) < a.d.tanker) q.fuel = Math.min(q.full, q.fuel + 2.4)
       if (a.d.supply) for (const q of this.units) if (q.alive && !q.air && !q.sea && q.side === a.side && D2(q, a) < a.d.supply) this.rearm(q, 1, 0.012)
+    }
+  }
+
+  /** 공병·보급 차량: 멈춰 있으면 곁의 지상 부대를 고치고 탄약을 채운다 */
+  aid(a) {
+    const { r, fix = 0, ammo = 0 } = a.d.aid; if (a.moving) return
+    for (const q of this.units) {
+      if (q === a || !q.alive || q.air || q.sea || q.side !== a.side || D2(q, a) > r) continue
+      if (fix && this.t - q.hit > 3 && q.cls !== 'inf') q.hp = Math.min(q.max, q.hp + q.max * fix)
+      if (ammo) this.rearm(q, 1, ammo)
     }
   }
 
@@ -672,7 +687,7 @@ export class Sim {
   }
 
   los(u, t) { return u.jet || t.jet || this.map.clear(u.x, u.y + (u.air ? 0 : 5), u.z, t.x, t.y + (t.sea ? 12 : 4), t.z) }
-  canHit(q, t) { return (t.air ? q.t.includes('A') : t.sub ? q.t.includes('U') : t.sea ? q.t.includes('S') || (q.t.includes('G') && ['shell', 'gun', 'atgm', 'agm', 'bomb'].includes(q.kind)) : q.t.includes('G')) && (!q.radarOnly || t.cls === 'sam') }
+  canHit(q, t) { return (t.air ? q.t.includes('A') : t.sub ? q.t.includes('U') : t.sea ? q.t.includes('S') || (q.t.includes('G') && ['shell', 'gun', 'atgm', 'agm', 'bomb'].includes(q.kind)) : q.t.includes('G')) && (!q.radarOnly || t.cls === 'sam' || t.cls === 'radar') }
   bestWeapon(u, t) {
     let b = null, s = 0
     const dd = D2(u, t)
@@ -759,7 +774,7 @@ export class Sim {
       if (!u.jet && !ind && !this.los(u, e)) continue
       let s = this.damage(w.q, u, e, true) * w.q.acc / Math.max(40, e.hp) + 0.12
       s *= 1.5 - d / (reach * 1.2)
-      if (u.d.sead && e.cls === 'sam') s *= 3
+      if (u.d.sead && (e.cls === 'sam' || e.cls === 'radar')) s *= 3
       if (u.cls === 'fighter' && e.air) s *= e.cls === 'fighter' ? 2.2 : 2
       if (u.cls === 'strike' && e.air) s *= 0.4
       if (ind && e.moving) s *= 0.45
@@ -844,6 +859,8 @@ export class Sim {
     let c = q.acc * (1.12 - 0.42 * d / q.range)
     if (q.kind === 'aam' && this.awacs[u.side].some((a) => D2(a, u) < a.d.aew)) c *= 1.14 // 조기경보기가 표적을 짚어 준다
     if (q.kind === 'sam' && t.air && this.jams?.[t.side].some((a) => D2(a, t) < a.d.jam)) c *= 0.7 // 전자전기의 전파방해
+    if (q.kind === 'sam' && this.cues?.[u.side].some((a) => D2(a, u) < a.d.cue)) c *= 1.12 // 방공 레이더가 표적을 짚어 준다
+    if (u.air && !t.air && ['agm', 'asm'].includes(q.kind) && this.shades?.[t.side].some((a) => D2(a, t) < a.d.shade)) c *= 0.72 // 지상 전자전 차량의 방해
     if (u.moving && !u.air && q.kind === 'shell') c *= 0.82
     if (t.moving && !t.air && q.kind === 'shell' && !t.sea) c *= 0.9
     if (t.sea) return Math.max(0.1, Math.min(0.97, c * (q.kind === 'shell' ? 1.15 : 1) * (this.easy && u.side === 1 ? 0.75 : 1)))
@@ -977,6 +994,7 @@ export class Sim {
       if (n('sam') < 1 + (airFoe > 1 ? 1 : 0)) want.push(['sam', 2 + airFoe * 2])
       if (this.t > 60 && n('spg') < 2) want.push(['spg', 1.6])
       if (this.t > 120 && n('mlrs') < 1) want.push(['mlrs', 1.3])
+      for (const c of ['radar', 'engr']) if (this.t > 110 && n(c) < 1 && S.deck.some((id) => UNITS[id].cls === c)) want.push([c, 0.6])
       if (this.t > 75 && n('fighter') < 1 + airFoe / 2) want.push(['fighter', 1 + airFoe * 2.2])
       if (this.t > 100 && n('heli') < 1) want.push(['heli', 1.4])
       if (this.t > 150 && n('strike') < 1) want.push(['strike', 1.2])
@@ -1032,7 +1050,7 @@ export class Sim {
     if (this.op.kind === 'defend') {
       const own = this.zones.filter((z) => z.own === 0)
       const direct = d.dom === 'air' || this.rand() < 0.55 || !own.length
-      const back = d.cls === 'spg' || d.cls === 'mlrs' ? 850 : d.cls === 'sam' ? 480 : 160
+      const back = d.cls === 'spg' || d.cls === 'mlrs' ? 850 : d.cls === 'sam' || d.cls === 'radar' ? 480 : d.cls === 'engr' ? 300 : 160
       if (direct) return [base.x + back, base.z + j() * 2.5]
       const z = own[Math.floor(this.rand() * own.length)]
       return [z.x + (back > 400 ? back * 0.6 : 0) + j(), z.z + j()]
@@ -1042,6 +1060,8 @@ export class Sim {
     const z = zs[Math.min(zs.length - 1, Math.floor(this.rand() ** 1.6 * zs.length))]
     if (d.cls === 'spg' || d.cls === 'mlrs') return [Math.min(HALF - 120, z.x + 620), z.z * 0.6 + j()]
     if (d.cls === 'sam') return [Math.min(HALF - 150, z.x + 210), z.z + j()]
+    if (d.cls === 'radar') return [Math.min(HALF - 130, z.x + 420), z.z + j()]
+    if (d.cls === 'engr') return [Math.min(HALF - 150, z.x + 150), z.z + j()]
     return [z.x + j() * 0.7, z.z + j() * 0.7]
   }
 }

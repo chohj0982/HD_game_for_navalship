@@ -7,6 +7,6 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 p.on('pageerror', (e) => console.log('ERR', e.message))
 await p.goto(`${process.argv[2]}/steel-sky.html?bake`, { waitUntil: 'domcontentloaded' })
 let n = 0
-for (;;) { await p.waitForTimeout(3000); const k = await p.evaluate(() => window.steelSky?.thumbs.size ?? 0); console.log(k); if (k && k === n && k >= 186) break; n = k }
+for (;;) { await p.waitForTimeout(3000); const k = await p.evaluate(() => window.steelSky?.thumbs.size ?? 0); console.log(k); if (k && k === n && k >= 223) break; n = k }
 const o = await p.evaluate(() => Object.fromEntries([...window.steelSky.thumbs].map(([k, v]) => [k, v.split(',')[1]])))
 writeFileSync(new URL('../src/steel-sky/assets/thumbs.json', import.meta.url), JSON.stringify(o)); await b.close()

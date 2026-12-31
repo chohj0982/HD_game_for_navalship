@@ -57,7 +57,7 @@ export function armLook(q, nation = 'us') {
     if (has(n, '미티어')) { a.burn = 1; a.after = 0.22; a.trail.k = 0.45 }
   } else if (q.kind === 'sam') {
     const cold = has(n, '48N6', 'S-300F', 'HQ-9', 'HHQ-9', '9M96', '중거리 지대공')
-    const small = has(n, 'RAM', 'HHQ-10', '미스트랄', '57E6')
+    const small = has(n, 'RAM', 'HHQ-10', '미스트랄', '57E6', '9M311', '신궁', '스팅어', '천마', '타미르')
     Object.assign(a, { muzzle: cold ? 'cold' : small ? 'tube' : q.mount === 'vls' ? 'vls' : 'canister', eject: cold ? 0.55 : 0, trail: { c: WHITE, k: small ? 0.7 : has(n, '사드', 'SM-3', '애로우', '48N6') ? 1.7 : 1.25, life: small ? 2 : 5, a: small ? 0.36 : 0.6 }, burn: small ? 0.6 : 0.62, flame: small ? 1.2 : 2.2, hit: 'frag', size: small ? 0.6 : 1 })
     if (has(n, 'PAC-3', '사드', 'SM-3', '애로우', '중거리 지대공')) a.hit = 'kinetic'
     if (has(n, 'SM-3', 'SM-2·SM-6', 'SM-6', '57E6', '아스터', '애로우')) a.stage = 0.24

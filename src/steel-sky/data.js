@@ -4,6 +4,7 @@ import { SHIPS } from './ships-data.js'
 import { TROOPS, LIFT } from './troops-data.js'
 import { RECON_UNITS, RECON_ARMIES } from './recon/recon-data.js'
 import { MORE_UNITS, MORE_ARMIES } from './more/more-data.js'
+import { LAND_UNITS, LAND_ARMIES } from './land/land-data.js'
 
 const W = 'https://en.wikipedia.org/wiki/'
 
@@ -30,6 +31,8 @@ export const CLASSES = {
   mlrs: { name: '다연장로켓', dom: 'land', tip: '한 번에 넓은 곳을 쓸어 버려요. 재장전이 길고 쏘면 위치가 드러나요.' },
   tbm: { name: '탄도미사일', dom: 'land', tip: '전장 끝까지 닿는 한 방. 적 요격미사일이 막을 수 있으니 방공부터 지치게 하세요.' },
   sam: { name: '방공', dom: 'land', tip: '비행기와 헬기를 막아요. 지상 공격에는 무력하니 전차 뒤에 두세요.' },
+  radar: { name: '레이더·전자전', dom: 'land', tip: '하늘과 포병을 찾아 주는 눈. 곁의 방공 부대를 돕거나 적 유도무기를 흐트러뜨려요. 무기가 없으니 방공 부대 뒤에 두세요.' },
+  engr: { name: '공병·보급', dom: 'land', tip: '멈춰 있으면 곁의 부대를 고치거나 탄약을 채워 줘요. 공병 전차는 거점도 빨리 열어요. 전차 바로 뒤에 두세요.' },
   fighter: { name: '전투기', dom: 'air', tip: '하늘을 잡는 기체. 적기를 먼저 떨어뜨리면 공습과 헬기가 자유로워져요.' },
   strike: { name: '공격기·폭격기', dom: 'air', tip: '지상 목표를 부수고 돌아가요. 적 방공이 살아 있으면 위험해요.' },
   heli: { name: '공격헬기', dom: 'air', tip: '언덕 뒤에 숨었다 대전차미사일을 쏴요. 기관포와 방공을 조심하세요.' },
@@ -362,7 +365,7 @@ export const UNITS = {
   ...TROOPS, ...LIFT,
   ...SHIPS,
 }
-Object.assign(UNITS, RECON_UNITS, MORE_UNITS)
+Object.assign(UNITS, RECON_UNITS, MORE_UNITS, LAND_UNITS)
 for (const [id, u] of Object.entries(UNITS)) u.id = id
 export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
@@ -400,7 +403,7 @@ export const ARMIES = {
   tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'mig29', 'ah64', 'mq9', 'kilo'] },
   sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
-for (const list of [RECON_ARMIES, MORE_ARMIES]) for (const [n, ids] of Object.entries(list)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids.filter((id) => UNITS[id])]
+for (const list of [RECON_ARMIES, MORE_ARMIES, LAND_ARMIES]) for (const [n, ids] of Object.entries(list)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids.filter((id) => UNITS[id])]
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
 export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing', 'f4e'], us: ['perry', 'spruance', 'iowa', 'sr71'] }
 export function armyDeck(n, sea = true, old = false) {

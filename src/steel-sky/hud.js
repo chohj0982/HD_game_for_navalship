@@ -12,7 +12,7 @@ import { padOn } from './pad.js'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
 const LETTER = 'ABCDEFG'
-const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기', support: '지원기', cv: '항모' }
+const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', radar: '레이더', engr: '공병', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기', support: '지원기', cv: '항모' }
 
 export class Hud {
   constructor(o) {

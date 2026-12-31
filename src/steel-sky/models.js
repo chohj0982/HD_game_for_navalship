@@ -11,9 +11,10 @@ import { markGeometry, markMaterial, decalMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
 import { RECON_AIR } from './recon/recon-air.js'
 import { MORE_AIR } from './more/more-air.js'
+import { LAND_MODELS } from './land/land-models.js'
 import { LEAN, keepFew } from './device.js'
 
-const GROUND = { ...G1, ...GROUND2, ...GROUND_KP }
+const GROUND = { ...G1, ...GROUND2, ...GROUND_KP, ...LAND_MODELS }
 
 const cache = keepFew(LEAN ? 44 : 400, (m) => { for (const v of Object.values(m).flat()) if (v?.isBufferGeometry) v.dispose() })
 export function modelOf(id, hi) {
