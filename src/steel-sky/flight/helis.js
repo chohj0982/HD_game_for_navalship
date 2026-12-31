@@ -198,7 +198,7 @@ function kuh(hi) {
   }
   lamp(b, x(15.08), 2.3, 0, 0xe8e8e8)
   const R = rotor(hi, 7.9, 4, 0.55, { sweep: 0.6, hub: 0.44, cap: 0.4 })
-  return { hull: b.build(), rotors: [{ geo: R, pos: [x(4.52), 2.55, 0], axis: 'y', v: 28 }, { geo: tailRotor(hi, 1.6, 4, 0.26), pos: [x(14.15), 2.36, 0.5], axis: 'z', v: 78 }], marks: [1, -1].map((s) => ({ p: [x(9.1), 0.6, s * (H.side(9.1, 0.6) + 0.02)], u: [s * 0.99, 0, 0.14], v: [0, 1, 0], r: 0.26 })), stand: 1.57, heli: true, eye: [x(1.95), 0.45, 0.42], hot: [[x(6.4), 1.6, 1.0], [x(6.4), 1.6, -1.0]] }
+  return { hull: b.build(), rotors: [{ geo: R, pos: [x(4.52), 2.55, 0], axis: 'y', v: 28 }, { geo: tailRotor(hi, 1.6, 4, 0.26), pos: [x(14.15), 2.36, 0.5], axis: 'z', v: 78 }], marks: [1, -1].map((s) => ({ p: [x(9.1), 0.6, s * (H.side(9.1, 0.6) + 0.02)], u: [s * 0.99, 0, 0.14], v: [0, 1, 0], r: 0.26 })), stand: 1.57, heli: true, eye: [x(1.62), 0.5, 0.42], hot: [[x(6.4), 1.6, 1.0], [x(6.4), 1.6, -1.0]] }
 }
 export const HELIS = { ch47, uh60, kuh }
 
