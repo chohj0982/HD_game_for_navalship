@@ -12,7 +12,7 @@ import { padOn } from './pad.js'
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
 const LETTER = 'ABCDEFG'
-const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기' }
+const SHORT = { inf: '보병', tank: '전차', ifv: '장갑차', spg: '자주포', mlrs: '로켓', tbm: '미사일', sam: '방공', fighter: '전투기', strike: '공격기', heli: '헬기', thel: '수송', dd: '함대', lhd: '상륙함', sub: '잠수함', uav: '무인기', recon: '정찰기', support: '지원기', cv: '항모' }
 
 export class Hud {
   constructor(o) {
@@ -142,6 +142,7 @@ export class Hud {
         const v = this.names?.get(e.u)
         if (v && e.side === 1 && v.vis && sim.scored) { const u = sim.byId?.get(e.u); this.floats.push({ x: v.x, y: (u?.y ?? 0) + 14, z: v.z, t: 0, s: `격파 +${Math.max(1, Math.round((u?.d.cost ?? 10) * 0.7 * sim.K.kill))}` }); if (this.floats.length > 7) this.floats.shift() }
         if (v && e.side === 0) { this.say(`${v.name} 손실`, 1); this.pings.push({ x: v.x, z: v.z, t: 0 }) } else if (v?.vis) this.say(`적 ${v.name} 격파`, 0)
+      } else if (e.k === 'sortie') { if (e.first) { if (!e.side) this.say('항공모함에서 함재기가 떠올랐어요', 0); else if (sim.visible(0, sim.obj(e.ship) ?? {})) this.say('적 항공모함이 함재기를 띄워요', 1) }
       } else if (e.k === 'wave') { if (!e.side) this.say('상륙정이 해변으로 출발했어요', 0); else this.say('적 상륙정이 다가와요', 1) } else if (e.k === 'drop') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name}, 헬기에서 내렸어요`, 0) } else if (e.k === 'land-unit') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name} 상륙`, 0) } else if (e.k === 'tbm' && e.side) { this.alarm(`탄도미사일 접근 ${Math.round(e.T)}초`); this.pings.push({ x: e.x, z: e.z, t: 0 }); sfx('alarm') } else if (e.k === 'intercept' && e.kind !== 'asm') this.say(e.side ? `적이 ${e.kind === 'tbm' ? '탄도' : '순항'}미사일을 요격했어요` : `${e.kind === 'tbm' ? '탄도' : '순항'}미사일 요격 성공`, e.side ? 1 : 0)
       else if (e.k === 'raze') { this.say(`${e.side ? '적 ' : ''}${BUILDS[e.bld].name}, 무너졌어요`, e.side ? 0 : 1); if (!e.side) this.pings.push({ x: e.x, z: e.z, t: 0 }) } else if (e.k === 'built' && !e.side) this.say(`${BUILDS[e.bld].name} ${e.lv}단계 완성`, 0)
       else if (e.k === 'sat') { if (e.side) this.say(`적 정찰위성이 지나가요.${e.kind === 'opt' ? ' 숲에 숨으면 안 보여요' : ''}`, 1); else this.say(`${SATS[e.id].name}, 곧 전장 위를 지나요`, 0) } else if (e.k === 'satdone' && !e.side) this.say(e.n ? `위성이 적 ${e.n}개 부대를 찍었어요` : '위성 사진에 새로 찍힌 적이 없어요', 0)
@@ -395,7 +396,7 @@ export class Hud {
     const u = us[0], one = us.length === 1
     const air = us.some((q) => q.air), fol = this.world.follow
     const count = {}; us.forEach((q) => { count[q.d.name] = (count[q.d.name] ?? 0) + 1 })
-    const head = one ? `<b>${u.d.name}</b><span>${CLASSES[u.cls].name} · 내구 ${Math.ceil(u.hp / u.max * 100)}%</span><ul>${u.w.filter((w) => w.q.ammo > 0).map((w) => `<li>${w.q.name}<em>${w.ammo}</em></li>`).join('')}${u.air ? `<li>연료<em>${mmss(u.fuel)}</em></li>` : ''}${u.cls === 'lhd' ? `<li>${u.far ? '해변에 더 가까이' : '상륙 부대'}<em>${u.waves}/${u.d.waves}</em></li>` : ''}</ul>` : `<b>부대 ${us.length}개</b><ul>${Object.entries(count).slice(0, 5).map(([k, n]) => `<li>${k}<em>${n}</em></li>`).join('')}</ul>`
+    const head = one ? `<b>${u.d.name}</b><span>${CLASSES[u.cls].name} · 내구 ${Math.ceil(u.hp / u.max * 100)}%</span><ul>${u.w.filter((w) => w.q.ammo > 0).map((w) => `<li>${w.q.name}<em>${w.ammo}</em></li>`).join('')}${u.air ? `<li>연료<em>${mmss(u.fuel)}</em></li>` : ''}${u.cls === 'lhd' ? `<li>${u.far ? '해변에 더 가까이' : '상륙 부대'}<em>${u.waves}/${u.d.waves}</em></li>` : ''}${u.cls === 'cv' ? `<li>준비된 함재기<em>${u.waves}/${u.d.waves}</em></li>` : ''}</ul>` : `<b>부대 ${us.length}개</b><ul>${Object.entries(count).slice(0, 5).map(([k, n]) => `<li>${k}<em>${n}</em></li>`).join('')}</ul>`
     const btn = `<div><button data-a="stop">정지</button>${air ? '<button data-a="home">귀환</button>' : ''}<button data-a="follow">${fol ? '전체 보기' : '따라가기'}</button>${us.some(canDrive) ? '<button data-a="drive">직접 조종</button>' : ''}<button data-a="none">해제</button></div>`
     const h = head + btn
     if (h === this.ph && !force) return

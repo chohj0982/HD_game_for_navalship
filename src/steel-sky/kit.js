@@ -126,12 +126,14 @@ export class Bag {
   }
 
   /** 표면이 닫힌 격자: rings = [[ [x,y,z]... ]...] */
-  loft(rings, surf, { caps = true, flat = false } = {}) {
+  loft(rings, surf, { caps = true, flat = false, local = false } = {}) {
     const n = rings[0].length
+    // local: 얇은 판은 원점이 아니라 제 가운데를 기준으로 재야 앞뒤가 뒤집히지 않는다
+    const O = [0, 1, 2].map((k) => (local ? rings.flat().reduce((s, p) => s + p[k], 0) / rings.flat().length : 0)), at = (p) => [p[0] - O[0], p[1] - O[1], p[2] - O[2]]
     // 부피 부호로 면 방향을 맞춘다
     let vol = 0
     for (let i = 0; i < rings.length - 1; i += 1) for (let j = 0; j < n; j += 1) {
-      const a = rings[i][j], b = rings[i][(j + 1) % n], c = rings[i + 1][j], d = rings[i + 1][(j + 1) % n]
+      const [a, b, c, d] = [rings[i][j], rings[i][(j + 1) % n], rings[i + 1][j], rings[i + 1][(j + 1) % n]].map(at)
       for (const [p, q, r] of [[a, c, b], [b, c, d]]) vol += p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])
     }
     if (vol < 0) rings = rings.map((r) => [...r].reverse())

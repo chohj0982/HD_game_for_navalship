@@ -713,4 +713,4 @@ function mq9(hi, { L = 11, span = 10 } = {}) {
 
 export const AIR = { f15k, f15j, kf21, f35, f22, f16, f15, f15ex, f15se, su57, su35, j20, rafale, typhoon, a10, mig29, mig21, su25, b2, mq9, saet9: (hi) => mq9(hi, { L: 9.6, span: 10.5 }), md500, ah64, ka52, ...HELIS }
 /** 다른 기체 모음(recon/recon-air.js)이 같은 부품으로 짓도록 내보낸다 */
-export { ring, stations, body, duct, foil, wing, wingAt, fin, hood, nozzle, pylon, legs, probes, G as TINT, lerp }
+export { jet, flanker, irst, aamPair, ring, stations, body, duct, foil, wing, wingAt, fin, hood, nozzle, pylon, legs, probes, G as TINT, lerp }

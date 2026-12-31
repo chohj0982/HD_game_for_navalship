@@ -30,8 +30,8 @@ function template(id, hi) {
     const c = SUBMARINES[id]()
     if (c.id && hi) { const b = buildSubmarine(c, { uniforms: { uTime: { value: 0 }, uCaustic: { value: 0 } } }); b.bubbles.visible = false; g = b.group; spinner = b.spinner } else { g = buildSubLite(c); spinner = g.userData.spinner }
     g.userData.length = c.length; g.userData.beam = c.beam; g.userData.sub = true
-  } else g = id === 'lcac' ? lcac() : buildWar(id) ?? KR[id]?.() ?? buildNavy(id)
-  if (!(id in SUBMARINES) && id !== 'lcac') { const n = SHIPS[id]?.nation ?? 'us', L = g.userData.length; for (const [x, y, w, pole] of g.userData.flags ?? [[-L / 2 + 0.7, (g.userData.deckY ?? 7) + 4, 3, 0]]) { const m = flag(n, w); m.position.set(x, y, 0); g.add(m); void pole } }
+  } else g = id === 'lcac' ? lcac() : buildWar(id) ?? KR[id]?.() ?? buildNavy(id) ?? buildCarrier(id)
+  if (!(id in SUBMARINES) && id !== 'lcac') { const n = SHIPS[id]?.flag ?? SHIPS[id]?.nation ?? 'us', L = g.userData.length; for (const [x, y, w, pole] of g.userData.flags ?? [[-L / 2 + 0.7, (g.userData.deckY ?? 7) + 4, 3, 0]]) { const m = flag(n, w); m.position.set(x, y, 0); g.add(m); void pole } }
   { const off = []; g.traverse((n) => { if (!n.visible) off.push(n) }); for (const n of off) n.removeFromParent() }
   g.updateMatrixWorld(true)
   // 발사 위치: 묶기 전에 배 좌표로 적어 둔다
@@ -75,5 +75,6 @@ export function assembleShip(id, { hi = true, studio = false } = {}) {
 }
 export const isShip = (id) => !!(KR[id] || WAR_IDS().includes(id) || id in SUBMARINES || id === 'lcac') || !!buildable(id)
 import { NAVY_IDS } from './navy.js'
-const buildable = (id) => NAVY_IDS.includes(id)
-export const SHIP_IDS = [...new Set([...Object.keys(KR), ...WAR_IDS(), ...NAVY_IDS, ...Object.keys(SUBMARINES), 'lcac'])]
+import { buildCarrier, CARRIER_IDS } from './more/carriers.js'
+const buildable = (id) => NAVY_IDS.includes(id) || CARRIER_IDS.includes(id)
+export const SHIP_IDS = [...new Set([...Object.keys(KR), ...WAR_IDS(), ...NAVY_IDS, ...CARRIER_IDS, ...Object.keys(SUBMARINES), 'lcac'])]

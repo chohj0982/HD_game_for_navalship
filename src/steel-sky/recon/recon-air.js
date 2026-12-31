@@ -3,6 +3,9 @@
 import { Bag, S, both } from '../kit.js'
 import { ring, stations, body, duct, wing, wingAt, fin, hood, nozzle, pylon, legs, probes, store, stores, lerp } from '../air.js'
 import { RECON_DIMS } from './recon-dims.js'
+import { MORE_DIMS } from '../more/more-dims.js'
+
+const DIMS = { ...RECON_DIMS, ...MORE_DIMS }
 
 const PI = Math.PI
 /** 동체 표면의 점. a: 각도(도) 0=옆, 90=위, -90=아래. off: 표면에서 띄우는 거리 */
@@ -23,14 +26,15 @@ function patch(b, st, L, q, surf = S.glass, off = 0.014, th = 0.02, n = 4) {
     const g = (u, v, o) => { const d = lerp(lerp(q[0][0], q[1][0], u), lerp(q[3][0], q[2][0], u), v), a = lerp(lerp(q[0][1], q[1][1], u), lerp(q[3][1], q[2][1], u), v); return skinAt(st, L, d, a, s, o) }
     const rows = []
     for (let i = 0; i <= n; i += 1) { const r = []; for (let j = 0; j <= n; j += 1) r.push(g(i / n, j / n, off)); for (let j = n; j >= 0; j -= 1) r.push(g(i / n, j / n, off - th)); rows.push(r) }
-    b.loft(rows, surf)
+    b.loft(rows, surf, { local: true })
   })
 }
 /** 조종석 창: 창마다 어두운 테두리를 먼저 깔고 유리를 올린다 */
 function windows(b, st, L, list, e = 0.07) {
+  const R = Math.max(...st.map((q) => q[1])), k = 0.05 * Math.max(0, Math.min(R, 2.2) - 0.5) // 동체가 굵을수록 겉면 다각형과의 틈이 커서 창을 더 띄운다
   for (const q of list) {
-    if (b.hi) { const cd = q.reduce((a, p) => a + p[0] / 4, 0), ca = q.reduce((a, p) => a + p[1] / 4, 0), g = q.map(([d, a]) => [d + Math.sign(d - cd) * e, a + Math.sign(a - ca) * e * 22]); patch(b, st, L, g, S.skinDark, 0.01, 0.02) }
-    patch(b, st, L, q, S.glass, 0.022, 0.02)
+    if (b.hi) { const cd = q.reduce((a, p) => a + p[0] / 4, 0), ca = q.reduce((a, p) => a + p[1] / 4, 0), g = q.map(([d, a]) => [d + Math.sign(d - cd) * e, a + Math.sign(a - ca) * e * 22]); patch(b, st, L, g, S.skinDark, 0.01 + k, 0.02 + k, 8) }
+    patch(b, st, L, q, S.glass, 0.022 + k * 1.25, 0.02 + k, 8)
   }
 }
 /** 여객기형 동체. n 기수 길이, k 꼬리 길이, up 꼬리 끝 높이비, droop 기수 끝 처짐 */
@@ -95,9 +99,16 @@ const blister = (b, x, y, z, l, h, w, surf = S.radome) => b.sphere(x, y, z, 1, s
 function ball(b, x, y, r) { b.cyl(x, y + r * 0.75, 0, r * 0.85, r * 0.6, 'y', S.skinDark, { seg: 24 }); b.sphere(x, y, 0, r, S.dark, { seg: 26 }); b.cyl(x + r * 0.86, y - r * 0.12, r * 0.3, r * 0.3, r * 0.2, 'x', S.lens, { seg: 18 }); b.cyl(x + r * 0.86, y - r * 0.12, -r * 0.32, r * 0.22, r * 0.2, 'x', S.glass, { seg: 16 }) }
 
 /** 국적 표식: 동체 옆(굽은 면을 따라 휜다)과 날개 위 */
+/** 표식을 동체 겉면에 그대로 감는 격자점. 가로 14칸, 세로 8칸, 좌우 어느 면에서도 앞면이 보인다 */
+function wrap(st, L, d, r, a, s, wide = 2.5, tall = 1.25) {
+  const up = (dir) => { const out = [a]; let len = 0, t = a, o = skinAt(st, L, d, t, 1); for (let k = 1; k <= 4; k += 1) { while (len < k / 4 * r * tall && Math.abs(t - a) < 80) { t += dir * 0.5; const q = skinAt(st, L, d, t, 1); len += Math.hypot(q[1] - o[1], q[2] - o[2]); o = q } out.push(t) } return out }
+  const hi = up(1), lo = up(-1), angs = [...lo.slice(1).reverse(), ...hi]
+  const level = (D, y, t) => { let A = Math.max(-85, t - 40), B = Math.min(85, t + 40); for (let k = 0; k < 18; k += 1) { const m = (A + B) / 2; if (skinAt(st, L, D, m, 1, 0.03)[1] < y) A = m; else B = m } return (A + B) / 2 } // 꼬리로 갈수록 동체가 좁아져도 줄은 수평으로
+  return angs.map((t) => { const y = skinAt(st, L, d, t, 1, 0.03)[1]; return Array.from({ length: 15 }, (_, i) => { const D = d - s * (i / 7 - 1) * r * wide; return skinAt(st, L, D, level(D, y, t), s, 0.03) }) })
+}
 function spots(b, L, st, d, r, a = 4, wr = r) {
   const out = []
-  both((s) => { const p = skinAt(st, L, d, a, s, 0.03), q = skinAt(st, L, d, a + 14, s, 0.03), v = [0, q[1] - p[1], q[2] - p[2]], n = Math.hypot(v[1], v[2]); out.push({ p, u: [s, 0, 0], v: [0, v[1] / n, v[2] / n], r, bend: Math.max(0.6, Math.abs(p[2])) }) })
+  both((s) => { const p = skinAt(st, L, d, a, s, 0.035), q = skinAt(st, L, d, a + 12, s, 0.035), o = skinAt(st, L, d, a - 12, s, 0.035), v = [0, q[1] - o[1], q[2] - o[2]] /* 양쪽 점으로 접선을 잡아 표식 위쪽이 동체에 묻히지 않는다 */, n = Math.hypot(v[1], v[2]); out.push({ p, u: [s, 0, 0], v: [0, v[1] / n, v[2] / n], r, skin: wrap(st, L, d, r, a, s) }) })
   const w = b.wings?.[0]; if (!w) return out
   const zm = w.at(-1)[0] * 0.7, A = wingAt(b, L, zm - 0.5, 0.4), B = wingAt(b, L, zm + 0.5, 0.4), q = wingAt(b, L, zm, 0.4)
   if (A && B && q) both((s) => { const t = Math.atan2(B.y - A.y, 1); out.push({ p: [q.x, q.y + 0.03, s * zm], u: [0, s * Math.sin(t), Math.cos(t)], v: [1, 0, 0], r: Math.min(wr, q.c * 0.24) }) })
@@ -105,14 +116,14 @@ function spots(b, L, st, d, r, a = 4, wr = r) {
 }
 /** 공개 치수에 맞춰 늘리고 줄인다. 높이는 바퀴 닿는 땅에서 꼭대기까지. 원반·프로펠러는 자리만 옮긴다 */
 function norm(id, m, L, extraW = 0) {
-  const [DL, DW, DH] = RECON_DIMS[id]; m.hull.computeBoundingBox(); const B = m.hull.boundingBox.clone()
+  const [DL, DW, DH] = DIMS[id]; m.hull.computeBoundingBox(); const B = m.hull.boundingBox.clone()
   let lo = B.min.x, hi = B.max.x, top = B.max.y, w = Math.max(B.max.z, -B.min.z)
   for (const r of m.rotors ?? []) if (r.axis === 'x') { r.geo.computeBoundingBox(); lo = Math.min(lo, r.pos[0] + r.geo.boundingBox.min.x); hi = Math.max(hi, r.pos[0] + r.geo.boundingBox.max.x) } else { r.geo.computeBoundingBox(); top = Math.max(top, r.pos[1] + r.geo.boundingBox.max.y) }
   const kx = DL / (hi - lo), kz = DW / (2 * w + extraW), ky = (DH - m.stand) / top
   m.fitK = [kx, ky, kz]
   const X = (x) => (x - (hi + lo) / 2) * kx, Y = (y) => (y > 0 ? y * ky : y), P = (p) => { if (p) { p[0] = X(p[0]); p[1] = Y(p[1]); p[2] *= kz } }
   for (const g of [m.hull, m.glass, m.stores, m.legs]) if (g) { const a = g.attributes.position; for (let i = 0; i < a.count; i += 1) a.setXYZ(i, X(a.getX(i)), Y(a.getY(i)), a.getZ(i) * kz); g.boundingBox = null; g.computeBoundingSphere() }
-  for (const q of m.marks ?? []) P(q.p); for (const q of m.rails ?? []) P(q); for (const q of m.rotors ?? []) P(q.pos); for (const q of m.nozzles ?? []) P(q)
+  for (const q of m.marks ?? []) { P(q.p); q.skin?.flat().forEach(P) } for (const q of m.rails ?? []) P(q); for (const q of m.rotors ?? []) P(q.pos); for (const q of m.nozzles ?? []) P(q)
   return m
 }
 /** 조립: build(b, L, m)이 부품을 채운다 */
@@ -141,7 +152,7 @@ const W707 = (o = 0) => [[[o + 1.55, 40], [o + 1.9, 30], [o + 2.25, 52], [o + 1.
 const portholes = (b, st, L, ds, a = 14, w = 0.24, h = 9) => { if (b.hi) for (const d of ds) patch(b, st, L, [[d, a], [d + w, a], [d + w, a + h], [d, a + h]], S.glass, 0.016, 0.02, 1) }
 const door = (b, st, L, d, a0 = -14, a1 = 40, w = 0.85) => { if (!b.hi) return; for (const s of [1, -1]) { const p = [[d, a0], [d, a1], [d + w, a1], [d + w, a0], [d, a0]].flatMap(([x, a], i, l) => (i ? Array.from({ length: 5 }, (_, k) => [lerp(l[i - 1][0], x, (k + 1) / 5), lerp(l[i - 1][1], a, (k + 1) / 5)]) : [[x, a]])); b.tube(p.map(([x, a]) => skinAt(st, L, x, a, s, 0.004)), 0.014, S.dark, 40) } }
 
-const e737 = craft('e737', { L: 33.6, h: 2.55, nose: [3.9, -1.4], main: [17.3, 2.86, -1.5], wheel: big, mark: [23.5, 0.62, 2, 0.9],
+const e737 = craft('e737', { L: 33.6, h: 2.55, nose: [3.9, -1.4], main: [17.3, 2.86, -1.5], wheel: big, mark: [22.7, 0.62, 2, 0.9],
   build(b, L, m) {
     const st = tubeSt(L, 1.88, { n: 5.2, k: 11.5, H: 2.0, B: 2.0, up: 0.72 }); body(b, L, st); windows(b, st, L, W737()); door(b, st, L, 4.6); door(b, st, L, 24.8); portholes(b, st, L, [6.6, 7.6, 18.5, 19.5])
     wing(b, L, [[1.4, 11.2, 19.0, -1.35, 0.13], [5.6, 13.7, 18.3, -0.85, 0.11], [16.6, 19.4, 21.0, 0.35, 0.09], [17.9, 20.7, 21.4, 2.2, 0.08]]); underWing(b, L, 4.83, 1.05, 4.6, 2.9, { drop: 0.98 })
@@ -375,3 +386,6 @@ const wz7 = craft('wz7', { L: 14.33, h: 1.6, nose: [2.6, -0.6], main: [7.4, 1.5,
   } })
 
 export const RECON_AIR = { e737, p8, e3, rc135, rc800, eitam, p1, p3c, e2d, kj500, a50, u2, sr71, rq4, saet4, rq170, muav, wl2, orion, tb2, heron, rq101, wz7 }
+
+/** 폭격기·급유기 모음(more/more-air.js)이 같은 부품으로 짓도록 내보낸다 */
+export { craft, norm, tubeSt, skinAt, patch, windows, portholes, door, fanPod, underWing, prop, turbo, blade, blister, ball, W737, W707, big }
