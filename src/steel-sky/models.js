@@ -1,9 +1,12 @@
 // 무기 모델 조립: 형상(같은 기종끼리 공유) + 위장 재질 + 움직이는 부품(포탑·포신·궤도·회전날개·분사 화염)
 import * as THREE from 'three'
 import { paintMaterial } from './kit.js'
-import { GROUND } from './ground.js'
+import { GROUND as G1 } from './ground.js'
+import { GROUND2 } from './ground2.js'
 import { AIR } from './air.js'
 import { UNITS } from './data.js'
+
+const GROUND = { ...G1, ...GROUND2 }
 
 const cache = new Map()
 export function modelOf(id, hi) {
@@ -87,6 +90,13 @@ export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
     out.gunMesh = mesh(m.gun, out.gun)
     out.gun.rotation.z = studio ? (m.elev ? 0.45 : m.rest ?? 0.02) : (m.rest ?? 0)
   }
+  // 지붕 기관총: 받침을 축으로 저마다 따로 돈다
+  out.mgs = (m.mgs ?? []).map((q) => {
+    const g = new THREE.Group()
+    g.position.set(...q.p)
+    ;(q.on === 't' && out.turret ? out.turret : body).add(g)
+    return { g, mesh: mesh(q.geo, g), len: q.len }
+  })
   if (m.legs && studio) out.legs = mesh(m.legs, body)
   for (const r of m.rotors ?? []) {
     const o = mesh(r.geo, body, r.pos)

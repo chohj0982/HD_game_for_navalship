@@ -254,7 +254,7 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
  #if KQ>0
  kGrime=kf(p*2.3+11.); float fine=kn(p*38.);
  float streak=kn(vec3(p.x*5.,p.y*.7,p.z*5.))*(1.-an.y);
- base*=mix(1.,.80+.30*kGrime+.10*(fine-.5),.85); base*=1.-.16*streak*vSurf.z;
+ float jt=step(.01,vSurf.w)*step(.01,uPanel); base*=mix(1.,.80+.30*kGrime+.10*(fine-.5),mix(.85,.3,jt)); base*=1.-mix(.16,.07,jt)*streak*vSurf.z;
  #else
  kGrime=.5;
  #endif
@@ -263,9 +263,9 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
   float cell=floor(p.x/1.35); float ox=(kh(vec3(cell,3.,1.))-.5)*.35;
   float lx=kLineAt(fract(p.x/1.35+.5+ox)*1.35-.675,.006);
   float s=an.y>.55?abs(p.z):p.y; float cs=kh(vec3(cell,9.,2.)); float ls=kLineAt(fract(s/(.75+cs*.5)+cs)*(.75+cs*.5)-.4,.005);
-  float sub=kLineAt(fract(p.x/.45+cs)*.45-.22,.004)*step(.86,kh(vec3(floor(p.x/.45+cs),floor(s*1.3),5.)));
-  kLine=max(max(lx,ls*.7),sub*.55)*vSurf.w*uPanel; base*=1.-.26*kLine;
-  float pt=kh(vec3(floor(p.x/1.35+.5+ox),floor(s/(.75+cs*.5)+cs),4.)); base*=.965+.07*pt;
+  float sub=kLineAt(fract(p.x/.45+cs)*.45-.22,.004)*step(.95,kh(vec3(floor(p.x/.45+cs),floor(s*1.3),5.)));
+  kLine=max(max(lx,ls*.7),sub*.55)*vSurf.w*uPanel; base*=1.-.17*kLine;
+  float pt=kh(vec3(floor(p.x/1.35+.5+ox),floor(s/(.75+cs*.5)+cs),4.)); base*=.978+.044*pt;
  }
  // 먼지: 아래쪽과 윗면에 내려앉는다
  kDust=uDust*(smoothstep(1.35,.15,p.y)*.75+.28*max(vON.y,0.))*smoothstep(.25,.75,kGrime+.18);
@@ -421,12 +421,11 @@ export function smokers(b, x, y, z, yaw, n = 4, rows = 1, pitch = 0.5) {
 }
 
 /** 원격/개방형 기관총. */
-export function machineGun(b, x, y, z, { rws = false, len = 1.1, yaw = 0 } = {}) {
-  const c = Math.cos(yaw), s = Math.sin(yaw)
-  const at = (dx, dz) => [x + dx * c - dz * s, z + dx * s + dz * c]
-  const rot = [0, -yaw, 0]
-  const put = (dx, dy, dz, w, h, d, su) => { const [px, pz] = at(dx, dz); b.box(px, y + dy, pz, w, h, d, su, { rot }) }
-  b.cyl(x, y + 0.1, z, 0.12, 0.2, 'y', S.paintDark, { seg: 14 })
+export function machineGun(b, x, y, z, { rws = false, len = 1.1 } = {}) {
+  // 기관총은 따로 돌아가며 쏘도록 독립 부품으로 모은다(기준점: 받침 축)
+  const m = new Bag(b.hi)
+  const put = (dx, dy, dz, w, h, d, su) => m.box(dx, dy, dz, w, h, d, su)
+  m.cyl(0, 0.1, 0, 0.12, 0.2, 'y', S.paintDark, { seg: 14 })
   if (rws) {
     put(0, 0.28, 0, 0.3, 0.26, 0.36, S.paint)
     put(0.1, 0.33, 0.3, 0.34, 0.24, 0.2, S.paint)
@@ -434,10 +433,9 @@ export function machineGun(b, x, y, z, { rws = false, len = 1.1, yaw = 0 } = {})
     put(-0.05, 0.3, -0.33, 0.36, 0.26, 0.2, S.paintDark)
   } else put(-0.05, 0.27, -0.2, 0.26, 0.2, 0.16, S.canvas)
   put(0.05, 0.36, 0, 0.55, 0.13, 0.1, S.steel)
-  const [bx, bz] = at(0.3 + len / 2, 0)
-  b.cyl(bx, y + 0.38, bz, 0.022, len, 'x', S.steel, { seg: 10, rot })
-  const [fx, fz] = at(0.3 + len, 0)
-  b.cyl(fx, y + 0.38, fz, 0.034, 0.12, 'x', S.steel, { seg: 10, rot })
+  m.cyl(0.3 + len / 2, 0.38, 0, 0.022, len, 'x', S.steel, { seg: 10 })
+  m.cyl(0.3 + len, 0.38, 0, 0.034, 0.12, 'x', S.steel, { seg: 10 })
+  ;(b.mgs ??= []).push({ bag: m, p: [x + b.off[0], y + b.off[1], z + b.off[2]], len: 0.36 + len })
 }
 
 /** 파노라마 조준경 */

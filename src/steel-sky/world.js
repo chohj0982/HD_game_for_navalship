@@ -147,6 +147,7 @@ export class World {
     if (m.gear) { m.gear.geometry = a.gear[0]; m.gearSet = a.gear }
     if (m.turret && a.turret) m.turret.children.find((c) => c.isMesh).geometry = a.turret
     if (m.gunMesh) m.gunMesh.geometry = a.gun
+    m.mgs?.forEach((q, i) => { if (a.mgs?.[i]) q.mesh.geometry = a.mgs[i].geo })
     m.spin.forEach((s, i) => { s.o.geometry = a.rotors[i].geo })
   }
 

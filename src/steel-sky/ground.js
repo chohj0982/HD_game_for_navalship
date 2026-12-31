@@ -50,9 +50,10 @@ function rearPlate(b, xr, W, y, { exhaust = 'rear' } = {}) {
 const wheelsAt = (x0, x1, n) => Array.from({ length: n }, (_, i) => x0 + (x1 - x0) * i / (n - 1))
 
 function finish(hi, hullBag, turret, tpos, gun, gpos, muzzle, gear, extra = {}) {
+  const mgs = [...(turret?.mgs ?? []).map((m) => ({ ...m, on: 't' })), ...(hullBag.mgs ?? []).map((m) => ({ ...m, on: 'b' }))].map((m) => ({ geo: m.bag.build(), p: m.p, on: m.on, len: m.len }))
   return {
-    hull: hullBag.build(), turret: turret?.build(), tpos, gun: gun?.build(), gpos, muzzle,
-    gear: hi ? [0, 0.25, 0.5, 0.75].map((p) => trackedOr(gear, hi, p)) : [0, 0.5].map((p) => trackedOr(gear, hi, p)), ...extra,
+    hull: hullBag.build(), turret: turret?.build(), tpos, gun: gun?.build(), gpos, muzzle, mgs,
+    gear: gear ? (hi ? [0, 0.25, 0.5, 0.75] : [0, 0.5]).map((p) => trackedOr(gear, hi, p)) : null, ...extra,
   }
 }
 const trackedOr = (g, hi, p) => (g.axles ? wheeledGear(hi, p, g) : trackedGear(hi, p, g))
@@ -407,10 +408,10 @@ function ifv(hi, o) {
   o.turret(t)
   const g = new Bag(hi)
   o.gunB(g)
-  return finish(hi, b, t, o.tpos, g, o.gpos, o.muzzle, o.gear)
+  return finish(hi, b, t, o.tpos, g, o.gpos, o.muzzle, o.gear, { ports: o.ports })
 }
 const k21 = (hi) => ifv(hi, {
-  L: 6.9, W: 3.4, yd: 1.72, gl: 1.7, sk: 1.06, tpos: [-0.35, 1.74, 0.1], gpos: [1.05, 0.4, 0], muzzle: 3.1,
+  L: 6.9, W: 3.4, yd: 1.72, gl: 1.7, sk: 1.06, tpos: [-0.35, 1.74, 0.1], gpos: [1.05, 0.4, 0], muzzle: 3.1, ports: [null, [1, -1].map((s) => ['t', 0.55, 0.62, -1.28 + s * 0.09])],
   gear: { wheels: wheelsAt(2.2, -2.35, 6), r: 0.32, y: 0.43, z: 1.36, tw: 0.46, sprocket: [2.95, 0.82, 0.28], idler: [-2.95, 0.66, 0.28], rollers: [1, -1], ry: 1.0, pads: true },
   turret(t) {
     t.sym([[1.5, 0.1, 0.36], [1.05, 0.72, 0.4], [1.0, 0.06, 1.05], [0.65, 0.74, 0.9], [-1.1, 0.05, 1.2], [-1.15, 0.74, 1.0], [-1.65, 0.12, 0.95], [-1.6, 0.7, 0.8]], S.paint, { c: 0.02 })
@@ -423,7 +424,7 @@ const k21 = (hi) => ifv(hi, {
   gunB(g) { g.box(0.15, 0, 0, 0.6, 0.34, 0.42, S.paint, { c: 0.05 }); g.cyl(1.55, 0, 0, 0.048, 2.4, 'x', S.steel, { seg: 16, r2: 0.036 }); g.cyl(0.75, 0, 0, 0.075, 0.8, 'x', S.paint, { seg: 16 }); g.cyl(2.72, 0, 0, 0.055, 0.32, 'x', S.steel, { seg: 14 }) },
 })
 const bradley = (hi) => ifv(hi, {
-  L: 6.55, W: 3.6, yd: 1.98, gl: 1.75, sk: 0.98, tpos: [-0.35, 2.0, -0.25], gpos: [0.95, 0.42, 0], muzzle: 2.5,
+  L: 6.55, W: 3.6, yd: 1.98, gl: 1.75, sk: 0.98, tpos: [-0.35, 2.0, -0.25], gpos: [0.95, 0.42, 0], muzzle: 2.5, ports: [null, [1, -1].map((s) => ['t', 0.75, 0.62, -1.34 + s * 0.1])],
   gear: { wheels: wheelsAt(2.05, -2.15, 6), r: 0.31, y: 0.42, z: 1.4, tw: 0.53, sprocket: [2.8, 0.86, 0.28], idler: [-2.8, 0.66, 0.27], rollers: [1, -1], ry: 1.02, pads: true },
   turret(t) {
     t.sym([[1.25, 0.08, 0.5], [1.0, 0.74, 0.5], [0.8, 0.05, 1.12], [0.7, 0.76, 0.98], [-0.9, 0.04, 1.18], [-0.95, 0.76, 1.02], [-1.5, 0.1, 0.9], [-1.45, 0.72, 0.8]], S.paint, { c: 0.02 })
@@ -474,8 +475,9 @@ function himars(hi) {
   const g = new Bag(hi)
   podRocket(g, 0.0, 4.0, 1, 3, 2, 0.155, 1.06, 0.84)
   g.sym([[-0.2, -0.02, 1.16], [-0.2, 0.98, 1.16], [3.9, 0.98, 1.16], [3.9, 0.84, 1.16], [0.4, -0.02, 1.16]], S.paint, { c: 0.02 })
-  return finish(hi, b, t, [-1.75, 1.36, 0], g, [-1.0, 0.72, 0], 4.0, { axles: ax, r, z: 1.0, w: 0.4 }, { pod: true, rest: 0, elev: 0.75 })
+  return finish(hi, b, t, [-1.75, 1.36, 0], g, [-1.0, 0.72, 0], 4.0, { axles: ax, r, z: 1.0, w: 0.4 }, { pod: true, rest: 0, elev: 0.75, ports: [cells(1, 3, 2, 1.06, 0.84, 4.1)] })
 }
+const cells = (pods, cols, rows, pw, ph, x) => { const l = []; for (let p = 0; p < pods; p += 1) for (let j = 0; j < rows; j += 1) for (let i = 0; i < cols; i += 1) l.push(['g', x, ph / 2 + (j - (rows - 1) / 2) * ph / rows, -pods * pw / 2 + pw * (p + 0.5) + (i - (cols - 1) / 2) * pw / cols]); return l }
 /** 로켓 포드: n개 묶음, 가로 cols × 세로 rows */
 function podRocket(g, x0, len, pods, cols, rows, r, pw, ph) {
   const total = pods * pw
@@ -504,7 +506,7 @@ function chunmoo(hi) {
   const g = new Bag(hi)
   podRocket(g, 0, 4.6, 2, 3, 2, 0.155, 1.18, 0.9)
   g.box(2.3, 0.94, 0, 4.4, 0.08, 2.5, S.paint, { c: 0.02 })
-  return finish(hi, b, t, [-2.15, 1.5, 0], g, [-1.4, 0.66, 0], 4.6, { axles: ax, r, z: 1.2, w: 0.44 }, { pod: true, rest: 0, elev: 0.75 })
+  return finish(hi, b, t, [-2.15, 1.5, 0], g, [-1.4, 0.66, 0], 4.6, { axles: ax, r, z: 1.2, w: 0.44 }, { pod: true, rest: 0, elev: 0.75, ports: [cells(2, 3, 2, 1.18, 0.9, 4.7)] })
 }
 
 function msam(hi) {
@@ -526,7 +528,7 @@ function msam(hi) {
     if (hi) for (const u of [0.6, 1.8, 3.0, 4.2]) g.box(u, y, z, 0.07, 0.53, 0.55, S.paint, { c: 0.02 })
   }
   g.box(1.6, 0.06, 0, 3.2, 0.12, 1.7, S.paintDark)
-  return finish(hi, b, t, [-4.25, 1.5, 0], g, [0, 0.2, 0], 5.0, { axles: ax, r, z: 1.02, w: 0.42 }, { vertical: true, rest: Math.PI / 2, travel: 0, noTraverse: true })
+  return finish(hi, b, t, [-4.25, 1.5, 0], g, [0, 0.2, 0], 5.0, { axles: ax, r, z: 1.02, w: 0.42 }, { vertical: true, rest: Math.PI / 2, travel: 0, noTraverse: true, ports: [[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['g', 5.1, 0.36 + (i >> 2) * 0.56, -0.87 + (i % 4) * 0.58])] })
 }
 
 function patriot(hi) {
@@ -544,7 +546,7 @@ function patriot(hi) {
     g.box(2.7, y, z, 5.6, 0.98, 1.04, S.paint, { c: 0.03 }); g.box(5.52, y, z, 0.05, 0.84, 0.9, S.canvas, { c: 0.02 })
     if (hi) for (const u of [0.3, 1.4, 2.5, 3.6, 4.7]) g.box(u, y, z, 0.07, 1.02, 1.08, S.paint, { c: 0.015 })
   }
-  return finish(hi, b, t, [-2.4, 1.46, 0], g, [-1.0, 0.55, 0], 5.5, { axles: ax, r, z: 1.05, w: 0.42 }, { rest: 0.66, travel: 0.03, pod: true })
+  return finish(hi, b, t, [-2.4, 1.46, 0], g, [-1.0, 0.55, 0], 5.5, { axles: ax, r, z: 1.05, w: 0.42 }, { rest: 0.66, travel: 0.03, pod: true, ports: [[-0.56, 0.56].flatMap((z) => [0.45, 1.5].map((y) => ['g', 5.6, y, z]))] })
 }
 
 function pantsir(hi) {
@@ -574,7 +576,8 @@ function pantsir(hi) {
     g.box(0.1, -0.22, s * 1.42, 1.0, 0.3, 0.34, S.paint, { c: 0.04 })
     both((k) => { g.cyl(1.85, -0.22, s * 1.42 + k * 0.07, 0.03, 2.6, 'x', S.steel, { seg: 12 }); g.cyl(3.15, -0.22, s * 1.42 + k * 0.07, 0.05, 0.3, 'x', S.steel, { seg: 12 }) })
   })
-  return finish(hi, b, t, [-2.35, 1.52, 0], g, [0, 0.95, 0], 3.2, { axles: ax, r, z: 1.02, w: 0.42 }, { rest: 0.35, travel: 0 })
+  return finish(hi, b, t, [-2.35, 1.52, 0], g, [0, 0.95, 0], 3.2, { axles: ax, r, z: 1.02, w: 0.42 }, { rest: 0.35, travel: 0, ports: [[0, 1, 2, 3, 4, 5].flatMap((i) => [1, -1].map((s) => ['g', 1.95, 0.12 + (i > 2 ? 0.26 : 0), s * (1.55 + (i % 3) * 0.26)])), [1, -1].map((s) => ['g', 3.3, -0.22, s * 1.42])] })
 }
 
+export { hull, skirts, finish, wheelsAt, bricks, spg, ifv, cab, chassis, podRocket, rearPlate }
 export const GROUND = { k2, m1, leo2, t90m, t99a, leclerc, merkava, type10, k9, pzh, k21, bradley, himars, chunmoo, msam, patriot, pantsir }
