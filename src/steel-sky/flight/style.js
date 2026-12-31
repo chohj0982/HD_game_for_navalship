@@ -18,6 +18,7 @@ export const CSS = `
 .fs-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fs-form.t{grid-template-columns:1.25fr 1fr 1.1fr}.fs-form label{display:grid;gap:3px;font-size:13px;color:#b9c6cf}
 .fs select{pointer-events:auto;font:inherit;font-size:15px;color:inherit;min-height:44px;width:100%;padding:6px 8px;border:1px solid var(--l);border-radius:8px;background:#1a242d;color-scheme:dark}
 .fs-menu .fs-start{margin-top:auto}.fs-start{display:grid;grid-template-columns:1fr 1.1fr;gap:8px;margin-top:auto;position:sticky;bottom:0;z-index:1;background:#0b1117;box-shadow:0 0 0 8px #0b1117}.fs-start button{min-height:56px;font-size:16.5px;white-space:nowrap;padding:6px}
+.fs-sp{font-size:13.5px}.fs-sp summary{cursor:pointer;min-height:32px;display:flex;align-items:center;gap:6px;color:#a9d3ee}.fs-sp summary::before{content:'▸'}.fs-sp[open] summary::before{content:'▾'}.fs-sp dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:2px 0 6px}.fs-sp dl div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #ffffff1c}.fs-sp dt{color:#a9b8c3}.fs-sp dd{margin:0;text-align:right}.fs-sp a{color:#a9d3ee;font-size:12.5px;display:inline-block;padding:4px 0}
 .fs-credit{font-size:11.5px;color:#93a2ad;margin:0}
 .fs button.fs-ld{display:grid;gap:1px;text-align:left;font-size:14.5px}.fs-ld span{font-size:13px;color:#b9c6cf}
 .fs-set.one{grid-template-columns:1fr}.fs-set.one .s{grid-template-columns:minmax(0,1fr) minmax(130px,46%)}
