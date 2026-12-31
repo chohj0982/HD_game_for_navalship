@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 import { TroopField } from './troops.js'
 import { cinema } from './cine.js'
-import { buildScenery } from './scenery.js'
+import { buildScenery, SKIES } from './scenery.js'
+import { Tracks } from './tracks.js'
+import { WHEEL } from './audio/pick.js'
 import { Fx } from './fx.js'
 import { assemble, modelOf, flameTick, matOf } from './models.js'
 import { Bag, S } from './kit.js'
@@ -60,6 +62,7 @@ export class World {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5; sun.shadow.radius = 1.6
     this.sun = sun; this.sunDir = sky.sun.clone()
     this.scene.add(sun, sun.target)
+    this.tracks = new Tracks(this.scene, sim.map, { max: this.high ? 5200 : 1400, snow: SKIES[sim.op.sky]?.snow })
     this.fx = new Fx(this.scene, { sky, height: (x, z) => sim.map.surf(x, z), max: this.high ? 4200 : 1800 })
     const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2 })
     this.msl = { mat: mm, big: missileGeo(5.2, 0.17), small: missileGeo(3.2, 0.13), shell: missileGeo(1.4, 0.14), asm: missileGeo(5.8, 0.18), tbm: missileGeo(7.6, 0.46), torp: new THREE.CapsuleGeometry(0.27, 6, 6, 12).rotateZ(Math.PI / 2) }
@@ -91,7 +94,7 @@ export class World {
     this.ruin?.dispose(); this.ruin = null
     this.herd?.dispose(); this.herd = null; this.forts?.dispose(); this.forts = null
     this.troops?.dispose(); this.troops = null
-    this.fx?.dispose(); this.scenery?.dispose()
+    this.tracks?.dispose(); this.tracks = null; this.fx?.dispose(); this.scenery?.dispose()
     if (this.sun) { this.scene.remove(this.sun, this.sun.target); this.sun.dispose() }
     this.fx = this.scenery = null
   }
@@ -225,6 +228,7 @@ export class World {
           v.dist = (v.dist ?? 0) + moved / UNIT_SCALE
           m.gear.geometry = set[Math.floor(v.dist / pitch * set.length) % set.length]
           v.dust += moved
+          if (!u.swim) this.tracks.add(u.id, x, z, h, (v.wid ??= m.model.box.max.z * 1.84 * UNIT_SCALE), WHEEL.has(u.type))
           if (!u.swim && v.dust > (this.high ? 2.6 : 6)) { v.dust = 0; const s = Math.random() < 0.5 ? 1 : -1; this.fx.dust(x - Math.cos(h) * 6 - Math.sin(h) * 2.4 * s, y, z - Math.sin(h) * 6 + Math.cos(h) * 2.4 * s, 0.9 + u.v * 0.05, this.snow ? [0.76, 0.79, 0.84] : undefined) }
         }
         // 포탑, 고각, 반동
@@ -232,10 +236,10 @@ export class World {
         if (m.turret && !mdl.noTraverse) m.turret.rotation.y = -(v.pt + wrap(u.tur - v.pt) * alpha)
         if (m.gun) {
           let e = mdl.rest ?? 0
-          const t = u.aim && (this.sim.byId?.get(u.aim.id))
+          const t = u.man ? u.man.at : u.aim && (this.sim.byId?.get(u.aim.id))
           if (mdl.vertical) e = u.moving ? 0.0 : Math.PI / 2
-          else if (u.cls === 'mlrs') e = u.aim && !u.moving ? 0.85 : 0
-          else if (u.cls === 'spg') e = u.aim && !u.moving ? 0.72 : 0.06
+          else if (u.cls === 'mlrs') e = u.aim && (!u.man || !u.man.why) && !u.moving ? 0.85 : 0
+          else if (u.cls === 'spg') e = u.aim && (!u.man || !u.man.why) && !u.moving ? 0.72 : 0.06
           else if (t) e = Math.max(-0.12, Math.min(1.1, Math.atan2(t.y - u.y - (t.air ? 0 : 0), Math.hypot(t.x - u.x, t.z - u.z)) + (t.air ? 0 : 0.01)))
           m.gun.rotation.z += (e - m.gun.rotation.z) * Math.min(1, dt * (mdl.vertical ? 1.1 : 2.5))
           v.rec *= Math.exp(-dt * 5)
@@ -539,7 +543,7 @@ export class World {
     const oc = this.scenery.ocean
     if (oc) { const l = []; for (const v of this.units.values()) if (v.m.root.visible && v.m.ship && (!v.m.sub || v.u.v > 1)) l.push({ x: v.x, z: v.z, h: v.u.h, v: v.m.sub ? v.u.v * 0.35 : Math.max(1.2, v.u.v), len: v.m.sub ? v.m.length * 0.2 : v.m.length, beam: v.m.sub ? 2 : v.m.beam }); l.sort((a, b) => Math.hypot(a.x - this.cur.x, a.z - this.cur.z) - Math.hypot(b.x - this.cur.x, b.z - this.cur.z)); oc.ships(l) }
     this.scenery.frame(this.camera, this.focus, this.time)
-    fx.frame(dt)
+    fx.frame(dt); this.tracks.frame(dt)
     oc?.mirror(this.camera, [fx.mesh, this.scenery.trees.group].filter(Boolean), this.w, this.h)
     for (let i = 0; i < sim.zones.length; i += 1) { const z = sim.zones[i]; this.scenery.zoneC.value[i].lerp(z.own === 0 ? SIDE[0] : z.own === 1 ? SIDE[1] : SIDE[2], 0.08) }
     this.scenery.zoneA.value = Math.min(0.85, 0.3 + this.cur.d / 900)
@@ -568,7 +572,7 @@ export class World {
     this.camera.position.set(x + (Math.random() - 0.5) * q, y + (Math.random() - 0.5) * q, z + (Math.random() - 0.5) * q)
     this.focus = (this._fo ??= V()).set(k.x, k.y, k.z)
     this.camera.lookAt(this.focus)
-    this.camera.near = Math.max(0.6, k.d * 0.02); this.camera.updateProjectionMatrix()
+    this.camera.near = Math.max(0.6, k.d * 0.02); this.man?.view(this.camera); this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
     // 그림자 범위는 보는 거리에 맞춘다
     const R = Math.max(48, Math.min(700, k.d * 0.95)), sh = this.sun.shadow

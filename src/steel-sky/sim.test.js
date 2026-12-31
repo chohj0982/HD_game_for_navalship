@@ -15,7 +15,7 @@ test('무기 자료: 모두 나라·병종·공개 제원·출처가 있다', ()
     assert.ok(NATIONS[u.nation] && CLASSES[u.cls], id)
     assert.ok(u.spec.length >= 3 && u.note && u.parts.length >= 1, id)
     assert.match(u.src, /^https:\/\/(en\.wikipedia\.org\/wiki|missilethreat\.csis\.org)\//)
-    assert.ok(u.weapons.length && u.weapons.every((w) => w.range > 0 && w.ammo > 0), id)
+    assert.ok((u.weapons.length || ['recon', 'uav', 'support'].includes(u.cls)) && u.weapons.every((w) => w.range > 0 && w.ammo > 0), id)
   }
   for (const d of [...Object.values(PRESETS), ...Object.values(FOE_DECKS)]) assert.ok(d.ids.length <= DECK_MAX && d.ids.every((id) => UNITS[id]))
 })
@@ -128,10 +128,11 @@ test('탄도미사일은 방공이 있으면 막히고 없으면 맞는다', () 
   assert.ok(k >= 8 && h <= 4, `${h} ${k}`)
 })
 
-test('모든 무기가 실제로 발사되고, 맞으면 피해를 준다', () => {
+// 무기가 많아 네 묶음으로 나눈다(--test-name-pattern으로 나란히 돌릴 수 있다)
+for (const part of [0, 1, 2, 3]) test(`모든 무기가 실제로 발사되고, 맞으면 피해를 준다 ${part + 1}/4`, () => {
   const dummy = { A: ['f16', 'ah64'], G: ['bradley'], S: ['gren'], U: ['kilo'] }
   const bad = []
-  for (const id of [...IDS, 'lcac']) UNITS[id].weapons.forEach((w, wi) => {
+  for (const id of [...IDS, 'lcac'].filter((_, i) => i % 4 === part)) UNITS[id].weapons.forEach((w, wi) => {
     if (w.t === 'B') return // 요격 전용은 위 시험에서 확인
     const L = [...w.t].find((c) => dummy[c] && (c !== 'B'))
     let ok = false

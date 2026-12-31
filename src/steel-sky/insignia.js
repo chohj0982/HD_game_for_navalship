@@ -45,6 +45,7 @@ export const FLAG = {
   de: bands(['#111', '#dd0000', '#ffce00']), fr: bands(['#0055a4', '#fff', '#ef4135'], 1), it: bands(['#009246', '#fff', '#ce2b37'], 1),
   il: (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#0038b8'; g.fillRect(0, h * 0.1, w, h * 0.14); g.fillRect(0, h * 0.76, w, h * 0.14); g.strokeStyle = '#0038b8'; g.lineWidth = h * 0.035; for (const k of [1, -1]) { g.beginPath(); for (let i = 0; i < 3; i += 1) { const a = -Math.PI / 2 * k + (i * 2 * Math.PI) / 3; g[i ? 'lineTo' : 'moveTo'](w / 2 + Math.cos(a) * h * 0.17, h / 2 + Math.sin(a) * h * 0.17) } g.closePath(); g.stroke() } },
   // 브라질 국기
+  gb: (g, w, h) => { g.fillStyle = '#012169'; g.fillRect(0, 0, w, h); g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); const x = (c, k) => { g.strokeStyle = c; g.lineWidth = h * k; g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke() }, p = (c, k) => { g.fillStyle = c; g.fillRect(0, h * (0.5 - k / 2), w, h * k); g.fillRect(w / 2 - h * k / 2, 0, h * k, h) }; x('#fff', 0.2); x('#c8102e', 0.08); p('#fff', 0.34); p('#c8102e', 0.2); g.restore() },
   br: (g, w, h) => { g.fillStyle = '#009b3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#fedf00'; g.beginPath(); g.moveTo(w * 0.08, h / 2); g.lineTo(w / 2, h * 0.1); g.lineTo(w * 0.92, h / 2); g.lineTo(w / 2, h * 0.9); g.fill(); disc(g, w / 2, h / 2, h * 0.24, '#002776'); g.strokeStyle = '#fff'; g.lineWidth = h * 0.04; g.beginPath(); g.arc(w * 0.44, h * 0.82, h * 0.4, -1.85, -0.75); g.stroke() },
 }
 export function flagTexture(n) { const k = 'f' + n; if (!cache.has(k)) cache.set(k, canvas(384, n === 'fr' || n === 'de' || n === 'ru' || n === 'kr' || n === 'cn' || n === 'jp' || n === 'it' ? 256 : n === 'kp' ? 192 : 224, FLAG[n] ?? FLAG.us)); return cache.get(k) }
@@ -97,6 +98,8 @@ export const MARK = {
   il: (g, w, h) => { const x = w / 2, y = h / 2; disc(g, x, y, h * 0.42, '#f1f2f2'); g.fillStyle = '#1b56b5'; for (const k of [1, -1]) { g.beginPath(); for (let i = 0; i < 3; i += 1) { const a = (-Math.PI / 2) * k + (i * 2 * Math.PI) / 3; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * h * 0.36, y + Math.sin(a) * h * 0.36) } g.fill() } },
   pl: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.36; g.fillStyle = '#eceeed'; g.fillRect(x - r * 1.12, y - r * 1.12, r * 2.24, r * 2.24); g.fillStyle = '#c8303a'; g.fillRect(x, y - r, r, r); g.fillRect(x - r, y, r, r); g.fillStyle = '#eceeed'; g.fillRect(x - r, y - r, r, r); g.fillRect(x, y, r, r); g.strokeStyle = '#c8303a'; g.lineWidth = r * 0.12; g.strokeRect(x - r, y - r, r * 2, r * 2) },
   gr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#1f5fa8'], [h * 0.28, '#eceeed'], [h * 0.14, '#1f5fa8']),
+  // 브라질 공군: 초록·노랑으로 나뉜 별과 파란 원
+  br: (g, w, h) => { const x = w / 2, y = h / 2, r = h * 0.44; g.fillStyle = '#f2cf2f'; star(g, x, y, r); g.fillStyle = '#1f9447'; for (let i = 0; i < 5; i += 1) { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.lineTo(x + Math.cos(a + Math.PI / 5) * r * 0.382, y + Math.sin(a + Math.PI / 5) * r * 0.382); g.fill() } disc(g, x, y, r * 0.34, '#eceeed'); disc(g, x, y, r * 0.28, '#23407f') },
   tr: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.28, '#eceeed'], [h * 0.14, '#c8303a']),
   in: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#e07a2a'], [h * 0.28, '#eceeed'], [h * 0.14, '#24843f']),
   eg: (g, w, h) => ringD(g, w / 2, h / 2, [h * 0.42, '#c8303a'], [h * 0.28, '#eceeed'], [h * 0.14, '#1c1c1c']),
@@ -129,8 +132,14 @@ export function decalMaterial(k) {
 export function markGeometry(list) {
   const pos = [], uv = [], nor = [], idx = []
   // a: 가로 반폭(r 배), bend: 동체 옆면이 위아래로 굽은 반지름(m)
-  for (const { p, u, v, r, a: wide = 2.5, h: tall = 1.25, bend } of list) {
+  for (const { p, u, v, r, a: wide = 2.5, h: tall = 1.25, bend, skin } of list) {
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], rows = bend ? 6 : 1
+    if (skin) { // 동체 겉면에서 뽑은 격자점이 있으면 그대로 감는다
+      const o = pos.length / 3, R = skin.length - 1, C = skin[0].length - 1
+      skin.forEach((row, k) => row.forEach((q, i) => { pos.push(...q); nor.push(...n); uv.push(i / C, k / R) }))
+      for (let k = 0; k < R; k += 1) for (let i = 0; i < C; i += 1) { const e = o + k * (C + 1) + i; idx.push(e, e + 1, e + C + 2, e, e + C + 2, e + C + 1) }
+      continue
+    }
     for (let i = 0; i < rows; i += 1) {
       const o = pos.length / 3
       for (const [a, k] of [[-1, i], [1, i], [1, i + 1], [-1, i + 1]]) { const b = (k / rows) * 2 - 1, d = bend ? -((b * r * tall) ** 2) / (2 * bend) : 0; pos.push(...[0, 1, 2].map((j) => p[j] + u[j] * a * r * wide + v[j] * b * r * tall + n[j] * d)); nor.push(...n); uv.push((a + 1) / 2, (b + 1) / 2) }

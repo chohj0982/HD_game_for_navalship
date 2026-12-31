@@ -10,6 +10,8 @@ import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
 import { rankOf, award, decisive, MEDALS } from './career.js'
 import { startCampaign } from './campaign/index.js'
+import { startSpace } from './recon/space.js'
+import { spaceOf } from './recon/sat-data.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
 import { sfx, hear as sound, battleSound, stopBattle, warmBattle } from './sound.js'
@@ -71,6 +73,7 @@ function resize() {
   }
   if (mode === 'battle' && world) { world.q = cfg.q; world.high = high(); world.resize(size.w, size.h, pr) }
   if (mode === 'flight') flight?.resize(size.w, size.h)
+  if (mode === 'space') space?.resize(size.w, size.h)
   hud?.resize(size.w, size.h)
 }
 addEventListener('resize', resize)
@@ -107,7 +110,7 @@ function loop(now) {
   if (mode !== 'flight' || settingsOpen() || flight?.menuOn) pollPad(dt, { root: padRoot, battle: mode === 'battle' && hud && !ui.querySelector('.menu,.result') ? hud.pad : null, back: padBack })
   if (raw < 1500 && !loadBox.classList.contains('on')) adapt(raw)
   view.style.filter = cfg.bright === 100 ? '' : `brightness(${cfg.bright / 100})`
-  if (mode === 'flight') flight?.frame(dt); else if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
+  if (mode === 'flight') flight?.frame(dt); else if (mode === 'space') space?.frame(dt); else if (mode === 'studio' && studio?.unit) { studio.frame(dt, now / 1000); if (screen === 'armory') placeLabels() } else if (mode === 'battle' && world?.ready) {
     if (!paused && !sim.over) {
       acc += dt * speed
       let n = 0
@@ -117,7 +120,7 @@ function loop(now) {
     battleSound(world, dt, { paused: paused || sim.over, speed })
     world.frame(paused ? 0 : dt * (sim.over ? 0.5 : speed), Math.min(1, acc / TICK), hud.sel, dt)
     hud.frame(dt)
-    if (sim.over && !ended) finish()
+    if (sim.over && !ended) { hud.driveStop(); finish() }
   }
 }
 
@@ -166,7 +169,7 @@ const screens = {
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
       <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
-      <div class="go">${save.seen ? '' : '<button class="main" id="learn">2분 만에 배우기</button>'}<button ${save.seen ? 'class="main"' : ''} id="play">작전 고르기</button><button id="war">세계 전면전</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="set">설정</button></div>
+      <div class="go">${save.seen ? '' : '<button class="main" id="learn">2분 만에 배우기</button>'}<button ${save.seen ? 'class="main"' : ''} id="play">작전 고르기</button><button id="war">세계 전면전</button><button id="fly">비행 시뮬레이션</button><button id="arm">무기 도감</button><button id="orb">우주 정찰</button><button id="set">설정</button></div>
       ${save.xp ? `<p class="rank"><b>${rk.name}</b><span class="hp"><i style="width:${rk.k * 100}%"></i></span><em>${rk.next ? `${rk.next}까지 ${rk.left}점` : '최고 계급'} · 훈장 ${save.medals.length}/${Object.keys(MEDALS).length}</em></p>` : ''}
       <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
@@ -175,6 +178,7 @@ const screens = {
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
     $('#war').onclick = () => { sfx('ui'); campaign() }
     $('#fly').onclick = () => { sfx('ui'); fly() }
+    $('#orb').onclick = () => { sfx('ui'); orbit() }
     $('#set').onclick = () => setup()
   },
 
@@ -194,11 +198,11 @@ const screens = {
     const drawSheet = () => {
       const u = UNITS[current], c = CLASSES[u.cls]
       $('#dry').hidden = !studio.unit?.ship; $('#dry').setAttribute('aria-pressed', Boolean(studio.dry))
-      const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom !== 'air' ? '방어' : '은밀성', u.dom === 'sea' ? u.hp / 1600 : u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom !== 'air' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
-      sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}${u.old ? ' · 퇴역함' : ''}</p><p>${u.note}</p>
+      const bars = [['화력', Math.min(1, Math.max(0, ...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(0, ...u.weapons.map((w) => w.range)) / 1300)], [u.dom !== 'air' ? '방어' : '은밀성', u.dom === 'sea' ? u.hp / 1600 : u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom !== 'air' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
+      sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}${u.old ? (u.dom === 'sea' ? ' · 퇴역함' : ' · 퇴역') : ''}</p><p>${u.note}</p>
         <dl>${u.spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <h4>게임에서의 성격</h4><p>${c.tip}</p><ul class="bars">${bars.map(([k, v]) => `<li><span>${k}</span><i><b style="width:${Math.max(4, v * 100)}%"></b></i></li>`).join('')}</ul>
-        <p class="arms">${u.weapons.map((w) => w.name).join(', ')}</p>
+        <p class="arms">${u.weapons.map((w) => w.name).join(', ') || '무장 없음'}</p>
         <a href="${u.src}" target="_blank" rel="noopener">제원 출처: ${u.src.includes('wikipedia') ? '위키백과(영문)' : 'CSIS Missile Threat(영문)'}</a>`
       labels.innerHTML = st.tags ? u.parts.map((p) => `<span>${p[1]}</span>`).join('') : ''
     }
@@ -311,7 +315,8 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   world.nations = req ? req.nations : op.nations ? [save.mine, save.rival] : null
   const arms = [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}], K = SCALES[req?.scale]
-  sim = req ? new Sim({ op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed, easy: req.easy, scale: req.scale, lean: KIND === 'phone', arms, supply: req.supply.map((v) => v * (K?.start ?? 1)), bld: req.bld.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.max(1, v)]))) }) : new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms })
+  const space = (req ? req.nations : op.nations ? [save.mine, save.rival] : ['kr', 'ru']).map(spaceOf)
+  sim = req ? new Sim({ space, op: req.op, deck: req.deck, foeDeck: req.foeDeck, seed, easy: req.easy, scale: req.scale, lean: KIND === 'phone', arms, supply: req.supply.map((v) => v * (K?.start ?? 1)), bld: req.bld.map((b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Math.max(1, v)]))) }) : new Sim({ space, op: save.op, deck: op.nations ? armyDeck(save.mine, true, save.old).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival, true, save.old).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, scale: save.op === 'first' ? 'normal' : save.scale, lean: KIND === 'phone', arms })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return camp ? camp.end(null) : go('plan') }
   mode = 'battle'; go('battle')
@@ -327,6 +332,15 @@ function campaign() {
   go('campaign'); mode = 'map'; studio.controls.enabled = false
   war = startCampaign({ ui, sound: sfx, onExit: () => { mode = 'studio'; go('title') },
     onBattle: (req) => new Promise((ok) => { camp = { req, end(r) { camp = null; go('campaign'); mode = 'map'; ok(r) } }; battle() }) })
+}
+
+// ---- 우주 정찰(위성과 궤도) ----
+let space = null
+function orbit(pick) {
+  go('space'); mode = 'space'; studio.controls.enabled = false
+  const sh = [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate], ex = renderer.toneMappingExposure; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = high() > 0
+  space = startSpace({ renderer, canvas: view, ui, quality: high() ? 1 : 0, lean: LEAN, nations: NATIONS, sound: sfx, pick, onExit: () => { space.end(); space = null; [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] = sh; renderer.toneMappingExposure = ex; mode = 'studio'; go('title') } })
+  resize()
 }
 
 // ---- 비행 시뮬레이션 ----
@@ -379,4 +393,4 @@ requestAnimationFrame(loop)
 window.steelBoot?.step('무기 만들기')
 studio.ready.then(() => { show('k2'); resize(); document.body.classList.add('ready'); window.steelBoot?.done() })
   .then(() => makeThumbs(!new URLSearchParams(location.search).has('bake'), (id) => { for (const i of $$(`[data-th="${id}"]`)) i.src = thumbs.get(id) }))
-window.steelSky = { get war() { return war }, thumbs, cfg, gpu, kind: KIND, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }
+window.steelSky = { get war() { return war }, get space() { return space }, orbit, thumbs, cfg, gpu, kind: KIND, addTab, get flight() { return flight }, get studio() { return studio }, get sim() { return sim }, get world() { return world }, get hud() { return hud }, get screen() { return screen }, get scale() { return scale } }

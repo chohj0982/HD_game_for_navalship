@@ -9,6 +9,8 @@ import { squadModel } from './troops.js'
 import { UNITS } from './data.js'
 import { markGeometry, markMaterial, decalMaterial } from './insignia.js'
 import { assembleShip, isShip } from './ships.js'
+import { RECON_AIR } from './recon/recon-air.js'
+import { MORE_AIR } from './more/more-air.js'
 import { LEAN, keepFew } from './device.js'
 
 const GROUND = { ...G1, ...GROUND2, ...GROUND_KP }
@@ -17,7 +19,7 @@ const cache = keepFew(LEAN ? 44 : 400, (m) => { for (const v of Object.values(m)
 export function modelOf(id, hi) {
   const key = `${id}:${hi}`
   if (!cache.has(key)) {
-    const f = GROUND[id] ?? AIR[id] ?? squadModel(id)
+    const f = GROUND[id] ?? AIR[id] ?? RECON_AIR[id] ?? MORE_AIR[id] ?? squadModel(id)
     const m = f(hi)
     const box = new THREE.Box3()
     const add = (g, o = [0, 0, 0]) => { if (!g) return; g.computeBoundingBox(); box.union(g.boundingBox.clone().translate(new THREE.Vector3(...o))) }

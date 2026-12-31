@@ -1,4 +1,6 @@
 // 함정·잠수함 자료. spec은 공개 제원(위키백과 영문판 각 항목, 2026-12-31 확인). 게임 수치는 전장 크기에 맞춘 단순화.
+import { CARRIERS } from './more/carrier-data.js'
+
 const W = 'https://en.wikipedia.org/wiki/'
 const w = (name, kind, t, range, dmg, ap, reload, o = {}) => ({ name, kind, t, range, dmg, ap, reload, acc: 0.8, salvo: 1, gap: 0.2, splash: 0, ammo: 40, speed: 420, min: 0, ...o })
 const gun = (mm, o = {}) => w(`${mm}mm 함포`, 'shell', 'GS', mm > 100 ? 900 : 760, mm > 100 ? 62 : 34, 48, mm > 100 ? 3.4 : 1.7, { acc: 0.7, splash: mm > 100 ? 14 : 8, ammo: 300, speed: 760, mount: 'gun', ...o })
@@ -16,6 +18,8 @@ const sm3 = w('SM-3 요격미사일', 'sam', 'B', 2600, 150, 60, 7, { acc: 0.77,
 const heli = '헬기 갑판과 격납고'
 
 export const SHIPS = {
+  // ---- 항공모함 ----
+  ...CARRIERS,
   // ---- 구축함·호위함 ----
   sejong: ship({ name: '세종대왕급', nation: 'kr', cls: 'dd', cost: 26, hp: 980, speed: 12, view: 620, radar: 1700, sonar: 560, len: 166,
     weapons: [gun(127), asm('해성', 16), sam('SM-2', 1500, 48, 0.7, { est: true }), cruise('현무-3 순항미사일', 8), ram(), ciws('골키퍼 30mm'), asw('홍상어·청상어')], src: `${W}Sejong_the_Great-class_destroyer`,

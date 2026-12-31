@@ -126,12 +126,14 @@ export class Bag {
   }
 
   /** 표면이 닫힌 격자: rings = [[ [x,y,z]... ]...] */
-  loft(rings, surf, { caps = true, flat = false } = {}) {
+  loft(rings, surf, { caps = true, flat = false, local = false } = {}) {
     const n = rings[0].length
+    // local: 얇은 판은 원점이 아니라 제 가운데를 기준으로 재야 앞뒤가 뒤집히지 않는다
+    const O = [0, 1, 2].map((k) => (local ? rings.flat().reduce((s, p) => s + p[k], 0) / rings.flat().length : 0)), at = (p) => [p[0] - O[0], p[1] - O[1], p[2] - O[2]]
     // 부피 부호로 면 방향을 맞춘다
     let vol = 0
     for (let i = 0; i < rings.length - 1; i += 1) for (let j = 0; j < n; j += 1) {
-      const a = rings[i][j], b = rings[i][(j + 1) % n], c = rings[i + 1][j], d = rings[i + 1][(j + 1) % n]
+      const [a, b, c, d] = [rings[i][j], rings[i][(j + 1) % n], rings[i + 1][j], rings[i + 1][(j + 1) % n]].map(at)
       for (const [p, q, r] of [[a, c, b], [b, c, d]]) vol += p[0] * (q[1] * r[2] - q[2] * r[1]) + p[1] * (q[2] * r[0] - q[0] * r[2]) + p[2] * (q[0] * r[1] - q[1] * r[0])
     }
     if (vol < 0) rings = rings.map((r) => [...r].reverse())
@@ -228,7 +230,7 @@ export function paintMaterial(camo, { quality = 1, land = false } = {}) {
     uSplit: { value: camo.split ?? 0 }, uPanel: { value: camo.panel ?? 0.9 }, uCell: { value: camo.cell ?? 0.13 },
   }
   m.userData.u = u
-  m.defines = { ...m.defines, KMODE: mode, KQ: quality, KLAND: land && quality > 1 ? 1 : 0 }
+  m.defines = { ...m.defines, KMODE: mode, KQ: quality, KLAND: land && quality > 0 ? 1 : 0 }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader
@@ -273,6 +275,10 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
    float in1=smoothstep(.0,.012,cl.x*.5-.05-f.x)*smoothstep(.0,.012,cl.y*.5-.05-f.y); kGrit=top*in1*step(.22,kh(vec3(floor(q),2.)));
    float px=max(fwidth(p.x)+fwidth(p.z),1e-4); base*=1.-kGrit*(.10+.16*(kn(p*150.)-.5)*(1.-smoothstep(.004,.02,px)));
    base*=1.+.10*max(vON.y,0.)*vSurf.z*smoothstep(.35,.7,kn(p*.9+4.)); // 햇볕에 바랜 윗면
+   // 장갑판마다 조금씩 다른 색: 갈아 끼우고 덧칠한 흔적
+   vec3 pc=floor(p/vec3(.92,.7,.92)+.37); base*=1.+(kh(pc+11.)-.5)*.11*vSurf.z; base=mix(base,base*vec3(1.05,1.,.92),step(.8,kh(pc+29.))*.6*vSurf.z);
+   // 긁혀서 밝아진 가는 줄 (나뭇가지와 정비 자국)
+   float sc=smoothstep(.80,.86,kn(vec3(p.x*2.2,p.y*95.,p.z*2.2)))*smoothstep(.55,.72,kn(p*2.1+63.))*(1.-smoothstep(.3,.6,an.y)); base=mix(base,base*1.35+.012,sc*.4*vSurf.z);
    // 빗물이 흘러내린 자국
    float side=(1.-smoothstep(.35,.7,an.y))*vSurf.z; float run=smoothstep(.56,.86,kn(vec3(p.x*13.,p.y*.8,p.z*13.)))*smoothstep(.3,.65,kn(p*1.7+21.));
    base=mix(base,base*.62+vec3(.045,.036,.026),run*side*.5*uDust/.35);
@@ -281,13 +287,13 @@ float kLineAt(float v,float w){ float d=abs(v); return 1.-smoothstep(w,w+max(fwi
   }
  #endif
  // 먼지: 아래쪽과 윗면에 내려앉는다
- kDust=uDust*(smoothstep(1.35,.15,hy)*.75+.28*max(vON.y,0.))*smoothstep(.25,.75,kGrime+.18);
+ kDust=uDust*((1.-smoothstep(.15,1.35,hy))*.75+.28*max(vON.y,0.))*smoothstep(.25,.75,kGrime+.18);
  kDust*=mix(.55,1.,vSurf.z);
  base=mix(base,vec3(.235,.185,.128),clamp(kDust,0.,.85));
  #if KLAND==1
   { // 아래쪽에 튄 진흙: 두께가 있고 가장자리가 끊긴다
-   kMudN=kf(p*vec3(6.,8.,6.)+2.)*.7+kn(p*31.)*.3; float lvl=mix(.36,.80,smoothstep(.15,1.15+.25*kn(p*1.1),hy)); kMud=smoothstep(lvl,lvl+.05,kMudN)*smoothstep(1.35,.9,hy)*min(uDust/.3,1.);
-   base=mix(base,vec3(.165,.122,.080)*(.72+.55*kMudN),kMud*.92);
+   kMudN=kf(p*vec3(6.,8.,6.)+2.)*.7+kn(p*31.)*.3; float lvl=mix(.36,.84,smoothstep(.1,1.3+.5*kn(p*1.1),hy)); kMud=smoothstep(lvl-.05,lvl+.10,kMudN)*(1.-smoothstep(.85,1.6,hy))*min(uDust/.2,1.);
+   base=mix(base,mix(vec3(.105,.075,.048),vec3(.205,.158,.108),smoothstep(.25,.8,hy+.35*kn(p*3.+9.)))*(.72+.55*kMudN),kMud*.92);
   }
  #endif
  base=mix(base,vec3(.012,.011,.010)*(1.+kGrime),uBurn*smoothstep(.15,.6,kGrime+uBurn*.35));

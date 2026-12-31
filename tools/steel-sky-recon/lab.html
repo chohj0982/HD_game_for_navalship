@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf8"><body style="margin:0;background:#9fb0bd"><canvas id="c"></canvas><script type="module">
+// 정찰 자산 모형 점검용: ?ids=e737,p8&az=0.6&el=0.2&cols=4&w=1600&h=1000 (한 칸에 한 대씩, 같은 화면 크기로)
+import * as THREE from 'three'
+import hdrUrl from '/src/steel-sky/assets/field.hdr?inline'
+import { assemble } from '/src/steel-sky/models.js'
+import { loadHdr } from '/src/steel-sky/studio.js'
+import { RECON_AIR } from '/src/steel-sky/recon/recon-air.js'
+import { MORE_AIR } from '/src/steel-sky/more/more-air.js'
+const MODELS_MARK = (id, s) => { const f = RECON_AIR[id] ?? MORE_AIR[id], k = (typeof f === 'function' ? f() : f)?.marks?.find((q) => Math.abs(q.u[0]) > 0.7 && Math.sign(q.p[2]) === s); return k }
+const MSTAND = (id) => { const f = RECON_AIR[id] ?? MORE_AIR[id]; return (typeof f === 'function' ? f() : f).stand }
+const q = new URLSearchParams(location.search), ids = q.get('ids')?.split(',') ?? Object.keys(q.has('more') ? MORE_AIR : RECON_AIR), W = +(q.get('w') ?? 1600), H = +(q.get('h') ?? 1000), cols = +(q.get('cols') ?? 5), rows = Math.ceil(ids.length / cols)
+const az = +(q.get('az') ?? 0.7), el = +(q.get('el') ?? 0.2), zoom = +(q.get('zoom') ?? 1), at = q.get('at')?.split(',').map(Number)
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb0bd); scene.environment = new THREE.PMREMGenerator(r).fromEquirectangular(await loadHdr(hdrUrl)).texture
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.6); sun.position.set(3, 6, 5); scene.add(sun)
+ids.forEach((id, i) => {
+  const u = assemble(id, { hi: true, quality: 2, studio: true }); scene.add(u.root)
+  const w = W / cols, h = H / rows, cam = new THREE.PerspectiveCamera(22, w / h, 0.5, 900), b = new THREE.Box3().setFromObject(u.root), s = b.getSize(new THREE.Vector3()), m = b.getCenter(new THREE.Vector3()); if (at) m.add(new THREE.Vector3(...at))
+  const wide = s.x * Math.abs(Math.sin(az)) + s.z * Math.abs(Math.cos(az)), t = Math.tan(11 * Math.PI / 180), d = Math.max(wide / 2 / t / cam.aspect, (s.y + (s.x + s.z) * 0.5 * Math.sin(el)) / 2 / t) * 1.12 / zoom + s.x * 0.2
+  cam.position.set(m.x + Math.cos(az) * Math.cos(el) * d, m.y + Math.sin(el) * d, m.z + Math.sin(az) * Math.cos(el) * d); cam.lookAt(m)
+  if (q.has('mark')) { const g = MODELS_MARK(id, Math.sign(Math.sin(az))); if (g) { const k = u.root.localToWorld(new THREE.Vector3(...g.p)).add(new THREE.Vector3(0, u.m?.stand ?? MSTAND(id), 0)); cam.position.set(k.x, k.y + g.r, k.z + Math.sign(Math.sin(az)) * (2 + g.r * 12)); cam.lookAt(k) } } // 국적 표식만 가까이
+  const x = (i % cols) * w, y = H - (Math.floor(i / cols) + 1) * h; r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, cam); scene.remove(u.root)
+})
+window.done = true
+</script>

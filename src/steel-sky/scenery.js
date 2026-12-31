@@ -83,23 +83,24 @@ export async function buildScenery(renderer, scene, map, skyId, { high = true } 
 
   const zoneU = { value: map.zones.concat(Array(5).fill({ x: 1e6, z: 1e6, r: 1 })).slice(0, 5).map((z) => new THREE.Vector4(z.x, z.z, z.r, 0)) }
   const zoneC = { value: Array.from({ length: 5 }, () => new THREE.Color(0xffffff)) }
-  const u = { gD: { value: gD }, dD: { value: dD }, rD: { value: rD }, gN: { value: gN }, dN: { value: dN }, rN: { value: rN }, sp: { value: splatTex }, uExt: { value: map.ext }, uSnow: { value: sky.snow }, uTint: { value: new THREE.Vector3(...sky.tint) }, uZ: zoneU, uZC: zoneC, uZA: { value: 0.5 }, uCo: { value: map.sea ? 1 : 0 } }
+  const u = { gD: { value: gD }, dD: { value: dD }, rD: { value: rD }, gN: { value: gN }, dN: { value: dN }, rN: { value: rN }, sp: { value: splatTex }, uExt: { value: map.ext }, uSnow: { value: sky.snow }, uTint: { value: new THREE.Vector3(...sky.tint) }, uZ: zoneU, uZC: zoneC, uZA: { value: 0.5 }, uCo: { value: map.sea ? 1 : 0 }, uB: { value: map.bases.map((b) => new THREE.Vector2(b.sea ? 1e6 : b.x, b.z)) } }
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.9 })
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP; varying vec3 wN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP=position; wN=normal;')
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 wP; varying vec3 wN; uniform sampler2D gD,dD,rD,gN,dN,rN,sp; uniform float uExt,uSnow,uZA,uCo; uniform vec3 uTint; uniform vec4 uZ[5]; uniform vec3 uZC[5]; float tRough; float tLit; vec3 tN;
+varying vec3 wP; varying vec3 wN; uniform sampler2D gD,dD,rD,gN,dN,rN,sp; uniform float uExt,uSnow,uZA,uCo; uniform vec3 uTint; uniform vec2 uB[2]; uniform vec4 uZ[5]; uniform vec3 uZC[5]; float tRough; float tLit; vec3 tN;
 ${GN}`)
       .replace('#include <color_fragment>', `
  vec2 p=wP.xz; float far=smoothstep(60.,420.,length(vViewPosition)); vec3 N=normalize(wN);
  vec2 su=(p+uExt)/(2.*uExt); vec4 s=texture2D(sp,su); float inside=step(0.,su.x)*step(su.x,1.)*step(0.,su.y)*step(su.y,1.); s=mix(vec4(0.,0.,1.,0.),s,inside);
  float m1=gn(p*.011),m2=gn(p*.047+9.),m3=gn(p*.21);
  vec2 a=p/9.5, b=mat2(.8,.6,-.6,.8)*p/47.;
- vec3 g=mix(texture2D(gD,a).rgb,texture2D(gD,b).rgb,.35+.4*far); float gl=dot(g,vec3(.3,.6,.1)); g=mix(vec3(gl),g,.62)*uTint; g=mix(g,g*vec3(.72,.92,.55),smoothstep(.35,.75,m1)); g*=.78+.5*m2;
+ vec3 g=mix(mix(texture2D(gD,a).rgb,texture2D(gD,mat2(.28,.96,-.96,.28)*p/16.3+.4).rgb,smoothstep(.3,.7,m2)),texture2D(gD,b).rgb,.35+.35*far); float gl=dot(g,vec3(.3,.6,.1)); g=mix(vec3(gl),g,.62)*uTint; g=mix(g,g*vec3(.72,.92,.55),smoothstep(.35,.75,m1)); g*=.78+.5*m2;
  vec3 d=mix(texture2D(dD,a*1.15).rgb,texture2D(dD,b*1.3).rgb,.3+.4*far); d=mix(d,vec3(dot(d,vec3(.33))),.25)*.86;
  vec3 w=abs(N); vec2 rp=w.x>w.z?wP.zy:wP.xy; rp=N.y>.8?p:rp; vec3 r=mix(texture2D(rD,rp/11.).rgb,texture2D(rD,rp/61.).rgb,.3+.35*far); r=mix(r,vec3(dot(r,vec3(.33))),.35)*1.05;
- float steep=smoothstep(.93,.80,N.y+(m2-.5)*.12); float bare=smoothstep(.55,.95,m2*.5+m3*.22+m1*.38)*.8;
+ float steep=(1.-smoothstep(.80,.93,N.y+(m2-.5)*.12)); float bare=smoothstep(.55,.95,m2*.5+m3*.22+m1*.38)*.8;
+ for(int i=0;i<2;i++){ vec2 bq=p-uB[i]; float bd=length(bq*vec2(1.,.8))+(m2-.5)*46.+(m3-.5)*14.; bare=max(bare,1.08*(1.-smoothstep(96.,172.,bd))*(.62+.5*smoothstep(.3,.6,gn(p*.09+4.)))); }
  float hgt=dot(texture2D(gD,a).rgb,vec3(.33)); float rd=smoothstep(.25,.75,s.r+(hgt-.3)*.55*(1.-abs(s.r*2.-1.)));
  vec3 c=mix(g,d,clamp(bare*.75+s.g*.6,0.,1.)); c=mix(c,r,steep); vec3 rc=d*.92; c=mix(c,rc,rd);
  for(int i=0;i<5;i++){ vec2 q=p-uZ[i].xy; float dz=length(q); if(dz>uZ[i].z*2.8) continue; float an=uZ[i].x*.37; q=mat2(cos(an),sin(an),-sin(an),cos(an))*q; q+=(gn(p*.018)-.5)*9.;
@@ -110,8 +111,8 @@ ${GN}`)
  float rut=smoothstep(.55,.9,s.r)*.18*smoothstep(.4,.7,gn(p*1.7)); c*=1.-rut;
  tN=(texture2D(gN,a).xyz*2.-1.)*(1.-steep)*(1.-rd)+(texture2D(dN,a*1.15).xyz*2.-1.)*rd*(1.-steep)+(texture2D(rN,rp/11.).xyz*2.-1.)*steep; tN*=1.-far*.65;
  tRough=mix(.95,.82,steep);
- float sd=uCo*(1.-smoothstep(1.7,3.4,wP.y+(m2-.5)*1.6+(m3-.5)*.5))*(1.-steep)*(1.-rd); float wetS=smoothstep(.95,.15,wP.y+(m2-.5)*.35);
- vec3 sc=vec3(.60,.50,.35)*(.72+.55*dot(texture2D(dD,a*.8).rgb,vec3(.4)))*(.9+.16*m3); sc=mix(sc,sc*vec3(.50,.52,.55),wetS); sc=mix(sc,vec3(.12,.17,.15),smoothstep(-1.5,-9.,wP.y)); c=mix(c,sc,sd); tN*=1.-sd*.72; tRough=mix(tRough,mix(.95,.32,wetS),sd);
+ float sd=uCo*(1.-smoothstep(1.7,3.4,wP.y+(m2-.5)*1.6+(m3-.5)*.5))*(1.-steep)*(1.-rd); float wetS=(1.-smoothstep(.15,.95,wP.y+(m2-.5)*.35));
+ vec3 sc=vec3(.60,.50,.35)*(.72+.55*dot(texture2D(dD,a*.8).rgb,vec3(.4)))*(.9+.16*m3); sc=mix(sc,sc*vec3(.50,.52,.55),wetS); sc=mix(sc,vec3(.12,.17,.15),(1.-smoothstep(-9.,-1.5,wP.y))); c=mix(c,sc,sd); tN*=1.-sd*.72; tRough=mix(tRough,mix(.95,.32,wetS),sd);
  float sn=uSnow*smoothstep(.72,.9,N.y+(m3-.5)*.2+(hgt-.4)*.25)*(1.-rd*.8)*smoothstep(.15,.42,m1*.4+m2*.45+m3*.25+.12*uSnow)*(1.-s.g*.35); sn=smoothstep(.3,.72,sn+(hgt-.33)*1.1*(1.-far)+(gn(p*1.1)-.5)*.42*(1.-far*.6)); sn=max(sn,smoothstep(190.,300.,wP.y+m1*60.+m2*30.)*smoothstep(.62,.78,N.y));
  vec3 snc=vec3(.80,.85,.92)*(.9+.14*m3); c=mix(c,snc,sn); tN*=1.-sn*.55; tRough=mix(tRough,.62,sn);
  float burn=s.a*(.65+.5*m3); c=mix(c,vec3(.018,.016,.014),clamp(burn,0.,.92));
@@ -364,7 +365,7 @@ function plantCoast(group, map, rockD0, rockN0, sky, high, trash) {
   const mat = new THREE.MeshStandardMaterial({ map: rockD0, roughness: 0.9, envMapIntensity: 0.8 })
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 w=vec4(position,1.); vec3 nn=normal;\n#ifdef USE_INSTANCING\n w=instanceMatrix*w; nn=mat3(instanceMatrix)*nn;\n#endif\n rP=w.xyz; rN=normalize(nn); }')
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <map_fragment>', 'vec3 w3=abs(rN); w3/=w3.x+w3.y+w3.z; vec3 tx=texture2D(map,rP.zy/4.).rgb*w3.x+texture2D(map,rP.xz/4.).rgb*w3.y+texture2D(map,rP.xy/4.).rgb*w3.z; float wt=smoothstep(1.5,.2,rP.y); diffuseColor.rgb*=mix(vec3(dot(tx,vec3(.33))),tx,.6)*mix(1.15,.42,wt);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.92,.35,wt);')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <map_fragment>', 'vec3 w3=abs(rN); w3/=w3.x+w3.y+w3.z; vec3 tx=texture2D(map,rP.zy/4.).rgb*w3.x+texture2D(map,rP.xz/4.).rgb*w3.y+texture2D(map,rP.xy/4.).rgb*w3.z; float wt=(1.-smoothstep(.2,1.5,rP.y)); diffuseColor.rgb*=mix(vec3(dot(tx,vec3(.33))),tx,.6)*mix(1.15,.42,wt);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.92,.35,wt);')
   }
   trash.push(mat)
   const kinds = [shape(1), shape(2), shape(3)], lists = kinds.map(() => [])
@@ -421,8 +422,23 @@ function buildVillages(group, map, trash) {
     const s = side ? 1 : -1
     const at = (dx, dz, fn) => { const x = B.x + dx * -s * -1, z = B.z + dz; b.at(x, Math.min(...[[-5, -4], [5, -4], [-5, 4], [5, 4]].map(([i, j]) => map.height(x + i, z + j))) - 0.1, z, fn) }
     for (let i = 0; i < 6; i += 1) at(s * 90, -70 + i * 26, () => { const c = [0x4d5239, 0x5a5340, 0x3f4a3c][i % 3]; b.box(0, 1.35, 0, 6.1, 2.6, 2.45, wall(c)); for (let k = 0; k < 14; k += 1) both((q) => b.box(-2.8 + k * 0.43, 1.35, q * 1.24, 0.14, 2.3, 0.06, wall(c), { c: 0 })); if (i % 2) b.box(0.3, 3.95, 0.2, 6.1, 2.5, 2.45, wall(0x54503f)) })
-    for (let i = 0; i < 4; i += 1) at(s * 130, -60 + i * 38, () => { b.poly([[-6, 0, -4], [-6, 0, 4], [6, 0, -4], [6, 0, 4], [-6, 2, -4], [-6, 2, 4], [6, 2, -4], [6, 2, 4], [-6, 4.4, 0], [6, 4.4, 0]], wall(0x565a42), { c: 0.08 }); b.box(6.05, 1.4, 0, 0.1, 2.6, 2.2, S.black) })
-    at(s * 60, 0, () => { b.box(0, 2, 0, 12, 4, 9, wall(0x7b776a)); b.box(0, 4.3, 0, 12.8, 0.6, 9.8, wall(0x5a5648)); b.cyl(0, 10, 0, 0.35, 12, 'y', S.paintDark, { seg: 12 }); b.box(0, 16, 0, 0.8, 1.8, 6.5, S.radome, { c: 0.2 }); for (const k of [-3, 0, 3]) both((q) => { b.box(k, 2.4, q * 4.55, 1.6, 1.0, 0.1, S.glass) }) })
+    for (let i = 0; i < 10; i += 1) at(26 + Math.floor(i / 5) * 26, -66 + (i % 5) * 33, () => { b.poly([[-6, 0, -4], [-6, 0, 4], [6, 0, -4], [6, 0, 4], [-6, 2, -4], [-6, 2, 4], [6, 2, -4], [6, 2, 4], [-6, 4.4, 0], [6, 4.4, 0]], wall(0x565a42), { c: 0.08 }); b.box(6.05, 1.4, 0, 0.1, 2.6, 2.2, S.black) })
+    // 지휘소: 2층 본관, 통신 돛대와 접시 안테나, 발전기
+    at(-60, 0, () => {
+      const W0 = wall(0x9a937f), W1 = wall(0x6b6656)
+      b.box(0, 3.9, 0, 13, 8.2, 26, W0, { c: 0.06 }); b.box(0, 8.2, 0, 13.7, 0.5, 26.7, W1); b.box(0, 4.1, 0, 13.25, 0.32, 26.25, W1); b.box(0, 0.4, 0, 13.4, 1.3, 26.4, W1)
+      for (let f = 0; f < 2; f += 1) for (let k = -4; k <= 4; k += 1) both((q) => { if (f === 0 && k === 0) return; b.box(q * 6.52, 2.5 + f * 3.8, k * 2.8, 0.12, 1.7, 1.6, wall(0xcfcabb), { c: 0 }); b.box(q * 6.57, 2.5 + f * 3.8, k * 2.8, 0.1, 1.45, 1.35, S.glass, { c: 0 }) })
+      both((q) => { b.box(q * 6.55, 1.5, 0, 0.14, 2.7, 2.3, S.black); b.box(q * 7.6, 3.2, 0, 2.4, 0.22, 3.6, W1) })
+      b.cyl(-3, 14.5, 8, 0.22, 13, 'y', S.bare, { seg: 10 }); for (const [y, l] of [[13, 3.2], [16, 2.4], [19, 1.6]]) { b.box(-3, y, 8, 0.12, 0.12, l, S.bare, { c: 0 }); b.box(-3, y, 8, l, 0.12, 0.12, S.bare, { c: 0 }) }
+      b.cyl(2, 9.4, -7, 0.35, 2, 'y', S.paintDark, { seg: 12 }); b.cyl(2.2, 10.7, -7, 1.7, 0.35, 'x', S.radome, { seg: 28 }); b.cyl(2, 10.1, 1, 1.5, 3, 'y', S.radome, { seg: 28 })
+      for (const k of [-10, -4, 4]) b.box(-3.5, 9, k, 2, 1.3, 1.6, wall(0x8a8a82)); for (const k of [-3, 3]) b.box(0, 1.1, 17 + k * 0.7, 3.4, 2.2, 1.7, wall(0x4b5038), { c: 0.08 })
+    })
+    // 헬기장, 투광등, 흙주머니 엄폐호, 보급품 더미
+    const pad = (dx, dz) => { const x = B.x + dx * s, z = B.z + dz; let y = -99; for (let k = 0; k < 12; k += 1) y = Math.max(y, map.height(x + Math.cos(k) * 13, z + Math.sin(k) * 13), map.height(x + Math.cos(k) * 6, z + Math.sin(k) * 6)); b.at(x, y - 0.3, z, () => { b.cyl(0, -1.45, 0, 13, 4, 'y', wall(0x77766f), { seg: 40 }); for (let k = 0; k < 28; k += 1) { const q = k / 28 * 6.283; b.box(Math.cos(q) * 11, 0.57, Math.sin(q) * 11, 1.7, 0.03, 0.5, wall(0xd9d6c8), { c: 0, rot: [0, -q + Math.PI / 2, 0] }) } both((q) => b.box(q * 2.4, 0.57, 0, 0.9, 0.03, 8, wall(0xd9d6c8), { c: 0 })); b.box(0, 0.57, 0, 4.2, 0.03, 0.9, wall(0xd9d6c8), { c: 0 }) }) }
+    pad(72, -122); pad(72, 124)
+    for (const [dx, dz] of [[112, -100], [112, 100], [30, -60], [30, 60], [-112, -24], [-112, 24]]) at(-dx, dz, () => { b.cyl(0, 5.5, 0, 0.16, 11, 'y', S.bare, { seg: 8 }); b.box(0, 11, 0, 0.35, 0.7, 3.2, S.paintDark, { c: 0.06 }); for (let k = -1; k <= 1; k += 1) b.box(-s * 0.2, 11, k, 0.12, 0.5, 0.7, [0xfff2cf, 0.3, 0, 0, 0], { c: 0 }); b.box(0, 0.5, 0, 1.3, 1, 1.3, wall(0x8a8478)) })
+    for (const dz of [-34, 34]) at(-148, dz, () => { for (let k = 0; k < 11; k += 1) for (let j = 0; j < 4; j += 1) { const q = -1.7 + (k + (j % 2) * 0.5) * 0.31; b.box(Math.cos(q) * -3.4 * s, 0.2 + j * 0.26, Math.sin(q) * 3.4, 0.5, 0.27, 1.02, wall([0x8d8262, 0x82785a, 0x978b6a][(k + j) % 3]), { c: 0.1, rot: [0, q * s, 0] }) } })
+    for (const [dx, dz] of [[72, 40], [76, -44], [40, 24]]) at(-dx, dz, () => { for (let k = 0; k < 9; k += 1) b.box((k % 3) * 2.1 - 2, 0.65 + Math.floor(k / 6) * 1.15, Math.floor(k / 3) % 2 * 1.7, 1.7 + (k % 2) * 0.2, 1.1, 1.4, wall([0x5b5a3c, 0x6d5a3c, 0x4b5038][k % 3]), { c: 0.04 }); for (let k = 0; k < 6; k += 1) b.cyl(4.4 + (k % 3) * 0.72, 0.6, (k > 2 ? 0.72 : 0), 0.32, 0.95, 'y', wall([0x4b5038, 0x6a3b2a][k % 2]), { seg: 14 }) })
     for (let i = 0; i < 16; i += 1) { const a = i / 16 * Math.PI * 1.1 - 0.55 * Math.PI + (side ? Math.PI : 0); if (Math.abs(Math.sin(a)) < 0.2) continue; const x = B.x + Math.cos(a) * 165, z = B.z + Math.sin(a) * 165; if (map.roadAt(x, z) > 0.05) continue; const sub = new Bag(true); sub.box(0, 0.8, 0, 1.6, 2.2, 12, wall(0x857a5e), { c: 0.15 }); for (const [g, q] of sub.list) { g.rotateY(-a); g.translate(x, map.height(x, z), z); b.list.push([g, q, false]) } }
   })
   const g = b.build()

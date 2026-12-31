@@ -1,6 +1,7 @@
 // 합동작전 시뮬레이션(화면과 무관, 고정 간격·씨앗 난수). side 0 = 아군(서), 1 = 대항군(동)
+import { driveMove, driveFight } from './drive-sim.js'
 import { UNITS, CLASSES, OPS, SCALES, BUILDS, BUILD_COST } from './data.js'
-import { Terrain, HALF, rng } from './terrain.js'
+import { Terrain, HALF, SIZE, rng } from './terrain.js'
 import { costGrid, route, nearest, beaches, flightTime, shotAt, BALLISTIC, INDIRECT, GUIDED } from './naval.js'
 
 export const TICK = 1 / 15
@@ -11,7 +12,7 @@ const turnTo = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Mat
 
 export class Sim {
   /** scale: 병력 규모(SCALES), lean: 휴대폰용 부대 상한, supply: 진영별 시작 보급을 직접 정할 때, bld: 진영별 시설 단계({camp,plant,depot,base} 0~3) */
-  constructor({ op, deck, foeDeck, seed = 1, easy = false, arms = [{}, {}], scale = 'normal', lean = false, supply = null, bld = null }) {
+  constructor({ op, deck, foeDeck, seed = 1, easy = false, arms = [{}, {}], scale = 'normal', lean = false, supply = null, bld = null, space = null }) {
     this.op = typeof op === 'string' ? { ...OPS[op], id: op } : { ...op }
     const K = this.K = SCALES[scale] ?? SCALES.normal
     this.scale = scale; this.lean = lean
@@ -36,6 +37,8 @@ export class Sim {
     this.zones = this.map.zones.map((z) => ({ ...z, own: -1, prog: 0, contested: false }))
     this.over = null
     this.seen = [new Map(), new Map()]
+    /** 정찰위성: 진영별 { opt, sar, ew } 위성 이름. ready: 다음에 부를 수 있는 때, pass: 지금 지나가는 위성, shot: 위성이 찍은 부대 → 보이는 끝 시각 */
+    this.space = [0, 1].map((i) => ({ opt: null, sar: null, ew: null, ...space?.[i], ready: 25, pass: null, shot: new Map() })); this.awacs = [[], []]
     this.ai = { t: 0, plan: 0, wave: 0, build: 12 }
     /** 함께 부른 부대 묶음: 번호 → { id, side, cls, no } */
     this.grps = new Map(); this.blds = []
@@ -109,6 +112,7 @@ export class Sim {
       if (map.ports) {
         const P = map.ports[s], sea = Math.min(K.sea[this.lean ? 1 : 0] - 2, Math.max(4, Math.round(total * (B.sea ? 0.3 : 0.18)))), sub = sea > 5 ? 2 : 1, lhd = B.sea ? Math.max(2, Math.round(sea * 0.35)) : sea > 6 ? 2 : 1
         const list = [...Array(sea - sub - lhd).fill('dd'), ...Array(lhd).fill('lhd'), ...Array(sub).fill('sub')], G = {}
+        if (sea >= 7 && this.sides[s].deck.some((id) => UNITS[id].cls === 'cv')) list[1] = 'cv' // 큰 함대에는 항공모함 한 척
         list.forEach((c, i) => { const r = Math.floor(i / 3), u = this.spawn(s, this.pick(s, [c]), P.x + f * (60 + r * 190), P.z + (i % 3 - 1) * 170 + r * 25, s && op.sea === 'west' ? 1.2 : dir); u.grp = (G[c === 'sub' ? c : 'dd'] ??= this.group(s, c === 'sub' ? c : 'dd')).id })
         land -= sea
       }
@@ -194,7 +198,7 @@ export class Sim {
   }
 
   pick(side, classes) {
-    const ids = this.sides[side].deck.filter((id) => classes.includes(UNITS[id].cls))
+    const ids = this.sides[side].deck.filter((id) => classes.includes(UNITS[id].cls) && (this.map.sea || !UNITS[id].sonar))
     return ids.length ? ids[Math.floor(this.rand() * ids.length)] : { tank: 't90m', ifv: 'bradley', sam: 'pantsir', spg: 'k9', mlrs: 'himars', dd: side ? 'gorshkov' : 'burke', lhd: side ? 'gren' : 'wasp', sub: side ? 'kilo' : 't212', fighter: 'su35', strike: 'f16', heli: 'ka52', uav: 'mq9', inf: side ? 'infru' : 'infkr' }[classes[0]]
   }
 
@@ -207,6 +211,7 @@ export class Sim {
       w: d.weapons.map((q) => ({ q, ammo: q.ammo, cd: this.rand() * 1.5, burst: 0, gap: 0 })), waves: d.waves ?? 0, launch: 6, fuel: d.dom === 'air' ? (d.fuel ?? (ROTOR(d) ? 240 : 110)) * (this.blds?.length ? BUILDS.depot.fuel[this.lv(side, 'depot')] : 1) : Infinity,
       fired: 0, hit: 0, kills: 0, vis: side === 0, flare: 3, deploy: 0, exit: false, far: d.weapons.reduce((a, q) => Math.max(a, q.range), 0),
     }
+    u.full = u.fuel
     if (u.sea && u.cls !== 'craft') [u.x, u.z] = nearest(this.gridOf(u), x, z)
     u.y = this.level(u) + (u.air ? d.alt : 0)
     this.units.push(u)
@@ -324,7 +329,7 @@ export class Sim {
     u.path = u.air ? [[x, z]] : this.path(u, x, z)
   }
 
-  orderAttack(u, t) { if (u.exit) return; u.target = t.id; u.forced = true; u.order = { k: 'target', x: t.x, z: t.z }; u.path = [] }
+  orderAttack(u, t) { if (u.exit) return; if (!u.w.length) return this.orderMove(u, t.x, t.z); u.target = t.id; u.forced = true; u.order = { k: 'target', x: t.x, z: t.z }; u.path = [] }
   orderStop(u) { u.path = []; u.order = null; u.target = null; u.forced = false }
   orderReturn(u) { if (u.air) { u.exit = true; u.target = null } }
 
@@ -344,17 +349,39 @@ export class Sim {
     this.judge()
   }
 
+  /** 정찰위성 부르기. kind: 'opt' 광학(숲은 못 봄) | 'sar' 레이더(숲도 봄). 못 부르면 이유를 돌려준다 */
+  satCost(kind) { return Math.round((kind === 'sar' ? 8 : 5) * Math.max(1, this.K.income * 0.8)) }
+  canSat(side, kind) { const q = this.space[side]; return !q[kind] ? 'none' : q.pass || this.t < q.ready ? 'wait' : this.sides[side].points < this.satCost(kind) ? 'points' : null }
+  callSat(side, kind) {
+    if (this.over || this.canSat(side, kind)) return false
+    const q = this.space[side]
+    this.sides[side].points -= this.satCost(kind); q.pass = { kind, id: q[kind], t0: this.t + 5, T: 9, x: -HALF - 200 }; q.ready = this.t + 5 + 9 + 75; q.n = 0
+    this.events.push({ k: 'sat', side, kind, id: q[kind] }); return true
+  }
+  /** 위성이 지나가며 띠 모양으로 땅을 찍는다 */
+  orbit() {
+    for (const side of [0, 1]) {
+      const q = this.space[side], p = q.pass; if (!p || this.t < p.t0) continue
+      const k = (this.t - p.t0) / p.T; p.x = -HALF - 200 + k * (SIZE + 400)
+      for (const e of this.units) if (e.alive && e.side !== side && !e.air && !e.sub && Math.abs(e.x - p.x) < 230 && !(p.kind === 'opt' && !e.sea && this.map.forest(e.x, e.z) > 0.45)) { if (!q.shot.has(e.id) || q.shot.get(e.id) < this.t) q.n += 1; q.shot.set(e.id, this.t + (p.kind === 'sar' ? 20 : 16)) }
+      if (k >= 1) { q.pass = null; this.events.push({ k: 'satdone', side, n: q.n, id: p.id }) }
+    }
+  }
+
   detect() {
+    this.orbit(); this.support()
+    this.awacs = [0, 1].map((s) => this.units.filter((u) => u.alive && !u.exit && u.side === s && u.d.aew))
     // 누가 누구를 보는가: 거리 × 은밀성, 지형 가림, 숲
     for (const side of [0, 1]) {
       const eyes = this.units.filter((u) => u.alive && u.side === side)
       for (const e of this.units) {
         if (!e.alive || e.side === side) continue
         let see = false
-        const cover = e.air ? 1 : 1 - 0.5 * this.map.forest(e.x, e.z)
+        const wood = e.air ? 1 : 1 - 0.5 * this.map.forest(e.x, e.z), emits = !e.air && !e.sub && (e.cls === 'sam' || e.cls === 'dd' || e.cls === 'cv') // 레이더를 켜고 있는 부대
         const loud = this.t - e.fired < 4 ? 1.7 : 1
         for (const s of eyes) {
-          const d = D2(s, e)
+          const d = D2(s, e), cover = s.d.sar ? 1 : wood
+          if (emits && s.d.elint && d < s.d.elint) { see = true; break }
           if (e.sub) { // 잠수함은 소나로만 찾는다. 쏘거나 빨리 움직이면 더 멀리서 들린다
             if (d < (s.d.sonar ?? 0) * e.d.quiet * (this.t - e.fired < 6 ? 2.3 : 1) * (e.moving ? 1.15 : 0.85)) { see = true; break }
             continue
@@ -382,7 +409,7 @@ export class Sim {
     for (const u of this.units) u.vis = u.side === 0 || this.visible(0, u)
   }
 
-  visible(side, u) { return u.side === side || (this.seen[side].get(u.id) ?? -99) > this.t - 2.2 }
+  visible(side, u) { return u.side === side || (this.seen[side].get(u.id) ?? -99) > this.t - 2.2 || (this.space[side].shot.get(u.id) ?? -1) > this.t }
 
   move(u, dt) {
     const m = this.map, d = u.d
@@ -435,6 +462,7 @@ export class Sim {
       u.moving = u.v > 2
       return
     }
+    if (u.man) { driveMove(this, u, dt, [px, pz]); return this.rest(u, dt) }
     const near = Math.abs(wrap(dir - u.h))
     if (want > 0) u.h = turnTo(u.h, dir, (0.9 + 0.5 * (1 - u.v / d.speed)) * dt)
     const sl = m.slope(u.x, u.z)
@@ -449,7 +477,12 @@ export class Sim {
     u.y = this.level(u)
     u.moving = u.v > 0.8
     u.deploy = u.moving ? 0 : u.deploy + dt
-    // 사령부·점령 거점 근처에서 탄약과 내구 회복
+    this.rest(u, dt)
+  }
+
+  /** 사령부·점령 거점 근처에 멈추면 탄약과 내구를 채운다 */
+  rest(u, dt) {
+    const m = this.map
     if (!u.moving && this.t - u.hit > 8) {
       const b = m.bases[u.side]
       if (Math.hypot(u.x - b.x, u.z - b.z) < 210 || this.zones.some((z) => z.own === u.side && D2(u, z) < z.r)) {
@@ -496,6 +529,7 @@ export class Sim {
         if (!u.path.length) { if (u.order?.k !== 'target') u.order = null; if (craft) return this.ashore(u) }
       } else { dir = Math.atan2(dz, dx); want = d.speed * (last && !craft ? Math.min(1, dist / 130 + 0.12) : 1) }
     }
+    if (u.man) { want = d.speed * (u.man.f > 0 ? u.man.f : u.man.f * 0.3); dir = u.h + u.man.s * 0.6; goal = null; u.path = []; u.order = null }
     const off = Math.abs(wrap(dir - u.h))
     if (off > 0.6 && !craft) want *= 0.55
     let px = 0, pz = 0
@@ -519,6 +553,35 @@ export class Sim {
     const p = m.ports?.[u.side]
     if (p && !craft) { const near = Math.hypot(u.x - p.x, u.z - p.z) < 330; if (this.t - u.hit > 8) u.hp = Math.min(u.max, u.hp + u.max * (near ? 0.01 : 0.0012) * dt); this.rearm(u, dt, near ? 0.02 : 0.0022) }
     if (u.cls === 'lhd') this.waves(u, dt)
+    if (u.cls === 'cv') this.wing(u, dt)
+  }
+
+  /** 항공모함: 갑판에서 함재기를 차례로 띄운다. 돌아온 비행기는 갑판에서 다시 준비한다 */
+  wing(u, dt) {
+    const d = u.d
+    if (u.waves < d.waves) { u.refill = (u.refill ?? 0) + dt; if (u.refill > 60) { u.refill = 0; u.waves += 1 } }
+    u.launch -= dt
+    if (u.waves <= 0 || u.launch > 0 || this.t < 12 || this.count(u.side) >= this.room(u.side)) return
+    u.launch = 13
+    if (this.units.filter((q) => q.alive && q.ship === u.id).length >= Math.ceil(d.waves / 2)) return
+    const type = d.wing[(u.sent = (u.sent ?? -1) + 1) % d.wing.length], c = this.spawn(u.side, type, u.x + Math.cos(u.h) * d.len * 0.46, u.z + Math.sin(u.h) * d.len * 0.46, u.h)
+    c.y = 26; c.v = c.d.speed * 0.6; c.ship = u.id; u.waves -= 1
+    const g = this.zones.filter((z) => z.own !== u.side).sort((a, b) => D2(a, u) - D2(b, u))[0] ?? { x: 0, z: 0 }
+    const k = Math.min(0.35, 450 / Math.max(1, Math.hypot(g.x - u.x, g.z - u.z))) // 처음에는 함대 가까이서 돈다
+    c.order = { k: 'move', x: u.x + (g.x - u.x) * k, z: u.z + (g.z - u.z) * k }
+    this.events.push({ k: 'sortie', u: c.id, ship: u.id, side: u.side, first: u.sent === 0 })
+  }
+
+  /** 1초에 한 번: 급유기는 연료를, 수송기는 탄약을 나눠 준다 */
+  support() {
+    if (this.t < (this.supT ?? 0)) return
+    this.supT = this.t + 1; this.jams = [[], []]
+    for (const a of this.units) {
+      if (!a.alive || a.exit || !a.air) continue
+      if (a.d.jam) this.jams[a.side].push(a)
+      if (a.d.tanker) for (const q of this.units) if (q.jet && q.alive && !q.exit && q.side === a.side && q !== a && !q.d.tanker && D2(q, a) < a.d.tanker) q.fuel = Math.min(q.full, q.fuel + 2.4)
+      if (a.d.supply) for (const q of this.units) if (q.alive && !q.air && !q.sea && q.side === a.side && D2(q, a) < a.d.supply) this.rearm(q, 1, 0.012)
+    }
   }
 
   /** 상륙함: 해변 가까이 멈추면 상륙정을 내보낸다 */
@@ -559,11 +622,12 @@ export class Sim {
   fly(u, dt) {
     const m = this.map, d = u.d
     u.fuel -= dt
-    const dry = u.w.every((q) => q.ammo <= 0)
+    const dry = u.w.length > 0 && u.w.every((q) => q.ammo <= 0)
     if ((u.fuel < 0 || dry) && !u.exit) { u.exit = true; u.target = null; if (u.side === 0) this.events.push({ k: 'rtb', u: u.id }) }
     const tgt = u.target ? this.obj(u.target) : null
     let gx, gz, alt = d.alt
-    if (u.exit) { gx = (u.side ? 1 : -1) * (HALF + 1100); gz = u.z * 0.8; if (Math.abs(u.x) > HALF + 850) return this.leave(u) } else if (tgt?.alive) {
+    const deck = u.exit && u.ship ? this.obj(u.ship) : null
+    if (deck?.alive) { gx = deck.x; gz = deck.z; alt = Math.max(40, Math.min(d.alt, D2(u, deck) * 0.22)); if (D2(u, deck) < 95) { deck.waves = Math.min(deck.d.waves, deck.waves + 1); return this.leave(u) } } else if (u.exit) { gx = (u.side ? 1 : -1) * (HALF + 1100); gz = u.z * 0.8; if (Math.abs(u.x) > HALF + 850) return this.leave(u) } else if (tgt?.alive) {
       if (tgt.air) { gx = tgt.x + Math.cos(tgt.h) * tgt.v * 1.2; gz = tgt.z + Math.sin(tgt.h) * tgt.v * 1.2; alt = tgt.jet ? tgt.y - m.surf(u.x, u.z) : d.alt * 0.8 } else {
         // 지나친 뒤에는 멀리 돌아 다시 들어온다
         const dd = D2(u, tgt)
@@ -571,13 +635,13 @@ export class Sim {
           gx = tgt.x; gz = tgt.z
           const off = Math.abs(wrap(Math.atan2(gz - u.z, gx - u.x) - u.h))
           if (dd < 260 && off > 0.9) { const a = u.h + (u.id % 2 ? 0.35 : -0.35); u.pass = [u.x + Math.cos(a) * 520, u.z + Math.sin(a) * 520]; u.passT = this.t + 6 }
-          if (u.w[0].q.strafe && u.w[0].ammo > 0 && dd < 650) alt = Math.max(42, d.alt * Math.min(1, dd / 560))
+          if (u.w[0]?.q.strafe && u.w[0].ammo > 0 && dd < 650) alt = Math.max(42, d.alt * Math.min(1, dd / 560))
         }
       }
     } else {
       // 지시한 지점 둘레를 선회
       const o = u.order ?? { x: 0, z: 0 }
-      const R = d.cls === 'uav' ? 190 : 330
+      const R = d.cls === 'uav' ? Math.max(190, d.speed / d.turn * 1.2) : d.cls === 'recon' || d.cls === 'support' ? Math.max(330, d.speed / d.turn * 1.2) : 330
       const a = Math.atan2(u.z - o.z, u.x - o.x), dd = Math.hypot(u.x - o.x, u.z - o.z)
       if (dd > R * 1.6) { gx = o.x; gz = o.z } else { const s = a + 0.75; gx = o.x + Math.cos(s) * R; gz = o.z + Math.sin(s) * R }
     }
@@ -603,6 +667,7 @@ export class Sim {
     // 귀환: 남은 상태에 따라 비용 일부를 돌려받는다
     u.alive = false; u.dead = this.t; u.home = true
     if (u.cls === 'craft') return
+    if (u.ship) return // 함재기는 보급을 쓰지 않았으니 돌려받지도 않는다
     this.sides[u.side].points += u.d.cost * 0.55 * (u.hp / u.max)
     this.events.push({ k: 'home', u: u.id, side: u.side })
   }
@@ -635,6 +700,7 @@ export class Sim {
   }
 
   fight(u, dt) {
+    if (u.man) return driveFight(this, u, dt)
     let t = u.target ? this.obj(u.target) : null
     if (t && (!t.alive || (!t.hq && !this.visible(u.side, t)))) { t = null; u.target = null; u.forced = false }
     if (!u.exit && (!t || (!u.forced && this.t > (u.scan ?? 0)))) { u.scan = this.t + 0.8 + (u.id % 5) * 0.1; const n = this.acquire(u); if (n) { t = n; u.target = n.id } else if (!u.forced) { t = null; u.target = null } }
@@ -664,7 +730,7 @@ export class Sim {
       if (u.jet && ang > (w.q.kind === 'bomb' ? 0.5 : w.q.kind === 'gun' ? 0.16 : d2r(u))) continue
       if (u.heli && ang > 0.35) continue
       if (!u.air && u.cls !== 'sam' && (!u.sea || w.q.kind === 'shell') && Math.abs(wrap(aim - u.tur)) > 0.09 && q === t) continue
-      if (INDIRECT.has(w.q.kind) ? u.deploy < (w.q.kind === 'tbm' ? 5 : 1.6) : !this.los(u, q)) continue
+      if (INDIRECT.has(w.q.kind) && !u.air ? u.deploy < (w.q.kind === 'tbm' ? 5 : 1.6) : !this.los(u, q)) continue
       if (w.q.kind === 'torp' && !this.deep(u, q)) continue
       if (u.cls === 'sam' && w.q.kind === 'sam' && u.deploy < 1) continue
       // 이미 충분히 날아가는 중이면 아낀다
@@ -677,7 +743,7 @@ export class Sim {
   nearest(u, q) { let b = null, s = q.range; for (const e of this.units) if (e.alive && e.side !== u.side && Math.abs(e.x - u.x) < s && Math.abs(e.z - u.z) < s && this.canHit(q, e) && this.visible(u.side, e)) { const d = D2(u, e); if (d < s && d > (q.min ?? 0) && q.ap > (e.d.armor?.[2] ?? 6) * 0.5 && !((q.kind === 'cruise' || q.kind === 'tbm') && e.moving) && (INDIRECT.has(q.kind) || this.los(u, e))) { s = d; b = e } } return b }
 
   /** 어뢰가 지나갈 만큼 물이 이어지는가 */
-  deep(u, t) { const d = D2(u, t), n = Math.ceil(d / 40); for (let i = 1; i < n; i += 1) if (this.map.height(u.x + (t.x - u.x) * i / n, u.z + (t.z - u.z) * i / n) > -2) return false; return true }
+  deep(u, t) { if (u.air) return this.map.height(t.x, t.z) < -2; const d = D2(u, t), n = Math.ceil(d / 40); for (let i = 1; i < n; i += 1) if (this.map.height(u.x + (t.x - u.x) * i / n, u.z + (t.z - u.z) * i / n) > -2) return false; return true }
 
   acquire(u) {
     let best = null, bs = 0
@@ -748,7 +814,7 @@ export class Sim {
     for (const s of this.shots) {
       if (!['tbm', 'cruise', 'asm'].includes(s.kind) || s.dead) continue
       const k = (this.t - s.t0) / s.T, left = s.T * (1 - k)
-      if (k < (s.kind === 'tbm' ? 0.3 : 0.12) || left < 0.5) continue
+      if (k < (s.kind === 'tbm' ? (this.space[1 - s.side].ew ? 0.2 : 0.3) : 0.12) || left < 0.5) continue
       let busy = this.shots.reduce((a, q) => a + (q.iid === s.id ? 1 : 0), 0)
       if (busy >= 2 || (s.tries ?? 0) >= 5) continue
       for (const u of this.units) {
@@ -777,6 +843,8 @@ export class Sim {
 
   hitChance(u, q, t, d) {
     let c = q.acc * (1.12 - 0.42 * d / q.range)
+    if (q.kind === 'aam' && this.awacs[u.side].some((a) => D2(a, u) < a.d.aew)) c *= 1.14 // 조기경보기가 표적을 짚어 준다
+    if (q.kind === 'sam' && t.air && this.jams?.[t.side].some((a) => D2(a, t) < a.d.jam)) c *= 0.7 // 전자전기의 전파방해
     if (u.moving && !u.air && q.kind === 'shell') c *= 0.82
     if (t.moving && !t.air && q.kind === 'shell' && !t.sea) c *= 0.9
     if (t.sea) return Math.max(0.1, Math.min(0.97, c * (q.kind === 'shell' ? 1.15 : 1) * (this.easy && u.side === 1 ? 0.75 : 1)))
@@ -822,7 +890,7 @@ export class Sim {
   }
 
   hurt(e, dmg, src, q) {
-    e.hp -= dmg; e.hit = this.t
+    e.hp -= e.man ? dmg * 0.6 : dmg; e.hit = this.t // 직접 모는 차량은 조금 더 버틴다
     if (e.site || e.hold) { if (src.id && e.d && !this.visible(e.side, src)) this.seen[e.side].set(src.id, this.t) }
     // 뜻밖의 공격을 받으면 쏜 쪽이 드러난다
     if (src.id && !src.air && this.rand() < 0.5) this.seen[e.side].set(src.id, this.t)
@@ -913,10 +981,14 @@ export class Sim {
       if (this.t > 75 && n('fighter') < 1 + airFoe / 2) want.push(['fighter', 1 + airFoe * 2.2])
       if (this.t > 100 && n('heli') < 1) want.push(['heli', 1.4])
       if (this.t > 150 && n('strike') < 1) want.push(['strike', 1.2])
+      if (this.t > 95 && n('uav') < 1) want.push(['uav', 1.1])
+      if (this.t > 110 && n('recon') < 1 && S.deck.some((id) => UNITS[id].cls === 'recon')) want.push(['recon', 1.1])
+      if (this.t > 140 && n('support') < 1 && S.deck.some((id) => UNITS[id].cls === 'support')) want.push(['support', 0.7])
       if (this.map.sea) {
         const nav = foes.filter((u) => u.sea).length
         if (this.t > 30 && n('dd') < (op.kind === 'war' ? 2 : 1)) want.push(['dd', 2 + nav])
         if (op.kind === 'war' && this.t > 60 && n('lhd') < 1) want.push(['lhd', 1.6])
+        if (this.t > 120 && n('cv') < 1 && S.deck.some((id) => UNITS[id].cls === 'cv')) want.push(['cv', 0.9])
         if (this.t > 70 && n('sub') < 1) want.push(['sub', 1.4])
         if (this.t > 90 && n('tbm') < 1 && S.deck.some((id) => UNITS[id].cls === 'tbm')) want.push(['tbm', 1.6])
       }
@@ -926,6 +998,7 @@ export class Sim {
       const type = this.pick(1, [cls])
       if (type && S.points >= UNITS[type].cost) { const goal = this.aiGoal(UNITS[type]), c = UNITS[type]; if (this.call(1, type, goal[0], goal[1], this.K.army ? Math.ceil((c.dom === 'land' ? 3 : 1) * F * (0.6 + this.rand() * 0.6)) : 1)) ai.t = op.kind === 'defend' ? 2 : this.K.army ? 7 : 4 } else ai.t = 2
     }
+    if (this.t > 70 && S.points > 14 * this.K.income && this.rand() < 0.012) this.callSat(1, this.space[1].sar && this.rand() < 0.5 ? 'sar' : 'opt')
     // 부대 운용. 큰 규모에서는 처음에 대형을 갖출 시간을 준다
     if (this.t < this.K.prep) return
     for (const u of mine) {
@@ -945,13 +1018,16 @@ export class Sim {
     const j = () => (this.rand() - 0.5) * 260
     const E = this.zones.find((z) => z.sea)
     if (u.cls === 'lhd') { const z = this.zones.filter((q) => !q.sea && q.own !== 1).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (z) { const b = this.shore(z.x, z.z, u); return [b.x + b.sx * 430, b.z + b.sz * 430] } }
+    if (u.cls === 'cv') { const p = this.map.ports[1]; return [(p.x * 2 + E.x) / 3 + j(), (p.z * 2 + E.z) / 3 + j()] } // 항공모함은 함대 뒤에 머문다
     const foe = this.units.filter((q) => q.alive && q.side === 0 && q.sea && q.cls !== 'craft' && this.visible(1, q))[0]
     if (foe && this.rand() < 0.6) return [foe.x + j(), foe.z + j()]
     return [E.x + j(), E.z + j()]
   }
 
   aiGoal(d) {
-    if (d.dom === 'sea') return this.seaGoal({ cls: d.cls, x: this.map.ports[1].x, z: this.map.ports[1].z })
+    if (d.cls === 'recon' && !(d.sonar && this.map.sea)) return [this.map.bases[1].x * (d.aew ? 0.7 : 0.35), (this.rand() - 0.5) * 700]
+    if (d.cls === 'support') return [this.map.bases[1].x * 0.55, (this.rand() - 0.5) * 500]
+    if (d.dom === 'sea' || d.sonar) return this.seaGoal({ cls: d.cls, x: this.map.ports[1].x, z: this.map.ports[1].z })
     const j = () => (this.rand() - 0.5) * 110
     const base = this.map.bases[0]
     if (this.op.kind === 'defend') {
