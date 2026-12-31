@@ -97,6 +97,19 @@ test('함정은 바다를, 전차는 땅을 벗어나지 않는다', () => {
   assert.ok(d.x > 600)
 })
 
+test('도산안창호급은 물속에서 탄도미사일을 쏘고, 요격미사일이 막는다', () => {
+  const go = (def) => {
+    const s = sea(), b = s.map.bases[1], H = s.hqs[1], hp = H.hp; let shot = 0, stop = 0
+    s.spawn(0, 'dosan', -900, 700, 0)
+    if (def) for (const k of [-50, 0, 50]) s.spawn(1, 'msam', b.x - 60, b.z + k)
+    for (let i = 0; i < 100 / TICK; i += 1) { s.step(); for (const e of s.events) { if (e.k === 'tbm') shot += 1; if (e.k === 'intercept') stop += 1 } s.events = [] }
+    return { shot, stop, hurt: hp - H.hp }
+  }
+  const a = go(false), d = go(true)
+  assert.ok(a.shot >= 1 && a.hurt > 0 && a.stop === 0, JSON.stringify(a))
+  assert.ok(d.shot >= 1 && d.stop >= 1, JSON.stringify(d))
+})
+
 test('탄도미사일은 방공이 있으면 막히고 없으면 맞는다', () => {
   const go = (def) => {
     let hits = 0, stops = 0

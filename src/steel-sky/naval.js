@@ -103,12 +103,19 @@ export function flightTime(q, d) {
   }
 }
 
+/** 잠수함 탄도탄: 점화까지 걸리는 비행 구간과 점화 높이(m) */
+export const COLD = 0.11
+export const COLD_Y = 32
 const ease = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x) }
 /** 발사 뒤 k(0~1) 때의 위치. x0… 는 발사 지점 */
 export function shotAt(s, k, m, x0 = s.x0, y0 = s.y0, z0 = s.z0) {
   const D = Math.hypot(s.tx - x0, s.tz - z0), mix = (a, b, t) => a + (b - a) * t
   switch (s.kind) {
     case 'tbm': { // 수직으로 떠올라 높이 솟았다가 거의 수직으로 떨어진다
+      if (s.q?.cold) { // 물속 발사: 가스로 밀려 올라와 수면 위에서 점화한다
+        if (k < COLD) return [x0, mix(y0, COLD_Y, (k / COLD) ** 0.8), z0]
+        k = (k - COLD) / (1 - COLD); y0 = COLD_Y
+      }
       const e = k * k * (1.6 - 0.6 * k)
       return [mix(x0, s.tx, e), mix(y0, s.ty, k) + 4 * k * (1 - k) * (520 + D * 0.3) * (k < 0.5 ? 1 : 0.9 + 0.2 * (1 - k)), mix(z0, s.tz, e)]
     }

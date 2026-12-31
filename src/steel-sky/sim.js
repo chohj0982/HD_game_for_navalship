@@ -518,7 +518,7 @@ export class Sim {
     }
   }
 
-  nearest(u, q) { let b = null, s = q.range; for (const e of this.units) if (e.alive && e.side !== u.side && this.canHit(q, e) && this.visible(u.side, e)) { const d = D2(u, e); if (d < s && d > (q.min ?? 0) && q.ap > (e.d.armor?.[2] ?? 6) * 0.5 && !(q.kind === 'cruise' && e.moving) && (INDIRECT.has(q.kind) || this.los(u, e))) { s = d; b = e } } return b }
+  nearest(u, q) { let b = null, s = q.range; for (const e of this.units) if (e.alive && e.side !== u.side && this.canHit(q, e) && this.visible(u.side, e)) { const d = D2(u, e); if (d < s && d > (q.min ?? 0) && q.ap > (e.d.armor?.[2] ?? 6) * 0.5 && !((q.kind === 'cruise' || q.kind === 'tbm') && e.moving) && (INDIRECT.has(q.kind) || this.los(u, e))) { s = d; b = e } } return b }
 
   /** 어뢰가 지나갈 만큼 물이 이어지는가 */
   deep(u, t) { const d = D2(u, t), n = Math.ceil(d / 40); for (let i = 1; i < n; i += 1) if (this.map.height(u.x + (t.x - u.x) * i / n, u.z + (t.z - u.z) * i / n) > -2) return false; return true }

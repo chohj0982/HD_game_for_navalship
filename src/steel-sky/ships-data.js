@@ -74,8 +74,10 @@ export const SHIPS = {
     spec: [['만재배수량', '약 6,600 t'], ['길이 × 폭', '135 × 16.5 m'], ['속력', '18노트'], ['탑재', '전차 13대 또는 장갑차 36대'], ['취역', '2018년~']], note: '뱃머리를 해변에 대고 문을 열어 전차를 내리는 전차상륙함이에요.', parts: [['b', '앞 화물 갑판', [26, 11, 0]]] }),
   // ---- 잠수함 ----
   dosan: ship({ name: '도산안창호급', nation: 'kr', cls: 'sub', cost: 20, hp: 420, speed: 8, view: 520, sonar: 760, quiet: 0.42, len: 83.5, armor: [40, 34, 30],
-    weapons: [torp('백상어·범상어', 14), asm('잠대함 해성', 6, { mount: 'bow', range: 1900 }), cruise('잠수함발사 탄도·순항미사일', 6, { mount: 'top' })], src: `${W}Dosan_Ahn_Changho-class_submarine`,
-    spec: [['수중배수량', '약 3,750 t'], ['길이 × 지름', '83.5 × 9.6 m'], ['추진', '디젤전기 + 연료전지(AIP)'], ['수직발사관', '6기'], ['취역', '2021년~']], note: '공기 없이 오래 잠항하는 3,000톤급 국산 잠수함이에요.', parts: [['s', '세일', [18, 7, 0]], ['t', '함수 어뢰발사관', [40, 0, 0]]] }),
+    weapons: [torp('백상어·범상어', 14), asm('잠대함 해성', 6, { mount: 'bow', range: 1900 }), 
+      // 수중 콜드론치 시험 성공(세계 7번째)과 발사관 6기 보도: https://www.newsis.com/view/NISX20210915_0001585559 , 사거리 약 500km 보도: https://www.newdaily.co.kr/site/data/html/2021/07/05/2021070500103.html
+      w('현무 IV-4 SLBM', 'tbm', 'G', 3600, 380, 110, 70, { salvo: 1, acc: 0.88, splash: 58, ammo: 6, min: 500, speed: 520, evade: 1, mount: 'top', cold: true, est: true })], src: `${W}Dosan_Ahn_Changho-class_submarine`,
+    spec: [['수중배수량', '약 3,750 t'], ['길이 × 지름', '83.5 × 9.6 m'], ['추진', '디젤전기 + 연료전지(AIP)'], ['수직발사관', '6기 (SLBM)'], ['취역', '2021년~']], note: '물속에서 탄도미사일을 쏘아 올리는 3,000톤급 국산 잠수함이에요.', parts: [['s', '세일', [18, 7, 0]], ['t', '함수 어뢰발사관', [40, 0, 0]]] }),
   sonwonil: ship({ name: '손원일급', nation: 'kr', cls: 'sub', cost: 15, hp: 320, speed: 8, view: 500, sonar: 720, quiet: 0.38, len: 65, armor: [40, 34, 30],
     weapons: [torp('백상어·범상어', 12), asm('잠대함 해성', 4, { mount: 'bow', range: 1900 })], src: `${W}Type_214_submarine`,
     spec: [['수중배수량', '약 1,860 t'], ['길이 × 지름', '65 × 6.3 m'], ['추진', '디젤전기 + 연료전지(AIP)'], ['어뢰발사관', '533mm 8문'], ['취역', '2007년~']], note: '작고 조용해서 찾기 어려운 214급 잠수함이에요.', parts: [['s', '세일', [12, 6, 0]]] }),

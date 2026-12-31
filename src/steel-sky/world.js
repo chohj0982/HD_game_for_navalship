@@ -12,7 +12,7 @@ import { store } from './air.js'
 import { HALF } from './terrain.js'
 import { TICK } from './sim.js'
 import { assembleShip } from './ships.js'
-import { shotAt } from './naval.js'
+import { shotAt, COLD } from './naval.js'
 import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
 
@@ -140,7 +140,7 @@ export class World {
     const { sim } = this
     this.snap(); sim.step(); this.sync()
     const list = sim.events; sim.events = []
-    this.events(list, hear); this.prune()
+    this.hear = hear; this.events(list, hear); this.prune()
     return list
   }
 
@@ -350,6 +350,10 @@ export class World {
           this.scene.add(o)
           this.missiles.set(s.id, { o, s, p0: p.clone(), d0: d.clone(), last: p.clone(), acc: 0, vertical: vertical ?? v.m.model.vertical, show, v, seed: Math.random() * 6 })
           if (s.kind === 'arc') { if (show) { fx.muzzle(p, d, 2); v.rec = 0.9; fx.light(p.x, p.y, p.z, 3600, 0.14); for (let i = 0; i < 9; i += 1) fx.dust(v.x + (Math.random() - 0.5) * 14, v.y, v.z + (Math.random() - 0.5) * 14, 1.6, this.snow ? [0.8, 0.83, 0.88] : undefined) } hear?.('arc', p) } else if (s.kind === 'torp') { if (show) for (let i = 0; i < 14; i += 1) fx.add(p.x + d.x * i * 0.6, 0.5, p.z + d.z * i * 0.6, { vx: d.x * 5 + (Math.random() - 0.5) * 4, vy: 2 + Math.random() * 4, vz: d.z * 5 + (Math.random() - 0.5) * 4, g: -6, s0: 1.2, s1: 5, life: 1.4, c: [0.86, 0.91, 0.94], a: 0.55, tile: 1 }); hear?.('rocket', p) } else if (s.kind !== 'bomb') {
+            if (s.q.cold) { // 콜드론치: 기포와 물기둥만 먼저
+              if (show) { fx.splash(p.x, p.z, 0.7); for (let i = 0; i < 30; i += 1) { const a = Math.random() * 6.28, r = Math.random() * 7; fx.add(p.x + Math.cos(a) * r, 0.4, p.z + Math.sin(a) * r, { vx: Math.cos(a) * 2, vy: 0.4 + Math.random(), vz: Math.sin(a) * 2, s0: 2, s1: 9, life: 5 + Math.random() * 3, c: [0.86, 0.93, 0.95], a: 0.5, tile: 1 }) } }
+              hear?.('dirt', p); continue
+            }
             if (show && (s.kind === 'tbm' || vertical)) this.launchSmoke(p, s.kind === 'tbm' ? 2.2 : 1)
             if (show) { fx.flash(p.x, p.y, p.z, 7); const b = v.u.air ? 3 : 14; for (let i = 0; i < b; i += 1) fx.add(p.x - d.x * 3, p.y - d.y * 3, p.z - d.z * 3, { vx: -d.x * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, vy: Math.random() * 3, vz: -d.z * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, drag: 1.6, s0: 2, s1: 9, life: 2 + Math.random() * 2, c: [0.86, 0.85, 0.83], a: 0.45, tile: 1 }) }
             hear?.(guided ? 'missile' : 'rocket', p)
@@ -454,6 +458,13 @@ export class World {
       const vis = m.show || p.distanceTo(this.camera.position) < 500
       m.o.visible = vis
       if (s.kind === 'torp') { if (vis) { const L = p.distanceTo(m.last); m.acc += L; if (m.acc > 2.2) { m.acc = 0; fx.add(p.x, 0.35, p.z, { s0: 1.3, s1: 5.5, life: 5, c: [0.8, 0.88, 0.9], a: 0.42, tile: 1 }) } } } else if (s.kind !== 'arc' && s.kind !== 'bomb' && vis) {
+        if (s.q.cold && k < COLD) { // 물을 뒤집어쓰고 솟아오른다
+          m.last.copy(p)
+          if (p.y > -2 && !m.out) { m.out = true; fx.splash(p.x, p.z, 1.25) }
+          if (p.y > 0) for (let i = 0; i < 3; i += 1) fx.add(p.x + (Math.random() - 0.5) * 3, p.y - 5 - Math.random() * 7, p.z + (Math.random() - 0.5) * 3, { vx: (Math.random() - 0.5) * 6, vy: 4 + Math.random() * 6, vz: (Math.random() - 0.5) * 6, g: -14, s0: 1.4, s1: 5.5, life: 1.3, c: [0.9, 0.95, 0.97], a: 0.6, tile: 1 })
+          continue
+        }
+        if (s.q.cold && !m.lit) { m.lit = true; this.launchSmoke(p, 2.4); fx.flash(p.x, p.y - 7, p.z, 11); fx.splash(p.x, p.z, 1.8); this.hear?.('missile', p) }
         if (s.kind === 'tbm' && k > 0.55) { m.last.copy(p); fx.flame(p.x, p.y, p.z, 3.4 * k); continue }
         const L = p.distanceTo(m.last), step = this.high ? 3.2 : 8
         const t = this._t
