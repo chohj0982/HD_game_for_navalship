@@ -1,6 +1,6 @@
 // 위성 3D 모형(단위 m). +x 나아가는 쪽, -y 지구 쪽, ±z 태양전지판. 공개된 크기와 개념도에 보이는 큰 덩어리만 나타낸다.
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const canvasTex = (w, h, draw, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
 let kit = null
@@ -85,7 +85,7 @@ function x37() {
   const k = new Kit(), L = 8.9, st = [[0, 0.05, 0.05, 0.05], [0.25, 0.42, 0.3, 0.28], [0.9, 0.78, 0.62, 0.45], [1.8, 0.95, 0.92, 0.52], [3, 1.0, 1.05, 0.55], [7.2, 1.0, 1.05, 0.55], [8.4, 0.9, 0.9, 0.5], [8.9, 0.8, 0.78, 0.45]]
   const top = [], bot = [], n = 24, ring = ([d, w, t, b]) => Array.from({ length: n + 1 }, (_, i) => { const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [L / 2 - d, s >= 0 ? s ** 0.9 * t : -((-s) ** 0.45) * b, Math.sign(c) * Math.abs(c) ** (s >= 0 ? 0.75 : 0.5) * w] })
   const R = st.map(ring), quad = (o, a, b, c, d) => o.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < R.length - 1; i += 1) for (let j = 0; j < n; j += 1) { const o = j < n / 2 ? top : bot; if (o === top && i >= 4 && i < 5 && j > 3 && j < 8) continue; quad(o, R[i][j], R[i][j + 1], R[i + 1][j + 1], R[i + 1][j]) }
-  const G = (a) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(a.length / 3 * 2).fill(0), 2)); g.computeVertexNormals(); return g }
+  const G = (a) => { let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(a.length / 3 * 2).fill(0), 2)); if (a.length > 400) g = mergeVertices(g, 1e-3); g.computeVertexNormals(); return g }
   k.add('white', G(top)).add('tile', G(bot))
   const slab = (m, p, t, up = [0, 1, 0]) => { const o = [], a = p.map((q) => q.map((v, i) => v + up[i] * t)), b = p.map((q) => q.map((v, i) => v - up[i] * t)); quad(o, ...a); quad(o, ...b); for (let i = 0; i < 4; i += 1) quad(o, a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]); k.add(m, G(o)) }
   for (const s of [1, -1]) { slab('tile', [[1.2, -0.38, s * 0.9], [-3.2, -0.38, s * 0.9], [-3.2, -0.3, s * 2.27], [-1.7, -0.3, s * 2.27]], 0.07); slab('white', [[1.0, -0.3, s * 0.9], [-3.1, -0.3, s * 0.9], [-3.1, -0.22, s * 2.24], [-1.7, -0.22, s * 2.24]], 0.03); slab('white', [[-2.9, 0.6, s * 0.62], [-4.3, 0.6, s * 0.62], [-4.7, 1.95, s * 1.75], [-4.0, 1.95, s * 1.75]], 0.05, [0, 0.64, -s * 0.77]); slab('white', [[1.45, 0.98, s * 0.5], [-1.0, 0.98, s * 0.5], [-1.0, 1.3, s * 1.35], [1.45, 1.3, s * 1.35]], 0.02) }

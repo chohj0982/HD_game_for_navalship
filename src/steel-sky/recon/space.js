@@ -40,7 +40,7 @@ export function startSpace({ renderer: R, canvas, ui, quality = 1, lean = false,
   const cam = new THREE.PerspectiveCamera(36, 1, 0.01, 60), eye = { yaw: 0, pitch: 0.42, d: 4.4, to: 4.4 }, close = { yaw: 0.8, pitch: 0.34, d: 1, to: 1 }
   const trash = [], keep = (o) => (trash.push(o), o)
   // ---- 지구 ----
-  const scene = new THREE.Scene(), W = lean ? 2048 : 4096, uni = { day: { value: null }, night: { value: keep(nightTex(lean ? 1024 : 2048)) }, cloud: { value: keep(bakeClouds(R, lean ? 1024 : 2048)).texture }, sun: { value: new V(1, 0, 0) }, drift: { value: 0 }, ready: { value: 0 }, fine: { value: 0 } }
+  const scene = new THREE.Scene(), W = lean ? 2048 : 4096, uni = { day: { value: null }, night: { value: keep(nightTex(lean ? 1024 : 2048)) }, cloud: { value: keep(bakeClouds(R, lean ? 1024 : 4096)).texture }, sun: { value: new V(1, 0, 0) }, drift: { value: 0 }, ready: { value: 0 }, fine: { value: 0 } }
   const img = new Image(); let dead = false
   img.onload = () => { if (dead) return; let src = img; if (img.width > W) { src = document.createElement('canvas'); src.width = W; src.height = W / 2; src.getContext('2d').drawImage(img, 0, 0, W, W / 2) } const t = keep(new THREE.Texture(src)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; t.needsUpdate = true; uni.day.value = t; uni.ready.value = 1 }
   img.src = earthHi
@@ -48,10 +48,10 @@ export function startSpace({ renderer: R, canvas, ui, quality = 1, lean = false,
   const globe = new THREE.Mesh(keep(new THREE.SphereGeometry(1, lean ? 96 : 160, lean ? 64 : 100)), keep(new THREE.ShaderMaterial({ uniforms: uni, vertexShader: vs, fragmentShader: `uniform sampler2D day,night,cloud;uniform vec3 sun;uniform float drift,ready,fine;varying vec2 vU;varying vec3 vN,vP;
 ${NOISE}
 void main(){vec3 N=normalize(vN),E=normalize(cameraPosition-vP);float nd=dot(N,sun);vec3 c=texture2D(day,vU).rgb;if(ready<.5)c=vec3(.02,.05,.1);
-float sea=smoothstep(.0,.10,c.b-c.r);float land=1.-sea;vec3 lc=pow(c,vec3(1.35))*vec3(.92,.9,.8);float g=dot(lc,vec3(.3,.6,.1));lc=mix(vec3(g),lc,1.25);vec3 sc=mix(vec3(.004,.016,.045),vec3(.012,.07,.13),smoothstep(.25,.75,c.g));vec3 a=mix(lc,sc,sea);
-vec2 cu=vec2(vU.x+drift,vU.y);float cl=texture2D(cloud,cu).r;if(fine>.5){vec3 q=vec3(cos((vU.x-.5)*6.28318)*cos((vU.y-.5)*3.14159),sin((vU.y-.5)*3.14159),sin((vU.x-.5)*6.28318)*cos((vU.y-.5)*3.14159))*130.;float f=n3(q)*.5+n3(q*2.3)*.27+n3(q*5.1)*.15+n3(q*11.)*.08;cl=smoothstep(.06,.94,cl+(f-.5)*.95*smoothstep(0.,.35,cl));c*=.86+.28*n3(q*3.7);}float sh=texture2D(cloud,cu+vec2(.0016,-.0012)).r;
-float day=smoothstep(-.10,.22,nd),lit=max(0.,nd);vec3 H=normalize(sun+E);float sp=pow(max(0.,dot(N,H)),90.)*sea*(1.-cl);
-vec3 o=a*(1.-.55*sh*(1.-cl))*(.04+2.5*lit)*day;o+=vec3(1.,.86,.66)*sp*1.5*day;vec3 warm=mix(vec3(1.,.5,.25),vec3(1.),smoothstep(0.,.28,nd));o*=warm;
+float sea=smoothstep(.0,.10,c.b-c.r);float land=1.-sea;vec3 lc=pow(c,vec3(1.75))*vec3(.95,.92,.84);float g=dot(lc,vec3(.3,.6,.1));lc=mix(vec3(g),lc,1.25);vec3 sc=mix(vec3(.004,.016,.045),vec3(.012,.07,.13),smoothstep(.25,.75,c.g));vec3 a=mix(lc,sc,sea);
+vec2 cu=vec2(vU.x+drift,vU.y);float cl=texture2D(cloud,cu).r;if(fine>.5){vec3 q=vec3(cos((vU.x-.5)*6.28318)*cos((vU.y-.5)*3.14159),sin((vU.y-.5)*3.14159),sin((vU.x-.5)*6.28318)*cos((vU.y-.5)*3.14159))*130.;float f=n3(q)*.46+n3(q.yzx*2.3+7.)*.29+n3(q.zxy*4.9+3.)*.25;cl=smoothstep(.06,.94,cl+(f-.5)*.95*smoothstep(0.,.35,cl));c*=.86+.28*n3(q*3.7);}float sh=texture2D(cloud,cu+vec2(.0016,-.0012)).r;
+float day=smoothstep(-.10,.22,nd),lit=max(0.,nd);vec3 H=normalize(sun+E);float sp=pow(max(0.,dot(N,H)),260.)*sea*(1.-cl);
+vec3 o=a*(1.-.55*sh*(1.-cl))*(.04+2.5*lit)*day;o+=vec3(1.,.86,.66)*sp*.75*day;vec3 warm=mix(vec3(1.,.5,.25),vec3(1.),smoothstep(0.,.28,nd));o*=warm;
 o=mix(o,vec3(1.02,1.03,1.05)*(.02+2.05*pow(lit,.8))*warm*day,cl*.93);
 vec3 nl=texture2D(night,vU).rgb;o+=pow(nl,vec3(1.35))*vec3(1.5,1.12,.72)*2.2*(1.-smoothstep(-.12,.06,nd))*(1.-cl*.75);o+=(a*vec3(.05,.07,.12)+vec3(.0015,.003,.007)+cl*vec3(.010,.014,.024))*(1.-day);
 float f=pow(1.-max(0.,dot(N,E)),2.6);o+=vec3(.16,.42,1.)*f*1.15*smoothstep(-.22,.3,nd);gl_FragColor=vec4(o,1.);
@@ -83,7 +83,7 @@ void main(){vec3 E=normalize(vP-cameraPosition);float b=length(cross(cameraPosit
   const room = new THREE.Scene(), mcam = new THREE.PerspectiveCamera(36, 1, 0.05, 600), sunL = new THREE.DirectionalLight(0xfff4e2, 4.2), glow = new THREE.DirectionalLight(0x86b4ff, 0.7); glow.position.set(0, -10, 0); room.add(sunL, sunL.target, glow, new THREE.AmbientLight(0x8090b0, 0.12))
   if (quality) { sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048); sunL.shadow.bias = -0.0006; sunL.shadow.normalBias = 0.02 }
   { const es = new THREE.Scene(), g = new THREE.SphereGeometry(10, 48, 32), m = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){float e=smoothstep(-.32,-.42,p.y);vec3 c=mix(vec3(.012,.014,.02),mix(vec3(.45,.75,1.3),vec3(.25,.4,.65),smoothstep(-.4,-1.,p.y)),e);c+=vec3(9.,8.4,7.4)*smoothstep(.93,.99,dot(p,normalize(vec3(.55,.62,.55))));c+=vec3(.5,.52,.6)*smoothstep(.8,1.,dot(p,normalize(vec3(-.7,.4,-.5))));gl_FragColor=vec4(c,1.);}' }); es.add(new THREE.Mesh(g, m)); const pm = new THREE.PMREMGenerator(R); S.env = pm.fromScene(es, 0.02); pm.dispose(); g.dispose(); m.dispose(); room.environment = keep(S.env.texture) }
-  let model = null, size = { w: 1, h: 1 }, off = [0, 0]
+  let model = null, size = { w: innerWidth, h: innerHeight }, off = [0, 0]
   // ---- 화면 요소 ----
   const root = document.createElement('div'); root.className = 'space'; ui.innerHTML = ''; ui.append(root)
   const nats = [...new Set(Object.values(SATS).map((s) => s.nation))], name = (n) => (n === 'eu' ? '유럽연합' : nations[n]?.name ?? n)
@@ -109,7 +109,7 @@ void main(){vec3 E=normalize(vP-cameraPosition);float b=length(cross(cameraPosit
   function toLight() { const o = of[S.sel].o[S.one], v = []; for (let i = 0; i < 400; i += 1) { at(o, S.ms, v); const n = sky(S.ms).sun, r = Math.hypot(...v), d = (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]) / r; if (!shaded(v, n) && (r > 1.7 || d > 0.25)) break; S.ms += period(o) * 5 } S.pass = undefined }
   function setModel() { toLight(); if (model) room.remove(model); model = satModel(S.sel); room.add(model); const z = model.userData.size; S.rad = z.length() / 2; close.d = close.to = 1; S.mid = model.userData.c; const h = sunL.shadow.camera; h.left = h.bottom = -S.rad; h.right = h.top = S.rad; h.near = 0.1; h.far = S.rad * 4; h.updateProjectionMatrix() }
   function aim() { // 고른 위성이 보이는 쪽으로 카메라를 돌린다
-    const p = at(of[S.sel].o[S.one], S.ms), r = Math.hypot(...p), yaw = Math.atan2(p[2], p[0]) + 0.5; S.turn = yaw; eye.to = Math.max(3.4, Math.min(24, r * 2.5 + 1)); S.pass = undefined; S.passAt = 0
+    const p = at(of[S.sel].o[S.one], S.ms), r = Math.hypot(...p), yaw = Math.atan2(p[2], p[0]) + 0.5; S.turn = yaw; eye.to = Math.min(30, Math.max(3.4, Math.min(24, r * 2.5 + 1)) * (size.w < size.h ? 1.45 : 1)); S.pass = undefined; S.passAt = 0
   }
   function select(id) { S.sel = id; S.one = 0; if (S.near) setModel(); const c = of[id].color; ringMat.color.copy(c); coneMat.color.copy(c); trackMat.color.copy(c); aim(); drawList(); drawSheet(); list.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }
   root.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'back') return S.near ? (S.near = false, drawSheet()) : onExit(); if (b.dataset.r) { S.rate = +b.dataset.r; for (const q of root.querySelectorAll('[data-r]')) q.setAttribute('aria-pressed', q === b); sound('ui') } if (b.dataset.k) { S.kind = b.dataset.k; refilter() } if (b.dataset.id) { sound('ui'); select(b.dataset.id) } }

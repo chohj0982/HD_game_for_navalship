@@ -32,7 +32,7 @@
 .space h2{font-size:20px}.space header{gap:10px;left:calc(12px + var(--sl));right:calc(12px + var(--sr))}.space .snat{font-size:0;gap:0}.space .snat select{min-width:104px}
 .slist{left:0;right:0;width:auto;top:auto;bottom:calc(38% + 8px + var(--sb));gap:6px;padding:0 calc(12px + var(--sr)) 0 calc(12px + var(--sl))}
 .slist .kinds,.slist .rows{flex-flow:row nowrap;overflow-x:auto;overflow-y:hidden;margin:0 -12px;padding:0 12px;scrollbar-width:none}
-.slist .kinds button{flex:none;min-height:44px}.slist .rows span{display:none}
+.slist .kinds button{flex:none;min-height:44px}.slist .rows button{width:auto}.slist .rows span{display:none}
 .ssheet{left:0;right:0;width:auto;top:auto;bottom:0;height:38%;max-height:none;border-width:1px 0 0;border-radius:0;padding:14px calc(16px + var(--sr)) calc(20px + var(--sb)) calc(16px + var(--sl))}
 .ssheet .live{grid-template-columns:repeat(4,auto)}.ssheet .live dd{font-size:14.5px}
 .stime{bottom:auto;top:calc(66px + var(--st));flex-wrap:wrap;justify-content:center;width:100%}.stime output{margin:0;width:100%;text-align:center}
@@ -42,3 +42,6 @@
 .ssheet{top:calc(58px + var(--st));max-height:calc(100% - 66px);width:256px}.stime{bottom:calc(8px + var(--sb));left:calc(50% - 30px)}.stime output{display:none}
 }
 @media(prefers-reduced-motion:reduce){.space *{transition:none}}
+/* 전투 화면: 좁은 화면에서 '정찰위성' 단추가 한 줄을 더 쓰므로 부대 묶음을 그만큼 올린다 */
+.sats .ew{margin:0}
+@media(max-width:700px){.hud:has(#sat) .grps{bottom:calc(284px + var(--sb))}.hud:has(#sat) .info{bottom:calc(330px + var(--sb))}}
