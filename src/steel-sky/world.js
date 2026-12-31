@@ -15,6 +15,7 @@ import { cfg } from './settings.js'
 import { rumble } from './pad.js'
 import { swell } from './ocean.js'
 import { Ruin } from './ruin.js'
+import { armLook, launch, tracer, ease, fly, hit as strike, collide, underwater } from './arms.js'
 
 export const UNIT_SCALE = 1.55 // 전장에서 잘 보이도록 차량과 기체를 조금 키운다
 const SIDE = [new THREE.Color(0x3aa0ff), new THREE.Color(0xff4b3a), new THREE.Color(0xe8e2d0)]
@@ -23,6 +24,10 @@ const mix = (a, b, t) => a + (b - a) * t
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a }
 
 function missileGeo(len, r) { const b = new Bag(true); store(b, 0, 0, 0, len, r, { mid: true, fins: 0.9, band: false }); return b.build() }
+
+/** 직격탄이 빗나가 땅에 떨어지거나 장갑 없는 표적을 맞힐 때 쓰는 고폭 명중 */
+const HE = { kind: 'shell', hit: 'he', size: 1.1, tracer: [9, 3, 1] }
+const slant = (k) => (['arc', 'rocket', 'bomb', 'tbm', 'cruise'].includes(k) ? -0.8 : -0.05)
 
 export class World {
   constructor(renderer, { q = 2 } = {}) {
@@ -276,6 +281,7 @@ export class World {
 
   /** 무기가 나가는 위치와 방향. 모델에 적어 둔 발사구(ports), 기관총 받침(mgs), 무장창·날개 걸이(rails), 함정 발사관을 쓴다 */
   muzzle(v, n = 0, w = 0, s = null) {
+    if (v.u.d.weapons[w].like >= 0) w = v.u.d.weapons[w].like
     const m = v.m, u = v.u, q = u.d.weapons[w]
     m.root.updateWorldMatrix(true, true)
     const p = V(), d = V()
@@ -335,47 +341,46 @@ export class World {
         const tx = s.tx, ty = s.ty + (s.guided ? 0 : 2.2), tz = s.tz
         const D = Math.hypot(tx - p.x, ty - p.y, tz - p.z)
         const dir = V().set((tx - p.x) / D, (ty - p.y) / D, (tz - p.z) / D)
-        if (s.kind === 'shell') {
-          if (show) { fx.muzzle(p, d, v.m.ship ? 1.9 : 1.5); fx.light(p.x, p.y, p.z, 2600, 0.12); v.rec = 0.6; if (!v.m.ship) for (let i = 0; i < 6; i += 1) fx.dust(v.x + d.x * 7 + (Math.random() - 0.5) * 8, v.y, v.z + d.z * 7 + (Math.random() - 0.5) * 8, 1.4, this.snow ? [0.8, 0.83, 0.88] : undefined) }
-          fx.streak({ x: p.x, y: p.y, z: p.z, dx: dir.x, dy: dir.y, dz: dir.z, D, t: 0, T: s.T, len: 26, w: 0.24, c: [9, 4.2, 1.6] })
-          hear?.('shell', p)
-        } else if (s.kind === 'gun') {
-          if (show && Math.random() < 0.7) { fx.flash(p.x, p.y, p.z, 2.4); if (Math.random() < 0.3) fx.add(p.x, p.y, p.z, { s0: 0.8, s1: 3.2, life: 0.8, c: [0.6, 0.6, 0.6], a: 0.25, tile: 1 }) }
-          fx.streak({ x: p.x, y: p.y, z: p.z, dx: dir.x, dy: dir.y, dz: dir.z, D, t: 0, T: Math.max(0.05, s.T), len: 11, w: 0.13, c: s.side ? [2.2, 7, 2.6] : [8, 3.6, 1.2] })
-          if (e.n % 3 === 0) hear?.('gun', p)
+        const a = armLook(s.q, this.flagOf(v.u) ?? v.u.d.nation)
+        const at = { k: v.m.ship && (s.kind === 'shell') ? 1.5 : 1, ground: v.u.air || v.m.ship ? null : v.y, base: v, snow: this.snow, air: v.u.air, n: e.n }
+        if (s.kind === 'shell' || s.kind === 'gun') {
+          if (show) launch(fx, a, p, d, at)
+          if (s.kind === 'shell') v.rec = 0.6
+          tracer(fx, a, p, dir, D, s.T, e.n)
+          if (s.kind === 'shell') hear?.('shell', p); else if (e.n % 3 === 0) hear?.('gun', p)
         } else {
-          const guided = s.guided
           const big = s.kind === 'sam' || s.kind === 'rocket' || s.kind === 'bomb'
           const o = new THREE.Mesh(s.kind === 'arc' ? this.msl.shell : s.kind === 'tbm' ? this.msl.tbm : s.kind === 'torp' ? this.msl.torp : s.kind === 'asm' || s.kind === 'cruise' ? this.msl.asm : big ? this.msl.big : this.msl.small, this.msl.mat)
           o.scale.setScalar(s.kind === 'arc' ? 1.4 : 1.7); o.castShadow = true
           this.scene.add(o)
-          this.missiles.set(s.id, { o, s, p0: p.clone(), d0: d.clone(), last: p.clone(), acc: 0, vertical: vertical ?? v.m.model.vertical, show, v, seed: Math.random() * 6 })
-          if (s.kind === 'arc') { if (show) { fx.muzzle(p, d, 2); v.rec = 0.9; fx.light(p.x, p.y, p.z, 3600, 0.14); for (let i = 0; i < 9; i += 1) fx.dust(v.x + (Math.random() - 0.5) * 14, v.y, v.z + (Math.random() - 0.5) * 14, 1.6, this.snow ? [0.8, 0.83, 0.88] : undefined) } hear?.('arc', p) } else if (s.kind === 'torp') { if (show) for (let i = 0; i < 14; i += 1) fx.add(p.x + d.x * i * 0.6, 0.5, p.z + d.z * i * 0.6, { vx: d.x * 5 + (Math.random() - 0.5) * 4, vy: 2 + Math.random() * 4, vz: d.z * 5 + (Math.random() - 0.5) * 4, g: -6, s0: 1.2, s1: 5, life: 1.4, c: [0.86, 0.91, 0.94], a: 0.55, tile: 1 }); hear?.('rocket', p) } else if (s.kind !== 'bomb') {
-            if (s.q.cold) { // 콜드론치: 기포와 물기둥만 먼저
-              if (show) { fx.splash(p.x, p.z, 0.7); for (let i = 0; i < 30; i += 1) { const a = Math.random() * 6.28, r = Math.random() * 7; fx.add(p.x + Math.cos(a) * r, 0.4, p.z + Math.sin(a) * r, { vx: Math.cos(a) * 2, vy: 0.4 + Math.random(), vz: Math.sin(a) * 2, s0: 2, s1: 9, life: 5 + Math.random() * 3, c: [0.86, 0.93, 0.95], a: 0.5, tile: 1 }) } }
-              hear?.('dirt', p); continue
-            }
-            if (show && (s.kind === 'tbm' || vertical)) this.launchSmoke(p, s.kind === 'tbm' ? 2.2 : 1)
-            if (show) { fx.flash(p.x, p.y, p.z, 7); const b = v.u.air ? 3 : 14; for (let i = 0; i < b; i += 1) fx.add(p.x - d.x * 3, p.y - d.y * 3, p.z - d.z * 3, { vx: -d.x * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, vy: Math.random() * 3, vz: -d.z * (6 + Math.random() * 14) + (Math.random() - 0.5) * 9, drag: 1.6, s0: 2, s1: 9, life: 2 + Math.random() * 2, c: [0.86, 0.85, 0.83], a: 0.45, tile: 1 }) }
-            hear?.(guided ? 'missile' : 'rocket', p)
-          }
+          this.missiles.set(s.id, { o, s, a, p0: p.clone(), d0: d.clone(), last: p.clone(), acc: 0, vertical: vertical ?? v.m.model.vertical, show, v, seed: Math.random() * 6 })
+          if (show) launch(fx, a, p, d, at)
+          if (s.kind === 'arc') { v.rec = 0.9; hear?.('arc', p) } else if (s.kind !== 'bomb') hear?.(a.muzzle === 'capsule' || a.muzzle === 'cold' ? 'dirt' : s.kind === 'torp' || !s.guided ? 'rocket' : 'missile', p)
         }
       } else if (e.k === 'land') {
         const m = this.missiles.get(e.s)
         if (m) { this.scene.remove(m.o); this.missiles.delete(e.s) }
         const y = e.air ? e.y : sim.map.surf(e.x, e.z)
         const at = { x: e.x, y, z: e.z }
-        if (e.int) { if (e.kind !== 'gun') fx.explode(e.x, e.y, e.z, 0.35, { air: true }); continue }
-        if (e.water && !e.air && !e.sea) { const k = { gun: 0.25, shell: 0.8, arc: 1.2, rocket: 1.2, bomb: 2, torp: 2.4 }[e.kind] ?? 1.4; if (e.kind !== 'gun' || Math.random() < 0.5) fx.splash(e.x, e.z, k); if (e.kind !== 'gun') hear?.('dirt', at); continue }
-        if (e.sea && e.kind !== 'gun') { this.hitShip(e, hear); continue }
-        if (e.kind === 'gun') { if (Math.random() < 0.6) { if (e.hit && !e.air) fx.flash(e.x, y + 2.5, e.z, 2.6); else if (!e.air) fx.impact(e.x, y, e.z, 0.35, this.snow) } } else if (e.kind === 'shell') { if (e.hit) { fx.explode(e.x, y + 2, e.z, 0.42, { snow: this.snow }); hear?.('hit', at) } else { fx.impact(e.x, y, e.z, 1.1, this.snow); this.scenery.scorch(e.x, e.z, 7, 0.5); hear?.('dirt', at) } } else {
-          const k = { arc: 1.05, rocket: 1.25, bomb: 1.9, atgm: 0.7, agm: 0.95, tbm: 3.1, cruise: 2.2, sam: 0.8, aam: 0.75 }[e.kind] ?? 1
-          if (e.air || e.y > y + 20) { if (e.hit) fx.explode(e.x, e.y, e.z, k, { air: true }); else fx.explode(e.x + (Math.random() - 0.5) * 30, e.y + 10, e.z + (Math.random() - 0.5) * 30, k * 0.6, { air: true }) } else { fx.explode(e.x, y, e.z, k, { snow: this.snow }); this.scenery.scorch(e.x, e.z, 9 + k * 9, 0.85) }
-          this.bump(at, k); hear?.('boom', at)
+        const shooter = this.units.get(e.uid)?.u, a = m?.a ?? armLook(e.q, shooter ? this.flagOf(shooter) ?? shooter.d.nation : 'us')
+        const from = shooter ?? { x: e.x - 1, z: e.z }, L = Math.hypot(e.x - from.x, e.z - from.z) || 1, d = { x: (e.x - from.x) / L, y: slant(e.kind), z: (e.z - from.z) / L }
+        if (e.int) { if (e.kind !== 'gun') collide(fx, a, e.x, e.y, e.z, 0.6, d, true); continue }
+        if (e.kind === 'torp') { underwater(fx, e.x, e.z, (e.sea ? 2.1 : 1) * a.size); if (e.sea) this.bump({ x: e.x, y: 4, z: e.z }, 2.6); hear?.('boom', at); continue }
+        if (e.water && !e.air && !e.sea) { const k = { gun: 0.25, shell: 0.8, arc: 1.2, rocket: 1.2, bomb: 2 }[e.kind] ?? 1.4; if (e.kind !== 'gun' || Math.random() < 0.5) fx.splash(e.x, e.z, k * (e.kind === 'gun' ? 0.6 + a.size * 0.5 : 1)); if (e.kind !== 'gun') hear?.('dirt', at); continue }
+        if (e.sea && e.kind !== 'gun') { this.hitShip(e, hear, a, d); continue }
+        const on = !e.hit ? null : e.air ? 'air' : e.sea ? 'ship' : ['tank', 'ifv', 'spg'].includes(e.tc) ? 'armor' : 'soft'
+        if (e.kind === 'gun') { if (!e.air || e.hit) strike(fx, a, { ...at, y: e.sea ? 5 + Math.random() * 5 : y, on, d, snow: this.snow }); continue }
+        if (e.air || e.y > y + 20) { const o = e.hit ? 0 : 15; collide(fx, a, e.x + (Math.random() - 0.5) * 2 * o, e.y + o * 0.6, e.z + (Math.random() - 0.5) * 2 * o, 1, d, !e.hit) } else {
+          strike(fx, a.hit === 'apfsds' && on === 'soft' ? HE : a.hit === 'frag' || a.hit === 'kinetic' ? HE : a, { ...at, on, d, snow: this.snow })
+          const r = { shell: a.hit === 'apfsds' ? 4 : 9, arc: 19, rocket: 20, bomb: 27, atgm: 12, agm: 16, tbm: 38, cruise: 29 }[e.kind] ?? 14
+          if (!(on === 'armor' && e.kind === 'shell')) this.scenery.scorch(e.x, e.z, r, 0.85)
         }
+        this.bump(at, { arc: 1.05, rocket: 1.25, bomb: 2.1, shell: 0.35, atgm: 0.7, agm: 1, tbm: 3.4, cruise: 2.3, sam: 0.7, aam: 0.6 }[e.kind] ?? 1)
+        hear?.(e.kind === 'shell' ? (e.hit ? 'hit' : 'dirt') : 'boom', at)
       } else if (e.k === 'intercept') {
+        const by = this.missiles.get(e.by), a = by?.a ?? armLook(e.q), t = by ? V().set(1, 0, 0).applyQuaternion(by.o.quaternion) : undefined
         for (const id of [e.s, e.by]) { const m = this.missiles.get(id); if (m) { this.scene.remove(m.o); this.missiles.delete(id) } }
-        fx.explode(e.x, e.y, e.z, e.kind === 'tbm' ? 2.1 : 1.1, { air: true }); fx.sparks(e.x, e.y, e.z, e.kind === 'tbm' ? 26 : 12, 34)
+        if (e.gun) fx.explode(e.x, e.y, e.z, 1.1, { air: true }); else { collide(fx, a, e.x, e.y, e.z, e.kind === 'tbm' ? 1.6 : 1, t); if (a.hit !== 'kinetic') fx.explode(e.x, e.y, e.z, e.kind === 'tbm' ? 1.7 : 1, { air: true }) }
         hear?.('boom', { x: e.x, y: e.y, z: e.z })
       } else if (e.k === 'kill') this.kill(e, hear)
       else if (e.k === 'flare') { const v = this.units.get(e.u); if (v) for (let i = 0; i < 7; i += 1) { const a = Math.random() * 6.28; fx.add(v.x, v.y - 1, v.z, { vx: Math.cos(a) * 14, vy: -3 - Math.random() * 6, vz: Math.sin(a) * 14, g: -5, drag: 0.6, s0: 3.2, s1: 1.4, life: 2.1, tile: 3, add: 1, c: [9, 7, 4.6], a: 1 }); fx.add(v.x, v.y, v.z, { vx: Math.cos(a) * 12, vy: -3, vz: Math.sin(a) * 12, drag: 0.8, s0: 1, s1: 6, life: 2.6, c: [0.9, 0.9, 0.92], a: 0.4, tile: 1 }) } } else if (e.k === 'cap') hear?.(e.side ? 'lost' : 'cap', null)
@@ -385,17 +390,15 @@ export class World {
   /** 수직 발사·탄도탄 발사 연기 */
   launchSmoke(p, k) { const fx = this.fx; fx.light(p.x, p.y + 4, p.z, 5200 * k, 0.5); for (let i = 0; i < 16; i += 1) { const a = Math.random() * 6.28, v = (3 + Math.random() * 9) * k; fx.add(p.x, p.y, p.z, { vx: Math.cos(a) * v, vy: 1 + Math.random() * 3, vz: Math.sin(a) * v, drag: 1.5, s0: 2 * k, s1: (9 + Math.random() * 6) * k, life: 2.4 + Math.random() * 1.8, c: [0.9, 0.89, 0.87], a: 0.55, tile: i % 2 }) } }
 
-  /** 함정 피격: 미사일은 옆구리에서 불덩이, 어뢰는 물기둥 */
-  hitShip(e, hear) {
+  /** 함정 피격: 옆구리에서 불덩이(어뢰는 arms.underwater) */
+  hitShip(e, hear, a, d) {
     const v = this.units.get(e.tid), fx = this.fx
-    if (e.kind === 'torp') { fx.splash(e.x, e.z, 5.2); this.bump({ x: e.x, y: 4, z: e.z }, 2.6) } else {
-      const L = v ? v.m.length * 0.36 : 30, o = (Math.random() - 0.5) * L * 2, h = v?.u.h ?? 0, y = 5 + Math.random() * 7, k = { asm: 2, agm: 1.4, bomb: 1.9, shell: 0.75, atgm: 0.8 }[e.kind] ?? 1
-      const x = e.x + Math.cos(h) * o, z = e.z + Math.sin(h) * o
-      fx.explode(x, y, z, k, { air: true }); fx.sparks(x, y, z, 10 * k, 24)
-      if (v && k > 1) v.hurtAt = [o, y, 0]
-      if (k > 1.2) fx.splash(x, z, 1.2)
-      this.bump({ x, y, z }, k)
-    }
+    const L = v ? v.m.length * 0.36 : 30, o = (Math.random() - 0.5) * L * 2, h = v?.u.h ?? 0, y = 5 + Math.random() * 7, k = { asm: 2, agm: 1.4, bomb: 1.9, tbm: 2.6 }[e.kind] ?? 1
+    const x = e.x + Math.cos(h) * o, z = e.z + Math.sin(h) * o
+    strike(fx, a.hit === 'apfsds' ? HE : a, { x, y, z, on: 'ship', d })
+    if (v && k > 1) v.hurtAt = [o, y, 0]
+    if (k > 1.2) fx.splash(x, z, 1.2)
+    this.bump({ x, y, z }, k)
     hear?.('boom', { x: e.x, y: 0, z: e.z })
   }
 
@@ -453,7 +456,7 @@ export class World {
         else if (m.vertical) { const l = Math.sin(Math.min(1, q * 1.15) * Math.PI) ** 0.8; const e = q * q * (3 - 2 * q); return [mix(m.p0.x, s.tx, e), mix(m.p0.y, s.ty, q) + l * (55 + D * 0.12), mix(m.p0.z, s.tz, e)] } else { const w = Math.sin(q * Math.PI); y += w * (s.kind === 'agm' ? 6 : s.kind === 'atgm' ? 9 + D * 0.03 : D * 0.05); return [x + Math.sin(q * 9 + m.seed) * w * 1.5, y, z + Math.cos(q * 8 + m.seed) * w * 1.5] }
         return [x, y, z]
       }
-      const a = at(k), b = at(Math.min(1, k + 0.012)), c = at(Math.max(0, k - 0.012))
+      const kk = s.q.cold ? k : ease(m.a, k, s.T), a = at(kk), b = at(Math.min(1, kk + 0.012)), c = at(Math.max(0, kk - 0.012))
       p.set(a[0], a[1], a[2])
       m.o.quaternion.setFromUnitVectors((this._x ??= V().set(1, 0, 0)), (this._t ??= V()).set(b[0] - c[0], b[1] - c[1], b[2] - c[2]).normalize())
       const vis = m.show || p.distanceTo(this.camera.position) < 500
@@ -466,12 +469,7 @@ export class World {
           continue
         }
         if (s.q.cold && !m.lit) { m.lit = true; this.launchSmoke(p, 2.4); fx.flash(p.x, p.y - 7, p.z, 11); fx.splash(p.x, p.z, 1.8); this.hear?.('missile', p) }
-        if (s.kind === 'tbm' && k > 0.55) { m.last.copy(p); fx.flame(p.x, p.y, p.z, 3.4 * k); continue }
-        const L = p.distanceTo(m.last), step = this.high ? 3.2 : 8
-        const t = this._t
-        fx.flame(p.x - t.x * 4.2, p.y - t.y * 4.2, p.z - t.z * 4.2, 1.6)
-        const n = Math.min(24, Math.floor((L + m.acc) / step)); m.acc = (L + m.acc) - n * step
-        for (let i = 0; i < n; i += 1) { const q = (i + 0.5) / Math.max(1, n); fx.trail(mix(m.last.x, p.x, q) - t.x * 4, mix(m.last.y, p.y, q) - t.y * 4, mix(m.last.z, p.z, q) - t.z * 4, s.kind === 'tbm' ? 3 : s.kind === 'rocket' || s.kind === 'sam' ? 1.25 : 0.85, s.kind === 'rocket' || s.kind === 'tbm' ? 4 : s.kind === 'asm' ? 1.6 : 2.8) }
+        fly(fx, m.a, m, p, this._t, k, s.T, this.high ? 3.2 : 8); continue
       }
       m.last.copy(p)
     }

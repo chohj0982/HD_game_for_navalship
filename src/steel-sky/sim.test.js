@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { UNITS, IDS, NATIONS, CLASSES, PRESETS, FOE_DECKS, OPS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Sim, report, TICK } from './sim.js'
+import { armed, canLoad, counts, racks, style, used, STYLES } from './loadout.js'
+import { armLook } from './arms.js'
 
 const mk = (op, o = {}) => new Sim({ op, deck: PRESETS.kor.ids, foeDeck: FOE_DECKS.east.ids, seed: 3, ...o })
 const run = (sim, secs, each) => { for (let i = 0; i < secs / TICK && !sim.over; i += 1) { sim.step(); each?.(i); sim.events = [] } }
@@ -148,4 +150,24 @@ test('모든 무기가 실제로 발사되고, 맞으면 피해를 준다', () =
     if (!ok) bad.push(`${id}/${w.name}`)
   })
   assert.deepEqual(bad, [])
+})
+
+test('무장 편성: 칸을 넘지 않고, 바꾼 무장이 전투에 나온다', () => {
+  for (const id of IDS) for (const k of Object.keys(STYLES)) { const s = style(id, k); if (s === undefined) continue; const n = counts(id, s); for (const r of racks(id).racks) assert.ok(used(r, n) <= r.cap + 1e-6, `${id} ${k}`) }
+  assert.ok(canLoad('f15k') && canLoad('sejong') && canLoad('k2') && canLoad('dosan'))
+  const d = armed('f15k', style('f15k', 'ship'))
+  assert.ok(d.weapons.find((q) => q.name.includes('하푼')).ammo > 0)
+  assert.equal(armed('f15k', null), UNITS.f15k)
+  // 고폭탄만 실은 전차는 전차 정면을 거의 못 뚫지만 계속 싸울 수 있다
+  const sim = new Sim({ op: 'first', deck: ['k2'], foeDeck: ['t90m'], seed: 3, arms: [{ k2: armed('k2', { 0: 0, 2: 40 }) }, {}] })
+  const u = sim.spawn(0, 'k2', 0, 0, 0)
+  assert.equal(u.w[0].ammo, 0); assert.equal(u.w[2].ammo, 40)
+  const f = new Sim({ op: 'first', deck: ['k2'], foeDeck: ['t90m'], seed: 3, arms: [{ k2: armed('k2', { 0: 20, 2: 20 }) }, {}] })
+  const a = f.spawn(0, 'k2', -60, 0, 0); f.spawn(1, 'bmp3', 200, 0, Math.PI); f.spawn(1, 't90m', 230, 60, Math.PI)
+  let n = 0; for (let i = 0; i < 20 / TICK; i += 1) { f.step(); n += f.events.filter((e) => e.k === 'fire' && e.u === a.id && e.kind === 'shell').length; f.events.length = 0 }
+  assert.ok(n > 0 && n <= 6, `포신 하나로 20초에 ${n}발`)
+})
+
+test('무기 효과: 모든 무기에 발사와 명중 모습이 있다', () => {
+  for (const id of IDS) for (const q of racks(id).all) { const a = armLook(q, UNITS[id].nation); assert.ok(a.muzzle && a.hit && a.size > 0, `${id} ${q.name}`); assert.ok(a.trail || ['shell', 'gun', 'arc', 'bomb', 'torp'].includes(q.kind), q.name) }
 })

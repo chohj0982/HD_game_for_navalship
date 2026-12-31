@@ -13,7 +13,7 @@ function puffAtlas() {
     const u = x / S * 2 - 1, v = y / S * 2 - 1, d = Math.hypot(u, v)
     const n = f(x / 38, y / 38, t * 5 + 1), n2 = f(x / 38 + 0.35, y / 38 - 0.7, t * 5 + 1)
     let a, l
-    if (t < 2) { a = Math.max(0, Math.min(1, (1 - d) * 2.1 + (n - 0.5) * 2.4 - 0.25)) * (t ? 0.72 : 1); l = 0.62 + (n2 - n) * 3.2 - v * 0.24 } else if (t === 2) { a = Math.max(0, Math.min(1, (1 - d) * 1.9 + (n - 0.55) * 3)); l = Math.min(1, a * 0.75 + n * 0.5) } else { a = Math.max(0, 1 - d) ** 2.4; l = 1 }
+    if (t < 2) { a = Math.max(0, Math.min(1, (1 - d) * 2.1 + (n - 0.5) * 2.4 - 0.25)) * (t ? 0.72 : 1); l = (t ? 0.74 : 0.62) + (n2 - n) * (t ? 0.8 : 1.4) - v * (t ? 0.16 : 0.26) - u * 0.08 + (n - 0.5) * 0.25 } else if (t === 2) { a = Math.max(0, Math.min(1, (1 - d) * 1.9 + (n - 0.55) * 3)); l = Math.min(1, a * 0.75 + n * 0.5) } else { a = Math.max(0, 1 - d) ** 2.4; l = 1 }
     a *= Math.min(1, Math.max(0, (1 - d) * 5))
     const k = ((y + (t > 1 ? S : 0)) * S * 2 + x + (t % 2 ? S : 0)) * 4
     im.data[k] = im.data[k + 1] = im.data[k + 2] = Math.max(0, Math.min(1, l)) * 255; im.data[k + 3] = a * 255
@@ -109,6 +109,12 @@ export class Fx {
     if (Math.random() < 0.35) this.sparks(x, y + 2, z, 1, 20 * k)
   }
 
+  /** 압력파: 얇은 수증기 막이 반구로 퍼진다 */
+  shock(x, y, z, k = 1) {
+    this.shockMat ??= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { o: { value: 0 } }, vertexShader: 'varying float f; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); f=1.-abs(dot(normalize(normalMatrix*normal),normalize(p.xyz))); gl_Position=projectionMatrix*p; }', fragmentShader: 'varying float f; uniform float o; void main(){ gl_FragColor=vec4(vec3(.9,.95,1.)*pow(f,5.)*o,1.); }' })
+    const m = new THREE.Mesh(this.domeGeo ??= new THREE.SphereGeometry(1, 28, 14, 0, 6.2832, 0, 1.5708), this.shockMat.clone()); m.position.set(x, y, z); m.renderOrder = 19; this.scene.add(m); this.rings.push({ m, t: 0, k: k * 1.25, dome: true })
+  }
+
   debris(x, y, z, n, v) { for (let i = 0; i < n && this.ch.length < 260; i += 1) { const a = Math.random() * 6.28; this.ch.push({ x, y, z, vx: Math.cos(a) * v * Math.random(), vy: v * (0.5 + Math.random() * 0.8), vz: Math.sin(a) * v * Math.random(), s: 0.2 + Math.random() * 0.5, r: Math.random() * 6, t: 0 }) } }
   streak(o) { if (this.st.length < 260) this.st.push(o) }
 
@@ -154,7 +160,7 @@ export class Fx {
     this.ch.forEach((q, i) => { M.compose(v.set(q.x, q.y, q.z), Q.setFromAxisAngle(X, q.r + q.t * 9 * Math.exp(-q.t)), s.set(1.5, 0.28, 0.85).multiplyScalar(q.s * Math.min(1, 4 - q.t))); this.chunks.setMatrixAt(i, M) })
     this.chunks.count = this.ch.length; this.chunks.instanceMatrix.needsUpdate = true
     for (const l of this.lights) { l.t += dt; l.l.intensity = l.t < l.d ? l.p * (1 - l.t / l.d) ** 2 : 0 }
-    this.rings = this.rings.filter((r) => { r.t += dt; const k = r.t / 0.4; r.m.scale.setScalar(r.k * (2 + k * 34)); r.m.material.opacity = 0.32 * (1 - k); if (k >= 1) { this.scene.remove(r.m); r.m.material.dispose(); return false } return true })
+    this.rings = this.rings.filter((r) => { r.t += dt; const k = r.t / 0.4; r.m.scale.setScalar(r.k * (2 + k * 34)); if (r.dome) r.m.material.uniforms.o.value = 0.5 * (1 - k) ** 1.5; else r.m.material.opacity = 0.32 * (1 - k); if (k >= 1) { this.scene.remove(r.m); r.m.material.dispose(); return false } return true })
   }
 
   dispose() { this.scene.remove(this.mesh, this.streaks, this.chunks); for (const l of this.lights) this.scene.remove(l.l); this.mat.uniforms.t.value.dispose(); this.mat.dispose(); this.mesh.geometry.dispose() }

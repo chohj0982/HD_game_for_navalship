@@ -26,7 +26,7 @@ export class Ruin {
     }
     for (const q of out) q.g.traverse((o) => {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return
-      if (!q.mats.has(o.material)) { const src = o.material, m = src.clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.clippingPlanes = [q.plane]; m.clipShadows = true; m.side = THREE.DoubleSide; q.mats.set(src, m) }
+      if (!q.mats.has(o.material)) { const src = o.material, m = src.clone(); m.defines = { ...src.defines }; m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; m.clippingPlanes = [q.plane]; m.clipShadows = true; m.side = THREE.DoubleSide; q.mats.set(src, m) }
       o.material = q.mats.get(o.material)
     })
     this.pieces.push(out[1].g)

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { Studio } from './studio.js'
 import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
+import { armed, canLoad, counts, racks, style, used, STYLES } from './loadout.js'
 import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Hud } from './hud.js'
 import { startFlight, FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings } from './flight/index.js'
@@ -20,7 +21,7 @@ const touch = matchMedia('(pointer:coarse)').matches
 
 // ---- 저장 ----
 const KEY = 'steel-sky-v1'
-const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false }
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', seen: false, loads: {} }
 try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
 save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
 if (!OPS[save.op]) save.op = 'first'
@@ -216,7 +217,7 @@ const screens = {
       <div class="deck" ${op.nations ? 'hidden' : ''}><h3>내 부대 <em>${save.deck.length}/${DECK_MAX}</em></h3><p>${tip}</p>
         <div class="pre">${Object.entries(PRESETS).map(([k, p]) => `<button data-pre="${k}" aria-pressed="${p.ids.join() === save.deck.join()}">${p.name}</button>`).join('')}</div>
         ${Object.entries(CLASSES).filter(([, c]) => c.dom !== 'sea').map(([k, c]) => `<div class="group"><h4><img alt="" src="${classIcon(k)}">${c.name}</h4><div>${IDS.filter((id) => UNITS[id].cls === k).map((id) => `<button class="card" data-id="${id}" aria-pressed="${save.deck.includes(id)}" title="${c.tip}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(k)}"><b>${UNITS[id].name}</b><em>${UNITS[id].cost}</em></button>`).join('')}</div></div>`).join('')}
-      </div></section>`
+      </div>${arming(op.nations ? army.ids : save.deck)}</section>`
     $('#back').onclick = () => { sfx('ui'); go('title') }
     $('#foe').value = save.foe; $('#foe').onchange = (e) => { save.foe = e.target.value; keep() }
     if (op.nations) for (const k of ['mine', 'rival']) $(`#${k}`).onchange = (e) => { save[k] = e.target.value; again() }
@@ -232,8 +233,32 @@ const screens = {
       else return toast(`부대는 ${DECK_MAX}종까지예요. 하나를 빼고 다시 골라 주세요.`)
       sfx('ui'); again()
     })
+    $('.arming')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      const id = loadId
+      if (b.dataset.arm) loadId = b.dataset.arm
+      else if (b.dataset.style) { const s = style(id, b.dataset.style); if (s) save.loads[id] = s; else delete save.loads[id] }
+      else if (b.dataset.i) { const n = counts(id, save.loads[id]), i = Number(b.dataset.i); n[i] = Math.max(0, n[i] + Number(b.dataset.d)); save.loads[id] = Object.fromEntries(racks(id).racks.flatMap((r) => r.items.map((it) => [it.i, n[it.i]]))) }
+      const key = Object.entries(b.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join('')
+      const sx = $('.who').scrollLeft; sfx('ui'); again(); $('.who').scrollLeft = sx; $(`.arming button${key}`)?.focus({ preventScroll: true })
+    })
     $('#start').onclick = () => { sfx('call'); battle() }
   },
+}
+
+// ---- 무장 편성 ----
+let loadId = null
+function arming(ids) {
+  const list = ids.filter(canLoad)
+  if (!list.length) return ''
+  if (!list.includes(loadId)) loadId = list.find((id) => UNITS[id].cls === 'fighter') ?? list[0]
+  const id = loadId, n = counts(id, save.loads[id]), rk = racks(id).racks
+  const aim = (q) => [['G', '지상'], ['A', '공중'], ['S', '함정'], ['U', '잠수함'], ['B', '탄도탄']].filter(([k]) => q.t.includes(k)).map(([, v]) => v).join('·')
+  return `<div class="arming"><h3>무장 편성</h3><p>무기 종류와 수량을 직접 정해요. 칸을 비운 비행기는 그만큼 더 오래 떠 있어요.</p>
+    <div class="who" role="group" aria-label="무장을 바꿀 부대">${list.map((k) => `<button data-arm="${k}" aria-pressed="${k === id}">${UNITS[k].name}${save.loads[k] ? '<i>변경</i>' : ''}</button>`).join('')}</div>
+    <div class="rackbox"><div class="pre" role="group" aria-label="빠른 편성">${Object.entries(STYLES).filter(([k]) => k === 'base' || style(id, k)).map(([k, v]) => `<button data-style="${k}" ${k === 'base' ? `aria-pressed="${!save.loads[id]}"` : ''}>${v}</button>`).join('')}</div>
+    ${rk.map((r) => { const u = used(r, n), f = r.cap - u + 1e-6; return `<div class="rack"><h4>${r.label}<em>${Math.round(u)}/${r.cap}칸</em></h4><div class="fill"><i style="width:${Math.min(100, u / r.cap * 100)}%"></i></div>
+      ${r.items.map((it) => `<div class="arm"><b>${it.q.name}</b><span>${aim(it.q)}${it.slot > 1 ? ` · 한 발에 ${it.slot}칸` : ''}</span><button data-i="${it.i}" data-d="${-it.step}" aria-label="${it.q.name} 줄이기" ${n[it.i] ? '' : 'disabled'}>−</button><output>${n[it.i]}</output><button data-i="${it.i}" data-d="${it.step}" aria-label="${it.q.name} 늘리기" ${it.slot * it.step <= f ? '' : 'disabled'}>+</button></div>`).join('')}</div>` }).join('')}</div></div>`
 }
 
 function toast(text) { const t = document.createElement('p'); t.className = 'toast'; t.role = 'status'; t.textContent = text; document.body.append(t); setTimeout(() => t.remove(), 2600) }
@@ -266,7 +291,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   hud?.dispose(); hud = null
   if (!world || world.q !== cfg.q) { world?.clear(); world = new World(renderer, { q: cfg.q }) }
   world.nations = op.nations ? [save.mine, save.rival] : null
-  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy })
+  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy, arms: [Object.fromEntries(Object.entries(save.loads).filter(([id]) => UNITS[id]).map(([id, sel]) => [id, armed(id, sel)])), {}] })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 설정에서 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
   mode = 'battle'; go('battle')

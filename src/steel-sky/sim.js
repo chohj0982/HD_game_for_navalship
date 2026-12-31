@@ -9,7 +9,7 @@ const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI)
 const turnTo = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Math.min(m, d)) }
 
 export class Sim {
-  constructor({ op, deck, foeDeck, seed = 1, easy = false }) {
+  constructor({ op, deck, foeDeck, seed = 1, easy = false, arms = [{}, {}] }) {
     this.op = { ...OPS[op], id: op }
     this.map = new Terrain(this.op.seed, this.op.zones, this.op.sea ?? null)
     this.nav = {}
@@ -22,6 +22,8 @@ export class Sim {
     this.shots = []
     this.events = []
     this.easy = easy
+    /** 진영별 무장 편성(loadout.armed 결과). 없으면 기본 무장 */
+    this.arms = arms
     this.sides = [
       { deck, points: this.op.start, score: 0, lost: 0, kills: 0, used: {}, cool: {} },
       { deck: foeDeck, points: this.op.kind === 'strike' ? 20 : this.op.start * this.op.foe, score: 0, lost: 0, kills: 0, used: {}, cool: {} },
@@ -97,7 +99,7 @@ export class Sim {
   }
 
   spawn(side, type, x, z, h) {
-    const d = UNITS[type]
+    const d = this.arms[side][type] ?? UNITS[type]
     const u = {
       id: this.nextId++, side, type, d, cls: d.cls, air: d.dom === 'air', jet: d.dom === 'air' && d.cls !== 'heli', heli: d.cls === 'heli', sea: d.dom === 'sea', sub: d.cls === 'sub',
       x, z, y: 0, h: h ?? (side ? Math.PI : 0), hp: d.hp, max: d.hp, v: 0, tur: 0, elev: 0, roll: 0, pitch: 0,
@@ -500,6 +502,7 @@ export class Sim {
         continue
       }
       if (w.cd > 0 || w.ammo <= 0 || u.exit) continue
+      if (w.q.barrel && main?.q.barrel === w.q.barrel && w !== main) continue
       // 주무기는 표적에, 부무기는 가까운 다른 표적에도
       let q = t && this.canHit(w.q, t) ? t : null
       if ((!q || (u.sea && D2(u, q) > w.q.range)) && (w.q.kind === 'gun' || u.sea)) q = this.nearest(u, w.q)
@@ -514,7 +517,8 @@ export class Sim {
       if (u.cls === 'sam' && w.q.kind === 'sam' && u.deploy < 1) continue
       // 이미 충분히 날아가는 중이면 아낀다
       if (GUIDED.has(w.q.kind) || w.q.kind === 'cruise') { const n = this.shots.reduce((a, s) => a + (s.tid === q.id && s.side === u.side && (s.guided || s.kind === 'cruise') ? 1 : 0), 0); if (n >= (q.sea ? (w.q.kind === 'asm' ? 4 : 3) : q.cls === 'tank' ? 2 : q.hq ? 4 : 1)) continue }
-      w.cd = w.q.reload * (0.92 + this.rand() * 0.16); w.burst = w.q.salvo; w.gap = 0; w.bt = q.id
+      w.cd = w.q.reload * (0.92 + this.rand() * 0.16); if (w.q.barrel) for (const o of u.w) if (o !== w && o.q.barrel === w.q.barrel) o.cd = Math.max(o.cd, w.cd) // 포신 하나를 나눠 쓴다
+      w.burst = w.q.salvo; w.gap = 0; w.bt = q.id
     }
   }
 
@@ -638,7 +642,7 @@ export class Sim {
     const { q } = s
     if (s.iid) { // 요격
       const m = this.shots.find((o) => o.id === s.iid && !o.dead)
-      if (s.hit && m) { m.dead = true; this.sides[s.side].stopped = (this.sides[s.side].stopped ?? 0) + 1; this.events.push({ k: 'intercept', s: m.id, by: s.id, kind: m.kind, side: s.side, x: m.x, y: m.y, z: m.z, gun: s.kind === 'gun' }) } else this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: false, air: true, splash: 0, tid: -1, int: true })
+      if (s.hit && m) { m.dead = true; this.sides[s.side].stopped = (this.sides[s.side].stopped ?? 0) + 1; this.events.push({ k: 'intercept', s: m.id, by: s.id, kind: m.kind, q, side: s.side, x: m.x, y: m.y, z: m.z, gun: s.kind === 'gun' }) } else this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: false, air: true, splash: 0, tid: -1, int: true, q })
       return
     }
     const src = this.byId.get(s.uid) ?? { x: s.x0, z: s.z0, air: s.y0 > 60 + this.map.height(s.x0, s.z0), side: s.side }
@@ -650,7 +654,7 @@ export class Sim {
         if (d < q.splash + (e.hq ? 25 : 4)) { this.hurt(e, this.damage(q, src, e) * (d < 9 ? 1 : Math.max(0.15, 1 - 0.75 * d / (q.splash + 4))), src, q); struck = true }
       }
     } else if (s.hit && t?.alive) { this.hurt(t, this.damage(q, src, t), src, q); struck = true } else if (t?.air && t.flare > 0 && s.guided) { t.flare -= 1; this.events.push({ k: 'flare', u: t.id }) }
-    this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: struck, air: !!t?.air, sea: !!t?.sea && struck, water: this.map.wet(s.tx, s.tz), splash: q.splash, tid: s.tid })
+    this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: struck, air: !!t?.air, sea: !!t?.sea && struck, water: this.map.wet(s.tx, s.tz), splash: q.splash, tid: s.tid, q, uid: s.uid, tc: t?.cls ?? null })
   }
 
   hurt(e, dmg, src, q) {

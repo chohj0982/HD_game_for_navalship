@@ -80,7 +80,7 @@ export function buildOcean({ renderer, scene, map, sky, skyTex, high, zoneU, zon
        float dN=max(dot(N,V),0.); float rough=clamp(foot*.35,0.,.5); float F=.02+.98*pow(1.-max(dN,.06+rough*.12),5.);
        vec3 Rv=reflect(-V,N); Rv.y=abs(Rv.y)+.012+rough*.09; Rv=normalize(Rv); vec3 refl=min(skyc(Rv),vec3(1.5));
        #ifdef MIRROR
-        vec4 c4=uRM*vec4(vP.x,0.,vP.z,1.); vec2 uvr=c4.xy/c4.w+N.xz*(.035+.05*smoothstep(400.,40.,dist)); vec4 mir=texture2D(uRef,clamp(uvr,.002,.998)); refl=mix(refl,mir.rgb,mir.a);
+        vec4 c4=uRM*vec4(vP.x,0.,vP.z,1.); vec2 uvr=c4.xy/c4.w+N.xz*(.035+.05*smoothstep(400.,40.,dist)); vec4 mir=texture2D(uRef,clamp(uvr,.002,.998)); refl=mix(refl,min(mir.rgb,vec3(3.)),clamp(mir.a,0.,1.));
        #endif
        float dl=max(uSun.y,0.); float dp=max(0.,-vD+.35*nn(b*.1)); vec3 body=mix(uShal*1.5,uShal,smoothstep(0.,3.,dp)); body=mix(body,uDeep,smoothstep(1.,15.,dp)); body*=(.55+dl*1.1)*uDay*uSunI*.27;
        float sss=pow(max(dot(-V,normalize(uSun+vec3(0.,-.15,0.))),0.),3.)*smoothstep(-.1,.9,vP.y); body+=uShal*sss*.9*uSunI*.2; body+=uShal*.16*max(0.,vP.y)*uDay;
