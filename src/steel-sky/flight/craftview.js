@@ -4,10 +4,14 @@ import { assemble } from '../models.js'
 import { UNITS } from '../data.js'
 import { cutSurfaces, poseSurfaces } from './surfaces.js'
 import { buildLiner } from './airliners.js'
+import { srcOf as page } from './craft.js'
 import { HELIS, assembleHeli } from './helis.js'
 import { Airflow } from './airflow.js'
 
 export const nameOf = (c) => c.name ?? UNITS[c.id]?.name ?? c.id
+/** 공개 제원 표. 조종 갈래의 기종은 여기 표를, 본체 유닛은 본체 자료를 쓴다 */
+export const specOf = (c) => [...(c.spec ?? UNITS[c.id]?.spec ?? []), ...(c.H && !c.spec?.some(([k]) => k === '높이') ? [['높이', `${c.H} m`]] : []), ...(c.cls === 'airliner' || c.maker ? [['최대 운용 고도', `${Math.round(c.ceil * 0.0003048 * 10) / 10} km`]] : [])]
+export const srcOf = (c) => page(c) ?? UNITS[c.id]?.src ?? null
 export const noteOf = (c) => c.note ?? UNITS[c.id]?.note ?? ''
 const KR = new Set(['kf21', 'f16', 'f35', 'f15k', 'ah64'])
 // 앞전 뿌리에서 와류가 일어나는 자리(기수에서 뒤로 잰 비율, 높이, 옆): 스트레이크·카나드가 있는 기종

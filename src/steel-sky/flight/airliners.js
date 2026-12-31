@@ -19,22 +19,37 @@ const curve = (P, u) => { let i = 0; while (i < P.length - 2 && u > P[i + 1][0])
  * eng: [[z, r, len, 앞으로 나온 길이]], fin: [높이, 뿌리 시위, 끝 시위, 후퇴각], stab: [반폭, 뿌리, 끝, 후퇴각]
  */
 const DEF = {
-  b738: { r: 1.88, t: 2.0, b: 2.0, nose: 5.6, tail: 12.5, wing: { d: 13.3, sw: 27.5, cr: 7.9, ck: 4.4, zk: 5.9, ct: 1.6, semi: 17.1, di: 6 }, tip: 'blend', eng: [[4.83, 0.98, 4.0, 3.0]], flat: 0.96, fin: [6.9, 6.2, 1.9, 36], stab: [7.2, 4.3, 1.2, 33], dorsal: 5, bogie: 1 },
-  a20n: { r: 1.98, t: 2.07, b: 2.07, nose: 5.4, tail: 12.6, wing: { d: 11.5, sw: 27.5, cr: 7.2, ck: 4.0, zk: 6.4, ct: 1.6, semi: 17.1, di: 5.1 }, tip: 'blend', eng: [[5.75, 1.18, 4.0, 3.2]], fin: [6.2, 6.0, 2.0, 37], stab: [6.2, 3.9, 1.3, 31], bogie: 1 },
-  a223: { r: 1.75, t: 1.85, b: 1.85, nose: 5.0, tail: 11.8, wing: { d: 12.9, sw: 28, cr: 6.9, ck: 3.9, zk: 5.6, ct: 1.5, semi: 16.8, di: 5 }, tip: 'blend', eng: [[4.95, 1.1, 3.9, 3.1]], fin: [6.0, 5.6, 2.1, 38], stab: [6.0, 3.6, 1.3, 31], bogie: 1 },
-  a333: { r: 2.82, t: 2.82, b: 2.82, nose: 8.2, tail: 20.5, wing: { d: 21, sw: 32, cr: 11.8, ck: 7.4, zk: 9.6, ct: 2.4, semi: 28.8, di: 5 }, tip: 'canted', eng: [[9.37, 1.5, 6.0, 4.9]], fin: [8.6, 8.4, 3.0, 43], stab: [9.7, 6.0, 2.2, 35], bogie: 2 },
+  b738: { r: 1.88, t: 2.0, b: 2.0, nose: 5.6, tail: 12.5, wing: { d: 13.3, sw: 27.5, cr: 7.9, ck: 4.4, zk: 5.9, ct: 1.6, semi: 16.83, di: 6 }, tip: 'blend', eng: [[4.83, 0.98, 4.0, 3.0]], flat: 0.96, fin: [6.9, 6.2, 1.9, 36], stab: [7.2, 4.3, 1.2, 33], dorsal: 5, bogie: 1 },
+  a20n: { r: 1.98, t: 2.07, b: 2.07, nose: 5.4, tail: 12.6, wing: { d: 11.5, sw: 27.5, cr: 7.2, ck: 4.0, zk: 6.4, ct: 1.6, semi: 16.83, di: 5.1 }, tip: 'blend', eng: [[5.75, 1.18, 4.0, 3.2]], fin: [6.2, 6.0, 2.0, 37], stab: [6.2, 3.9, 1.3, 31], bogie: 1 },
+  a223: { r: 1.75, t: 1.85, b: 1.85, nose: 5.0, tail: 11.8, wing: { d: 12.9, sw: 28, cr: 6.9, ck: 3.9, zk: 5.6, ct: 1.5, semi: 16.48, di: 5 }, tip: 'blend', eng: [[4.95, 1.1, 3.9, 3.1]], fin: [6.0, 5.6, 2.1, 38], stab: [6.0, 3.6, 1.3, 31], bogie: 1 },
+  a333: { r: 2.82, t: 2.82, b: 2.82, nose: 8.2, tail: 20.5, wing: { d: 21, sw: 32, cr: 11.8, ck: 7.4, zk: 9.6, ct: 2.4, semi: 29.17, di: 5 }, tip: 'canted', eng: [[9.37, 1.5, 6.0, 4.9]], fin: [8.6, 8.4, 3.0, 43], stab: [9.7, 6.0, 2.2, 35], bogie: 2 },
   a359: { r: 2.98, t: 3.04, b: 3.04, nose: 7.6, tail: 21, wing: { d: 22.2, sw: 34, cr: 13.0, ck: 8.1, zk: 11, ct: 1.8, semi: 31.2, di: 5, up: 1.8 }, tip: 'curl', eng: [[10.5, 1.75, 6.2, 5.2]], fin: [9.0, 8.6, 3.2, 42], stab: [9.4, 6.4, 2.3, 36], bogie: 2 },
-  a388: { r: 3.57, t: 4.3, b: 4.1, nose: 9.5, tail: 24, wing: { d: 20.8, sw: 37, cr: 18.0, ck: 11.6, zk: 14.4, ct: 3.6, semi: 39.4, di: 5.6, up: 0.8, y: -2.2 }, tip: 'fence', eng: [[14.4, 1.72, 6.6, 5.2], [25.7, 1.72, 6.6, 4.8]], fin: [13.6, 13.2, 4.6, 41], stab: [15.2, 10, 3.6, 38], bogie: 3 },
+  a388: { r: 3.57, t: 4.3, b: 4.1, nose: 9.5, tail: 24, wing: { d: 20.8, sw: 37, cr: 18.0, ck: 11.6, zk: 14.4, ct: 3.6, semi: 39.7, di: 5.6, up: 0.8, y: -2.2 }, tip: 'fence', eng: [[14.4, 1.72, 6.6, 5.2], [25.7, 1.72, 6.6, 4.8]], fin: [13.6, 13.2, 4.6, 41], stab: [15.2, 10, 3.6, 38], bogie: 3 },
   b748: { r: 3.25, t: 3.3, b: 3.3, nose: 9.0, tail: 24, hump: [1.4, 27], wing: { d: 23.6, sw: 41, cr: 16.0, ck: 9.6, zk: 12.5, ct: 3.2, semi: 33.4, di: 7 }, tip: 'rake', eng: [[11.7, 1.5, 6.2, 4.6], [20.8, 1.5, 6.2, 4.4]], fin: [10.6, 11.6, 4.0, 48], stab: [11.1, 8.2, 2.7, 42], bogie: 2 },
   b77w: { r: 3.1, t: 3.1, b: 3.1, nose: 8.6, tail: 23, wing: { d: 24.2, sw: 34.5, cr: 14.4, ck: 9.0, zk: 10.6, ct: 2.6, semi: 31.6, di: 6 }, tip: 'rake', eng: [[9.8, 1.95, 7.2, 5.6]], fin: [9.6, 9.8, 3.6, 45], stab: [10.8, 7.4, 2.5, 38], bogie: 3 },
   b789: { r: 2.89, t: 2.97, b: 2.97, nose: 8.0, tail: 20, wing: { d: 20.2, sw: 34.5, cr: 12.4, ck: 7.4, zk: 9.7, ct: 1.9, semi: 29.2, di: 5.5, up: 2.3 }, tip: 'rake', eng: [[9.9, 1.72, 5.9, 4.8]], chevron: true, fin: [8.6, 8.4, 3.0, 44], stab: [9.8, 6.4, 1.9, 38], bogie: 2 },
   c130: { r: 2.15, t: 2.25, b: 2.1, nose: 5.6, tail: 14.5, up: 1.5, wing: { d: 11.6, sw: 3, cr: 5.0, ck: 4.7, zk: 9.5, ct: 2.5, semi: 20.2, di: 2, y: 2.0 }, high: true, tip: 'none', prop: [[4.95, 2.05], [10.15, 2.05]], eng: [], fin: [7.0, 6.2, 2.4, 22], stab: [8.0, 4.4, 1.9, 12], bogie: 2, pod: true },
-  c17: { r: 3.4, t: 3.4, b: 3.2, nose: 7.8, tail: 21, up: 2.6, wing: { d: 14.6, sw: 28, cr: 11.6, ck: 7.6, zk: 8.6, ct: 2.7, semi: 24.6, di: -3, y: 3.0 }, high: true, tip: 'canted', eng: [[7.2, 1.25, 5.4, 5.2], [14.2, 1.25, 5.4, 4.6]], fin: [7.6, 7.6, 5.2, 38], stab: [9.9, 5.8, 2.6, 28], ttail: true, bogie: 3, pod: true },
+  c17: { r: 3.4, t: 3.4, b: 3.2, nose: 7.8, tail: 21, up: 2.6, wing: { d: 14.6, sw: 28, cr: 11.6, ck: 7.6, zk: 8.6, ct: 2.7, semi: 24.87, di: -3, y: 3.0 }, high: true, tip: 'canted', eng: [[7.2, 1.25, 5.4, 5.2], [14.2, 1.25, 5.4, 4.6]], fin: [7.6, 7.6, 5.2, 38], stab: [9.9, 5.8, 2.6, 28], ttail: true, bogie: 3, pod: true },
 }
 DEF.a21n = { ...DEF.a20n, wing: { ...DEF.a20n.wing, d: 15.7, cr: 7.3 } }
-DEF.p8 = { ...DEF.b738, tip: 'rake', wing: { ...DEF.b738.wing, semi: 17.4 } }
+DEF.p8 = { ...DEF.b738, tip: 'rake', wing: { ...DEF.b738.wing, semi: 18.02 } }
 DEF.e737 = { ...DEF.b738, wing: { ...DEF.b738.wing, d: 10.4 }, tail: 11.5 }
 DEF.kc330 = { ...DEF.a333, wing: { ...DEF.a333.wing, d: 18.0 } }
+
+/** 공개된 전체 높이(H)와 길이(L)에 꼬리날개를 맞춘다: 수직꼬리 끝이 H에, 날개 끝 뒷전이 L 안에 오도록 */
+const SIZED = new Map()
+function sized(craft) {
+  let D = SIZED.get(craft.id)
+  if (D) return D
+  D = { ...DEF[craft.id] }
+  const f = fuselage(craft, D), { L } = craft, tan = (a) => Math.tan(a * RAD)
+  let [h, r, t, a] = D.fin, d = L - r - (D.ttail ? 1.6 : D.tail * 0.1)
+  for (let i = 0; i < 3; i += 1) { h = craft.H ? craft.H - craft.h - f.at(d + r * 0.4).t * 0.82 - (D.ttail ? 0.35 : 0) : h; d = Math.min(d, L - (D.ttail ? 2.5 : 0) - h * tan(a) - t) }
+  const [ss, sr, st, sw] = D.stab
+  D.fin = [h, r, t, a]; D.finD = d; D.stabD = Math.min(L - sr - D.tail * 0.09, L - ss * tan(sw) - st)
+  SIZED.set(craft.id, D)
+  return D
+}
 
 /** 동체 단면: d에서 반폭 w, 등 t, 중심 c, 배 b */
 function fuselage(craft, D) {
@@ -58,7 +73,7 @@ function fuselage(craft, D) {
     if (t - b < 0.05) t = b + 0.05
     return { w: Math.max(0.02, w), t, b, c: clamp(c, b + 0.01, t - 0.01) }
   }
-  return { L, R: (D.r + D.t) / 2, nose: ln, at, cockpit: windows(N), N, finRoot: L - (D.fin[1] + (D.ttail ? 5 : 3)), eye: [N.ax - 0.35, (N.win[0][0][1] + N.win[0][1][1]) / 2 + 0.12] }
+  return { L, R: (D.r + D.t) / 2, nose: ln, at, cockpit: windows(N), N, finRoot: (D.finD ?? L - D.fin[1] - 3) - (D.ttail ? 2 : 0), eye: [N.ax - 0.35, (N.win[0][0][1] + N.win[0][1][1]) / 2 + 0.12] }
 }
 const smooth = (t) => t * t * (3 - 2 * t)
 
@@ -103,7 +118,7 @@ function panel(b, secs, n, surf, cut = 0.74) {
 
 const bitM = (trash) => { const m = new THREE.MeshStandardMaterial({ color: 0x1a1d1f, roughness: 0.5, metalness: 0.4 }); trash.push(m); return m }
 export function buildLiner(craft, key, { hi = true, real = true } = {}) {
-  const D = DEF[craft.id], { L } = craft, X = (d) => L / 2 - d
+  const D = sized(craft), { L } = craft, X = (d) => L / 2 - d
   const liv = liveryOf(craft, key, real), mil = craft.cls === 'mil'
   const f = fuselage(craft, D)
   const root = new THREE.Group()
@@ -208,7 +223,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   })
 
   // ---- 꼬리 ----
-  const [fh, fr, ft, fs] = D.fin, fd = L - fr - (D.ttail ? 1.6 : D.tail * 0.1), fy = f.at(fd + fr * 0.4).t * 0.82
+  const [fh, fr, ft, fs] = D.fin, fd = D.finD, fy = f.at(fd + fr * 0.4).t * 0.82
   const finGeo = (c0, c1) => {
     const pos = [], uv = [], idx = [], n = hi ? 10 : 4, m = hi ? 12 : 6
     const span = fr + fh * Math.tan(fs * RAD) * 0 + ft * 0
@@ -233,7 +248,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   add(finGeo(0, 0.7), finM)
   { const h = (u) => { const c = lerp(fr, ft, u); return [X(fd + fh * u * Math.tan(fs * RAD) + 0.7 * c), fy + fh * u, 0] }; hinge(finGeo(0.705, 1), h(0), h(1), 'rud', 1, finM) }
   if (D.dorsal) b.poly([[X(fd - D.dorsal), f.at(fd - D.dorsal).t - 0.1, 0.05], [X(fd - D.dorsal), f.at(fd - D.dorsal).t - 0.1, -0.05], [X(fd + 1.4), fy + 1.7, 0.09], [X(fd + 1.4), fy + 1.7, -0.09], [X(fd + 1.4), fy, 0.18], [X(fd + 1.4), fy, -0.18]], [parseInt((liv.finBase ?? liv.base).slice(1), 16), 0.4, 0.1, 0, 0], { c: 0.02 })
-  const [ss, sr, st, sw] = D.stab, sd = D.ttail ? fd + fh * Math.tan(fs * RAD) * 0.96 + 0.2 : L - sr - D.tail * 0.09, sy = D.ttail ? fy + fh : lerp(f.at(sd + sr * 0.4).b, f.at(sd + sr * 0.4).t, 0.62)
+  const [ss, sr, st, sw] = D.stab, sd = D.ttail ? fd + fh * Math.tan(fs * RAD) * 0.96 + 0.2 : D.stabD, sy = D.ttail ? fy + fh : lerp(f.at(sd + sr * 0.4).b, f.at(sd + sr * 0.4).t, 0.62)
   const stab = (z) => ({ p: [X(sd + z * Math.tan(sw * RAD)), sy + z * Math.tan((D.ttail ? -3 : 6) * RAD), z], c: lerp(sr, st, z / ss), t: 0.09 })
   both((s) => {
     const zz = [0, ss * 0.5, ss].map((z) => (s > 0 ? stab(z) : mirror(stab(z))))
@@ -250,7 +265,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
     b.poly([[X(17), D.t - 0.2, 0.12], [X(17), D.t - 0.2, -0.12], [X(24.6), D.t - 0.2, 0.12], [X(24.6), D.t - 0.2, -0.12], [X(16.6), D.t + 1.2, 0.12], [X(16.6), D.t + 1.2, -0.12], [X(25.2), D.t + 1.2, 0.12], [X(25.2), D.t + 1.2, -0.12]], WHITE, { c: 0.04 })
     b.box(X(20.8), D.t + 3.2, 0, 10.6, 0.24, 1.7, WHITE, { c: 0.1 })
   }
-  if (craft.id === 'p8') { b.box(X(8.5), -D.b - 0.12, 0, 2.6, 0.3, 0.6, S.radome, { c: 0.1 }); b.sphere(X(5.2), -D.b * 0.92, 0, 0.36, S.dark); b.cyl(X(L) - 0.8, 0.95, 0, 0.12, 2.0, 'x', S.radome, { seg: 12, r2: 0.05 }) }
+  if (craft.id === 'p8') { b.box(X(8.5), -D.b - 0.12, 0, 2.6, 0.3, 0.6, S.radome, { c: 0.1 }); b.sphere(X(5.2), -D.b * 0.92, 0, 0.36, S.dark) } // 미 해군·우리 해군의 P-8A에는 꼬리의 자기 탐지 막대가 없다(인도 해군 P-8I만 있음)
   if (craft.id === 'kc330') both((s) => { const q = secAt(w.semi * 0.74); lathe(b, [[2.0, 0], [1.6, 0.26], [0.4, 0.36], [-1.2, 0.34], [-2.2, 0.2], [-2.3, 0]], WHITE, { pos: [q.p[0] - q.c * 0.35, q.p[1] - 0.75, s * w.semi * 0.74], seg: 20 }) })
   if (craft.id === 'kc330') b.tube([[X(L - 13), -D.b * 0.62, 0], [X(L - 6), 0.1, 0], [X(L - 1.5), 0.85, 0]], 0.18, WHITE, 8)
   if (D.pod) both((s) => lathe(b, [[craft.L * 0.13, 0], [craft.L * 0.1, D.r * 0.24], [0, D.r * 0.33], [-craft.L * 0.1, D.r * 0.28], [-craft.L * 0.15, 0]], [parseInt(liv.base.slice(1), 16), 0.55, 0.1, 0, 0.4], { pos: [X(craft.main + 0.3), -D.b * 0.72, s * D.r * 0.92], seg: 20, scale: [1, 1.2, 0.8] }))

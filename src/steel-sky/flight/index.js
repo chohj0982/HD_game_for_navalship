@@ -11,7 +11,7 @@ import { Autopilot } from './autopilot.js'
 import { APT, ends, end, prefDep, prefArr, plan, dist, angle, FT } from './nav.js'
 import { Sky3, TIMES, WEATHER } from './scene.js'
 import { W as MW, H as MH } from './geo.js'
-import { CraftView, nameOf, noteOf } from './craftview.js'
+import { CraftView, nameOf, noteOf, specOf, srcOf } from './craftview.js'
 import { buildCockpit } from './cockpit.js'
 import { readout, drawOverlay } from './instruments.js'
 import { buildLiner } from './airliners.js'
@@ -120,12 +120,13 @@ class Sim3 {
   drawMenu() {
     const p = this.pick, c = CRAFT[p.craft], real = set.get('real'), scr = this.$('.fs-list')?.scrollTop ?? 0
     const opt = (l, v) => l.map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')
-    const A = Object.values(APT).map((a) => [a.id, a.name]), livs = !c.ext && c.cls === 'airliner' ? listOf(c.id, c.maker, real).map(([k, a]) => [k, a.name]) : null
+    const A = Object.values(APT).map((a) => [a.id, a.name]), livs = !c.ext && c.cls === 'airliner' ? listOf(c.id, c.maker, real, set.get('anyLiv')).map(([k, a]) => [k, a.name]) : null
     this.lay.innerHTML = ''
     const m = html(`<section class="fs-menu" aria-label="비행 준비"><header><h2>비행 시뮬레이션</h2><span><button data-x="set">설정</button> <button data-x="exit">처음으로</button></span></header>
       <div class="fs-tabs" role="group" aria-label="기종 갈래">${GROUPS.map(([n], i) => `<button data-g="${i}" aria-pressed="${i === p.grp}">${n}</button>`).join('')}</div>
       <div class="fs-list" role="group" aria-label="기종">${GROUPS[p.grp][1].map((id) => `<button data-c="${id}" aria-pressed="${id === p.craft}">${nameOf(CRAFT[id])}</button>`).join('')}</div>
       <p class="fs-info">${noteOf(c)}</p>
+      <details class="fs-sp"${this.specOpen ? ' open' : ''}><summary>공개 제원 보기</summary><dl>${specOf(c).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${srcOf(c) ? `<a href="${srcOf(c)}" target="_blank" rel="noopener">제원 출처: 위키백과(영문)</a>` : ''}</details>
       <button class="fs-ld" data-x="load">${this.loadLine()}</button>
       <div class="fs-form">
         ${livs ? `<label style="grid-column:1/-1">항공사<select data-s="liv">${opt(livs, this.livKey())}</select></label>` : ''}
@@ -136,6 +137,7 @@ class Sim3 {
       <div class="fs-start"><button class="go" data-x="go">직접 조종하기</button><button data-x="auto">자동항법으로 가기</button></div>
       <p class="fs-credit">지형 AWS Terrain Tiles · 위성사진 Copernicus Sentinel-2, ESA WorldCover 2021(CC BY 4.0) · 공항 OurAirports, © OpenStreetMap contributors(ODbL), Overture Maps. 항공사 이름과 도장은 각 회사의 상표이며 이 게임과 제휴 관계가 아니에요.</p></section>`)
     this.lay.append(m); this.$('.fs-list').scrollTop = scr
+    this.$('.fs-sp').ontoggle = (e) => { this.specOpen = e.target.open }
     m.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return
       if (b.dataset.g) { p.grp = +b.dataset.g; if (!GROUPS[p.grp][1].includes(p.craft)) p.craft = GROUPS[p.grp][1][0]; this.save(); this.setup(); this.drawMenu(); this.$(`[data-g="${p.grp}"]`).focus({ preventScroll: true }) }
@@ -163,7 +165,7 @@ class Sim3 {
     d.addEventListener('click', (e) => { const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'std') { l = standard(c); show() } if (x === 'ok') { this.pick.load[c.id] = l; this.save(); this.setup(); this.drawMenu(); this.$('.fs-ld')?.focus({ preventScroll: true }) } })
     show()
   }
-  livKey() { const c = CRAFT[this.pick.craft], L = listOf(c.id, c.maker, set.get('real')).map(([k]) => k), v = this.pick.liv[c.id]; return L.includes(v) ? v : L.includes(DEFAULT[c.id]) ? DEFAULT[c.id] : L[0] }
+  livKey() { const c = CRAFT[this.pick.craft], L = listOf(c.id, c.maker, set.get('real'), set.get('anyLiv')).map(([k]) => k), v = this.pick.liv[c.id]; return L.includes(v) ? v : L.includes(DEFAULT[c.id]) ? DEFAULT[c.id] : L[0] }
 
   /** 고른 대로 비행기를 놓는다 */
   setup() {

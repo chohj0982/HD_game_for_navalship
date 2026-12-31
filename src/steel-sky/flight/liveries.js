@@ -68,6 +68,14 @@ const FONT = '"Helvetica Neue",Arial,"IBM Plex Sans KR",sans-serif'
 const NUM = (g, t) => { g.fillStyle = '#fff'; g.font = `700 0.27px ${FONT}`; g.textAlign = 'center'; g.fillText(t, 0.52, 0.56) }
 const SERIF = '"Times New Roman",Georgia,serif'
 
+/** 트리니티항공 상징: 위쪽 삼각 조각 하나와 아래로 모이는 두 조각. +x가 기수 쪽, 크기는 대략 ±1 */
+const trinity = (g, [a, b, c]) => {
+  const p = (col, f) => { g.fillStyle = col; g.beginPath(); f(); g.closePath(); g.fill() }
+  p(a, () => { g.moveTo(-0.62, -0.95); g.lineTo(1.0, -0.95); g.quadraticCurveTo(0.45, -0.72, 0.22, -0.42); g.quadraticCurveTo(-0.05, -0.75, -0.62, -0.95) })
+  p(b, () => { g.moveTo(-0.92, -0.62); g.quadraticCurveTo(-0.35, -0.6, -0.12, -0.2); g.quadraticCurveTo(0.02, 0.2, -0.02, 1.0); g.lineTo(-0.3, 0.92) })
+  p(c, () => { g.moveTo(1.02, -0.78); g.quadraticCurveTo(0.42, -0.55, 0.3, -0.12); g.quadraticCurveTo(0.2, 0.3, 0.12, 1.0); g.lineTo(0.3, 0.92) })
+}
+
 /**
  * 항공사. top/belly/line: 동체 색 띠, fuse(g, k): 동체 추가 그림, title: 글자, fin(g, k): 꼬리 그림
  * k = { L, R(동체 반지름), w, h, X(d) } — 단위 m, 꼬리 캔버스는 0~1 사각형에 앞이 왼쪽(k.f=1)이 되도록 뒤집혀 들어온다.
@@ -78,7 +86,8 @@ export const AIRLINES = {
   oz: { name: '아시아나항공', base: '#efece4', belly: '#dcd7ca', eng: 0xe4dfd2, title: { t: 'ASIANA AIRLINES', c: '#6b625c', s: 0.78, w: 600 }, mark: (g, x, y, s) => { fill(g, '#d2232a', [[x, y - s * 0.75], [x + s * 0.8, y - s * 0.4], [x, y - s * 0.02]]) }, finBase: '#efece4', fin: (g) => { const c = ['#8b8178', '#d2232a', '#e9a01b', '#2f6fb3', '#7cb6d9', '#8b8178', '#d2232a']; c.forEach((q, i) => fill(g, q, [[-0.1 + i * 0.17, 1.05], [0.07 + i * 0.17, 1.05], [0.42 + i * 0.17, -0.05], [0.25 + i * 0.17, -0.05]])) } },
   '7c': { name: '제주항공', emb: 0.8, base: '#f7f7f5', belly: '#f7f7f5', eng: 0xf26722, title: { t: 'JEJUair', c: '#f26722', s: 1.5, w: 800, it: true }, finBase: '#f26722', sweep: '#f26722', fin: (g) => { g.fillStyle = '#fff'; g.font = `italic 800 0.2px ${FONT}`; g.textAlign = 'center'; g.fillText('JEJU', 0.52, 0.5); g.fillText('air', 0.55, 0.68) } },
   lj: { name: '진에어', emb: 0.8, base: '#f7f7f5', belly: '#f7f7f5', eng: 0xb7d433, title: { t: 'JINAIR', c: '#3a3f87', s: 1.25, w: 800 }, finBase: '#b7d433', sweep: '#b7d433', fin: (g) => { const p = (c, r, x, y, a, b) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, a, b, r, 0, TAU); g.fill() }; p('#3a3f87', 0.7, 0.4, 0.38, 0.17, 0.085); p('#6a3f97', -0.7, 0.62, 0.38, 0.17, 0.085); p('#5b63b3', -0.6, 0.42, 0.57, 0.12, 0.065); p('#8b62b0', 0.6, 0.6, 0.57, 0.12, 0.065) } },
-  tw: { name: '티웨이항공', emb: 0.8, base: '#f7f7f5', belly: '#f7f7f5', eng: 0xd81f2a, title: { t: "t'way", c: '#d81f2a', s: 1.55, w: 800 }, finBase: '#d81f2a', sweep: '#d81f2a', fin: (g) => { g.fillStyle = '#fff'; g.font = `800 0.62px ${FONT}`; g.textAlign = 'center'; g.fillText("t'", 0.52, 0.7) } },
+  tw: { name: '티웨이항공 (2026년 9월까지)', emb: 0.8, base: '#f7f7f5', belly: '#f7f7f5', eng: 0xd81f2a, title: { t: "t'way", c: '#d81f2a', s: 1.55, w: 800 }, finBase: '#d81f2a', sweep: '#d81f2a', fin: (g) => { g.fillStyle = '#fff'; g.font = `800 0.62px ${FONT}`; g.textAlign = 'center'; g.fillText("t'", 0.52, 0.7) } },
+  tr: { name: '트리니티항공 (옛 티웨이)', fore: true, base: '#f4f3f1', belly: '#3c3a3b', bellyY: -0.72, eng: 0x3a3839, title: { t: 'TRINITY', c: '#3a3839', s: 2.0, w: 500, y: -0.02 }, mark: (g, x, y, s, side) => { g.save(); g.translate(x + s * 0.5, y - s * 0.36); g.scale(side > 0 ? s * 0.62 : -s * 0.62, s * 0.62); trinity(g, ['#a9a7b2', '#d3645c', '#d9b45a']); g.restore() }, finBase: '#383536', fin: (g) => { g.save(); g.translate(0.62, 0.62); g.scale(-0.36, 0.46); trinity(g, ['#d9d3ea', '#cf7f86', '#cdb083']); g.restore() } },
   bx: { name: '에어부산', base: '#f8f8f7', belly: '#f8f8f7', eng: 0xf4f4f3, title: { t: 'AIR BUSAN', c: '#0a4b91', s: 1.0, w: 700 }, finBase: '#f8f8f7', fin: (g) => { const wv = (c, y0, y1, k) => { g.fillStyle = c; g.beginPath(); g.moveTo(-0.1, y0); g.bezierCurveTo(0.3, y0 - k, 0.6, y0 + k, 1.1, y0 - k); g.lineTo(1.1, y1); g.lineTo(-0.1, y1); g.fill() }; wv('#0a4b91', 0.08, 1.1, 0.18); wv('#2a8bc9', 0.42, 1.1, 0.18); wv('#6cc0c4', 0.62, 1.1, 0.16); wv('#a5cf4c', 0.8, 1.1, 0.14) } },
   jl: { name: '일본항공', emb: 0.7, base: '#fafafa', belly: '#fafafa', eng: 0xfafafa, title: { t: 'JAPAN AIRLINES', c: '#1a1a1a', s: 0.85, w: 700, it: true }, finBase: '#fafafa', fin: (g) => { // 두 날개를 모아 원을 이룬 학
     g.save(); g.translate(0.52, 0.47); g.scale(0.28, 0.28); g.fillStyle = '#c8102e'; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.fillStyle = '#fafafa'
@@ -88,7 +97,7 @@ export const AIRLINES = {
     g.fillStyle = '#fafafa'; g.font = `italic 800 0.46px ${FONT}`; g.textAlign = 'center'; g.fillText('JAL', 0, 0.4); g.restore() } },
   nh: { name: '전일본공수(ANA)', base: '#f7f8f9', top: '#12387e', topY: 0.12, line: ['#4d9fd8', -0.02, 0.12], belly: '#d9dcdf', eng: 0xd9dcdf, title: { t: 'ANA', c: '#ffffff', s: 1.25, w: 900, it: true, y: 0.52 }, finBase: '#12387e', fin: (g) => { fill(g, '#4d9fd8', [[-0.1, 1.05], [0.2, 1.05], [0.75, -0.05], [0.55, -0.05]]) }, over: (g) => { g.translate(0.52, 0.5); g.rotate(-0.95); g.fillStyle = '#fff'; g.font = `italic 900 0.27px ${FONT}`; g.textAlign = 'center'; g.fillText('ANA', 0, 0.09) } },
   sq: { name: '싱가포르항공', emb: 0.72, flip: true, base: '#f7f6f2', belly: '#e8e6e0', line: ['#0f2a5c', -0.2, 0.0], line2: ['#d8a02f', -0.27, -0.2], eng: 0xf4f3ef, title: { t: 'SINGAPORE AIRLINES', c: '#0f2a5c', s: 0.82, w: 700 }, finBase: '#0f2a5c', fin: (g) => { g.fillStyle = '#d8a02f'; for (let i = 0; i < 4; i += 1) { g.beginPath(); g.moveTo(0.18 + i * 0.05, 0.7 - i * 0.1); g.quadraticCurveTo(0.5, 0.62 - i * 0.12, 0.92 - i * 0.03, 0.3 - i * 0.02); g.quadraticCurveTo(0.55, 0.48 - i * 0.1, 0.18 + i * 0.05, 0.62 - i * 0.1); g.fill() } g.beginPath(); g.arc(0.24, 0.24, 0.05, 0, TAU); g.fill() } },
-  ek: { name: '에미레이트항공', base: '#f8f7f3', belly: '#f8f7f3', eng: 0xf8f7f3, title: { t: 'Emirates', c: '#c19a4b', s: 1.75, w: 600, serif: true, y: 0.42 }, finBase: '#f8f7f3', fin: (g) => { const w = (c, a, b) => { g.fillStyle = c; g.beginPath(); g.moveTo(a, 1.1); g.bezierCurveTo(a + 0.28, 0.75, a - 0.02, 0.35, a + 0.38, -0.1); g.lineTo(b + 0.38, -0.1); g.bezierCurveTo(b - 0.02, 0.35, b + 0.28, 0.75, b, 1.1); g.fill() }; w('#c8202f', -0.35, 0.12); w('#1a1a1a', 0.62, 1.3); w('#f8f7f3', 0.4, 0.62); w('#0d7a3e', 0.12, 0.4) } },
+  ek: { name: '에미레이트항공', base: '#f8f7f3', belly: '#f8f7f3', eng: 0xf8f7f3, title: { t: 'Emirates', c: '#c19a4b', s: 1.75, w: 600, serif: true, y: 0.24 }, finBase: '#f8f7f3', fin: (g) => { const w = (c, a, b) => { g.fillStyle = c; g.beginPath(); g.moveTo(a, 1.1); g.bezierCurveTo(a + 0.28, 0.75, a - 0.02, 0.35, a + 0.38, -0.1); g.lineTo(b + 0.38, -0.1); g.bezierCurveTo(b - 0.02, 0.35, b + 0.28, 0.75, b, 1.1); g.fill() }; w('#c8202f', -0.35, 0.12); w('#1a1a1a', 0.62, 1.3); w('#f8f7f3', 0.4, 0.62); w('#0d7a3e', 0.12, 0.4) } },
   lh: { name: '루프트한자', emb: 0.72, flip: true, base: '#f6f6f6', belly: '#f6f6f6', eng: 0xf6f6f6, title: { t: 'LUFTHANSA', c: '#05164d', s: 1.0, w: 700 }, finBase: '#05164d', sweep: '#05164d', fin: (g) => { g.strokeStyle = '#fff'; g.lineWidth = 0.022; g.beginPath(); g.arc(0.52, 0.47, 0.27, 0, TAU); g.stroke(); const W = (p) => fill(g, '#fff', p)
     W([[0.72, 0.32], [0.735, 0.335], [0.6, 0.5], [0.55, 0.545], [0.5, 0.53], [0.57, 0.47]]); W([[0.58, 0.47], [0.52, 0.55], [0.4, 0.61], [0.285, 0.625], [0.46, 0.515]]); W([[0.57, 0.485], [0.47, 0.5], [0.42, 0.4], [0.4, 0.27], [0.47, 0.37]]); W([[0.52, 0.51], [0.44, 0.525], [0.35, 0.47], [0.275, 0.38], [0.39, 0.44]]) } },
   dl: { name: '델타항공', base: '#f7f8f9', belly: '#1c2f63', bellyY: -0.72, eng: 0x1c2f63, title: { t: 'DELTA', c: '#1c2f63', s: 1.3, w: 700 }, finBase: '#1c2f63', fin: (g) => { fill(g, '#c01933', [[0.2, 1.05], [0.62, 1.05], [1.1, 0.1], [1.1, -0.1], [0.85, -0.1]]); fill(g, '#8d1027', [[0.45, 1.05], [0.62, 1.05], [1.1, 0.1], [1.1, -0.1]]); fill(g, '#fff', [[0.4, 0.3], [0.62, 0.72], [0.4, 0.6]]); fill(g, '#e3e6ee', [[0.4, 0.3], [0.18, 0.72], [0.4, 0.6]]) } },
@@ -106,8 +115,17 @@ export const FICTION = {
   db: { name: '동백에어(가상)', emb: 0.75, base: '#faf7f7', belly: '#faf7f7', eng: 0xb3203c, title: { t: 'DONGBAEK', c: '#8d1530', s: 1.05, w: 800 }, finBase: '#b3203c', sweep: '#b3203c', fin: (g) => { for (let i = 0; i < 6; i += 1) { const a = i / 6 * TAU; g.fillStyle = '#f7dfe2'; g.beginPath(); g.ellipse(0.52 + Math.cos(a) * 0.14, 0.48 + Math.sin(a) * 0.14, 0.13, 0.09, a, 0, TAU); g.fill() } g.fillStyle = '#f0c040'; g.beginPath(); g.arc(0.52, 0.48, 0.08, 0, TAU); g.fill() } },
 }
 /** 기종마다 처음 보여 줄 도장 */
-export const DEFAULT = { b738: '7c', b748: 'ke', b77w: 'ek', b789: 'ke', a223: 'ke', a20n: 'lh', a21n: 'oz', a333: 'tw', a359: 'oz', a388: 'sq' }
-export const listOf = (id, maker, real) => Object.entries(real ? AIRLINES : FICTION).filter(([, a]) => !a.house || a.house === maker)
+export const DEFAULT = { b738: '7c', b748: 'ke', b77w: 'ek', b789: 'ke', a223: 'ke', a20n: 'lh', a21n: 'oz', a333: 'tr', a359: 'oz', a388: 'sq' }
+/** 기종마다 실제로 여객 운항에 쓰는 항공사(위키백과 영문판 각 항공사 보유 기종 항목, 2026-12-31 확인) */
+export const FLEET = {
+  b738: ['7c', 'tr', 'tw', 'lj', 'ke', 'ke2', 'jl', 'nh', 'dl', 'ua', 'qf'], b748: ['ke', 'ke2', 'lh'], b77w: ['ek', 'ke', 'ke2', 'tr', 'tw', 'jl', 'nh', 'sq', 'ua', 'af', 'ba'], b789: ['ke', 'ke2', 'jl', 'nh', 'lh', 'ua', 'af', 'ba', 'qf'],
+  a223: ['ke', 'ke2', 'dl', 'af'], a20n: ['lh', 'nh', 'ba'], a21n: ['oz', 'ke', 'ke2', 'bx', 'nh', 'lh', 'dl', 'ua', 'ba'], a333: ['ke', 'ke2', 'oz', 'tr', 'tw', 'lh', 'dl', 'qf'], a359: ['oz', 'ke', 'ke2', 'jl', 'sq', 'ek', 'lh', 'dl', 'af'], a388: ['ke', 'ke2', 'oz', 'nh', 'sq', 'ek', 'lh', 'ba', 'qf'],
+}
+export const listOf = (id, maker, real, any = false) => {
+  const L = Object.entries(real ? AIRLINES : FICTION).filter(([, a]) => !a.house || a.house === maker), F = FLEET[id]
+  const at = (k) => (F.includes(k) ? F.indexOf(k) : 99)
+  return real && !any && F ? L.filter(([k, a]) => a.house || F.includes(k)).sort(([a], [b]) => at(a) - at(b)) : L
+}
 
 const MIL = {
   p8: { base: '#8e979d', belly: '#8e979d', title: null, num: '430', eng: 0x8a9399 },
@@ -169,10 +187,10 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       const s = T.s * R * 0.62, serif = T.serif
       g.save()
       g.fillStyle = T.c; g.font = `${T.it ? 'italic ' : ''}${T.w} ${s}px ${serif ? SERIF : FONT}`; g.textBaseline = 'alphabetic'
-      const wd = T.kal ? kalTitle(g, 0, 0, s * 0.72, T.c, false) : g.measureText(T.t).width, d0 = fus.nose * 1.15 + (craft.id === 'b748' || craft.id === 'a388' ? 1 : 0)
-      const yb = Y(T.y ?? (T.s > 1.2 ? 0.3 : craft.id === 'a388' ? 0.55 : craft.id === 'b748' ? 0.6 : 0.32))
+      const wd = T.kal ? kalTitle(g, 0, 0, s * 0.72, T.c, false) : g.measureText(T.t).width, d0 = fus.nose * 1.15 + (liv.fore ? s * 1.1 : 0) + (craft.id === 'b748' || craft.id === 'a388' ? 1 : 0)
+      const yb = Y(T.y ?? (T.s > 1.2 ? 0.3 : craft.id === 'a388' ? 0.55 : craft.id === 'b748' ? 0.6 : 0.32)) + (craft.id === 'b748' ? arc * 0.38 : 0)
       const x0 = side > 0 ? L - d0 - wd : d0
-      if (liv.mark) liv.mark(g, side > 0 ? x0 - s * 1.2 : x0 + wd + s * 0.35, yb, s)
+      if (liv.mark) { const fore = side > 0 ? x0 + wd + s * 0.2 : x0 - s * 1.2, aftX = side > 0 ? x0 - s * 1.2 : x0 + wd + s * 0.35; liv.mark(g, liv.fore ? fore : aftX, yb, s, side) }
       g.textAlign = 'left'; g.fillStyle = T.c
       if (T.kal) kalTitle(g, x0, yb, s * 0.72, T.c); else g.fillText(T.t, x0, yb)
       g.restore()
