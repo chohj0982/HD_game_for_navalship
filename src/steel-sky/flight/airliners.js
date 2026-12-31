@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { Bag, S, both, paintMaterial } from '../kit.js'
 import { NOSES, windows } from './noses.js'
+import { windowMeshes } from './panes.js'
 import { paintFuselage, paintFin, liveryOf } from './liveries.js'
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -18,7 +19,7 @@ const curve = (P, u) => { let i = 0; while (i < P.length - 2 && u > P[i + 1][0])
  * eng: [[z, r, len, 앞으로 나온 길이]], fin: [높이, 뿌리 시위, 끝 시위, 후퇴각], stab: [반폭, 뿌리, 끝, 후퇴각]
  */
 const DEF = {
-  b738: { r: 1.88, t: 2.0, b: 2.0, nose: 5.6, tail: 12.5, wing: { d: 13.3, sw: 27.5, cr: 7.9, ck: 4.4, zk: 5.9, ct: 1.6, semi: 17.1, di: 6 }, tip: 'blend', eng: [[4.83, 0.98, 4.0, 3.0]], flat: 0.88, fin: [6.9, 6.2, 1.9, 36], stab: [7.2, 4.3, 1.2, 33], dorsal: 5, bogie: 1 },
+  b738: { r: 1.88, t: 2.0, b: 2.0, nose: 5.6, tail: 12.5, wing: { d: 13.3, sw: 27.5, cr: 7.9, ck: 4.4, zk: 5.9, ct: 1.6, semi: 17.1, di: 6 }, tip: 'blend', eng: [[4.83, 0.98, 4.0, 3.0]], flat: 0.96, fin: [6.9, 6.2, 1.9, 36], stab: [7.2, 4.3, 1.2, 33], dorsal: 5, bogie: 1 },
   a20n: { r: 1.98, t: 2.07, b: 2.07, nose: 5.4, tail: 12.6, wing: { d: 11.5, sw: 27.5, cr: 7.2, ck: 4.0, zk: 6.4, ct: 1.6, semi: 17.1, di: 5.1 }, tip: 'blend', eng: [[5.75, 1.18, 4.0, 3.2]], fin: [6.2, 6.0, 2.0, 37], stab: [6.2, 3.9, 1.3, 31], bogie: 1 },
   a223: { r: 1.75, t: 1.85, b: 1.85, nose: 5.0, tail: 11.8, wing: { d: 12.9, sw: 28, cr: 6.9, ck: 3.9, zk: 5.6, ct: 1.5, semi: 16.8, di: 5 }, tip: 'blend', eng: [[4.95, 1.1, 3.9, 3.1]], fin: [6.0, 5.6, 2.1, 38], stab: [6.0, 3.6, 1.3, 31], bogie: 1 },
   a333: { r: 2.82, t: 2.82, b: 2.82, nose: 8.2, tail: 20.5, wing: { d: 21, sw: 32, cr: 11.8, ck: 7.4, zk: 9.6, ct: 2.4, semi: 28.8, di: 5 }, tip: 'canted', eng: [[9.37, 1.5, 6.0, 4.9]], fin: [8.6, 8.4, 3.0, 43], stab: [9.7, 6.0, 2.2, 35], bogie: 2 },
@@ -100,6 +101,7 @@ function panel(b, secs, n, surf, cut = 0.74) {
   ]), surf)
 }
 
+const bitM = (trash) => { const m = new THREE.MeshStandardMaterial({ color: 0x1a1d1f, roughness: 0.5, metalness: 0.4 }); trash.push(m); return m }
 export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   const D = DEF[craft.id], { L } = craft, X = (d) => L / 2 - d
   const liv = liveryOf(craft, key, real), mil = craft.cls === 'mil'
@@ -118,6 +120,9 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
     const M = f.N.ax + 3.2, [a, e] = paintFuselage(craft, liv, f, 2048, M), nose = skin.clone(); nose.map = tex(a); nose.emissiveMap = tex(e); trash.push(nose, nose.map, nose.emissiveMap)
     add(hullGeo(f, hi, 0, M), nose); add(hullGeo(f, hi, M), skin); skin.userData.twin = nose
   } else add(hullGeo(f, hi), skin)
+  // 입체 조종석 창
+  const wm = windowMeshes(craft.id, f, L, hi), glassM = new THREE.MeshPhysicalMaterial({ color: 0x0c1319, roughness: 0.06, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5, emissive: 0xffc98a, emissiveIntensity: 0 }), rimM = new THREE.MeshStandardMaterial({ color: wm.rimColor, roughness: 0.42, metalness: 0.35 })
+  trash.push(glassM, rimM); add(wm.glass, glassM); add(wm.rim, rimM); if (wm.bits) add(wm.bits, bitM(trash))
   const b = new Bag(hi)
   const EN = [liv.eng, 0.35, 0.1, 0, 0.25], WHITE = [mil ? liv.eng : 0xdfe3e6, 0.45, 0.1, 0, 0.3]
 
@@ -249,7 +254,12 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   if (craft.id === 'kc330') both((s) => { const q = secAt(w.semi * 0.74); lathe(b, [[2.0, 0], [1.6, 0.26], [0.4, 0.36], [-1.2, 0.34], [-2.2, 0.2], [-2.3, 0]], WHITE, { pos: [q.p[0] - q.c * 0.35, q.p[1] - 0.75, s * w.semi * 0.74], seg: 20 }) })
   if (craft.id === 'kc330') b.tube([[X(L - 13), -D.b * 0.62, 0], [X(L - 6), 0.1, 0], [X(L - 1.5), 0.85, 0]], 0.18, WHITE, 8)
   if (D.pod) both((s) => lathe(b, [[craft.L * 0.13, 0], [craft.L * 0.1, D.r * 0.24], [0, D.r * 0.33], [-craft.L * 0.1, D.r * 0.28], [-craft.L * 0.15, 0]], [parseInt(liv.base.slice(1), 16), 0.55, 0.1, 0, 0.4], { pos: [X(craft.main + 0.3), -D.b * 0.72, s * D.r * 0.92], seg: 20, scale: [1, 1.2, 0.8] }))
-  add(b.build(), metal)
+  const all = b.build()
+  if (D.flat) { // 737: 땅에 닿지 않게 아래가 납작한 엔진 덮개
+    const [z, r, len, fwd] = D.eng[0], q = secAt(z), ex = q.p[0] + fwd, ey = q.p[1] - r * 0.92 - 0.15, a = all.attributes.position
+    for (let i = 0; i < a.count; i += 1) { const y = a.getY(i) - ey, dz = Math.abs(a.getZ(i)) - z, dx = ex - a.getX(i); if (y < 0 && y > -r * 1.2 && Math.abs(dz) < r * 1.2 && dx > -0.5 && dx < len) { const k = 1 - 0.27 * (1 - smooth(Math.max(0, dx / len - 0.35) / 0.65)); a.setY(i, ey + y * k); a.setZ(i, a.getZ(i) + Math.sign(a.getZ(i)) * dz * 0.07 * Math.min(1, -y / r * 2)) } }
+  }
+  add(all, metal)
 
   // ---- 착륙장치 ----
   const legs = []
@@ -294,7 +304,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
       for (const l of legs) { l.g.visible = gear > 0.02; const k = (1 - gear) * Math.PI / 2; if (l.kind === 'nose') l.g.rotation.z = k * 1.05; else if (l.kind === 'main') l.g.rotation.x = l.s * k; else l.g.rotation.z = k }
       spin += dt * (4 + n1 * 34)
       for (const p of fans) p.m.rotation.x = spin * p.k
-      skin.emissiveIntensity = night * 1.4; if (skin.userData.twin) skin.userData.twin.emissiveIntensity = night * 1.4
+      glassM.emissiveIntensity = night * 0.16; skin.emissiveIntensity = night * 1.4; if (skin.userData.twin) skin.userData.twin.emissiveIntensity = night * 1.4
     },
     dispose() { for (const t of trash) t.dispose?.() },
   }
