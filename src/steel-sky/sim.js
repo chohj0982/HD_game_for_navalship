@@ -529,6 +529,7 @@ export class Sim {
         if (!u.path.length) { if (u.order?.k !== 'target') u.order = null; if (craft) return this.ashore(u) }
       } else { dir = Math.atan2(dz, dx); want = d.speed * (last && !craft ? Math.min(1, dist / 130 + 0.12) : 1) }
     }
+    if (u.man) { want = d.speed * (u.man.f > 0 ? u.man.f : u.man.f * 0.3); dir = u.h + u.man.s * 0.6; goal = null; u.path = []; u.order = null }
     const off = Math.abs(wrap(dir - u.h))
     if (off > 0.6 && !craft) want *= 0.55
     let px = 0, pz = 0

@@ -99,8 +99,8 @@ ${GN}`)
  vec3 g=mix(mix(texture2D(gD,a).rgb,texture2D(gD,mat2(.28,.96,-.96,.28)*p/16.3+.4).rgb,smoothstep(.3,.7,m2)),texture2D(gD,b).rgb,.35+.35*far); float gl=dot(g,vec3(.3,.6,.1)); g=mix(vec3(gl),g,.62)*uTint; g=mix(g,g*vec3(.72,.92,.55),smoothstep(.35,.75,m1)); g*=.78+.5*m2;
  vec3 d=mix(texture2D(dD,a*1.15).rgb,texture2D(dD,b*1.3).rgb,.3+.4*far); d=mix(d,vec3(dot(d,vec3(.33))),.25)*.86;
  vec3 w=abs(N); vec2 rp=w.x>w.z?wP.zy:wP.xy; rp=N.y>.8?p:rp; vec3 r=mix(texture2D(rD,rp/11.).rgb,texture2D(rD,rp/61.).rgb,.3+.35*far); r=mix(r,vec3(dot(r,vec3(.33))),.35)*1.05;
- float steep=smoothstep(.93,.80,N.y+(m2-.5)*.12); float bare=smoothstep(.55,.95,m2*.5+m3*.22+m1*.38)*.8;
- for(int i=0;i<2;i++){ vec2 bq=p-uB[i]; float bd=length(bq*vec2(1.,.8))+(m2-.5)*46.+(m3-.5)*14.; bare=max(bare,1.08*smoothstep(172.,96.,bd)*(.62+.5*smoothstep(.3,.6,gn(p*.09+4.)))); }
+ float steep=(1.-smoothstep(.80,.93,N.y+(m2-.5)*.12)); float bare=smoothstep(.55,.95,m2*.5+m3*.22+m1*.38)*.8;
+ for(int i=0;i<2;i++){ vec2 bq=p-uB[i]; float bd=length(bq*vec2(1.,.8))+(m2-.5)*46.+(m3-.5)*14.; bare=max(bare,1.08*(1.-smoothstep(96.,172.,bd))*(.62+.5*smoothstep(.3,.6,gn(p*.09+4.)))); }
  float hgt=dot(texture2D(gD,a).rgb,vec3(.33)); float rd=smoothstep(.25,.75,s.r+(hgt-.3)*.55*(1.-abs(s.r*2.-1.)));
  vec3 c=mix(g,d,clamp(bare*.75+s.g*.6,0.,1.)); c=mix(c,r,steep); vec3 rc=d*.92; c=mix(c,rc,rd);
  for(int i=0;i<5;i++){ vec2 q=p-uZ[i].xy; float dz=length(q); if(dz>uZ[i].z*2.8) continue; float an=uZ[i].x*.37; q=mat2(cos(an),sin(an),-sin(an),cos(an))*q; q+=(gn(p*.018)-.5)*9.;
@@ -111,8 +111,8 @@ ${GN}`)
  float rut=smoothstep(.55,.9,s.r)*.18*smoothstep(.4,.7,gn(p*1.7)); c*=1.-rut;
  tN=(texture2D(gN,a).xyz*2.-1.)*(1.-steep)*(1.-rd)+(texture2D(dN,a*1.15).xyz*2.-1.)*rd*(1.-steep)+(texture2D(rN,rp/11.).xyz*2.-1.)*steep; tN*=1.-far*.65;
  tRough=mix(.95,.82,steep);
- float sd=uCo*(1.-smoothstep(1.7,3.4,wP.y+(m2-.5)*1.6+(m3-.5)*.5))*(1.-steep)*(1.-rd); float wetS=smoothstep(.95,.15,wP.y+(m2-.5)*.35);
- vec3 sc=vec3(.60,.50,.35)*(.72+.55*dot(texture2D(dD,a*.8).rgb,vec3(.4)))*(.9+.16*m3); sc=mix(sc,sc*vec3(.50,.52,.55),wetS); sc=mix(sc,vec3(.12,.17,.15),smoothstep(-1.5,-9.,wP.y)); c=mix(c,sc,sd); tN*=1.-sd*.72; tRough=mix(tRough,mix(.95,.32,wetS),sd);
+ float sd=uCo*(1.-smoothstep(1.7,3.4,wP.y+(m2-.5)*1.6+(m3-.5)*.5))*(1.-steep)*(1.-rd); float wetS=(1.-smoothstep(.15,.95,wP.y+(m2-.5)*.35));
+ vec3 sc=vec3(.60,.50,.35)*(.72+.55*dot(texture2D(dD,a*.8).rgb,vec3(.4)))*(.9+.16*m3); sc=mix(sc,sc*vec3(.50,.52,.55),wetS); sc=mix(sc,vec3(.12,.17,.15),(1.-smoothstep(-9.,-1.5,wP.y))); c=mix(c,sc,sd); tN*=1.-sd*.72; tRough=mix(tRough,mix(.95,.32,wetS),sd);
  float sn=uSnow*smoothstep(.72,.9,N.y+(m3-.5)*.2+(hgt-.4)*.25)*(1.-rd*.8)*smoothstep(.15,.42,m1*.4+m2*.45+m3*.25+.12*uSnow)*(1.-s.g*.35); sn=smoothstep(.3,.72,sn+(hgt-.33)*1.1*(1.-far)+(gn(p*1.1)-.5)*.42*(1.-far*.6)); sn=max(sn,smoothstep(190.,300.,wP.y+m1*60.+m2*30.)*smoothstep(.62,.78,N.y));
  vec3 snc=vec3(.80,.85,.92)*(.9+.14*m3); c=mix(c,snc,sn); tN*=1.-sn*.55; tRough=mix(tRough,.62,sn);
  float burn=s.a*(.65+.5*m3); c=mix(c,vec3(.018,.016,.014),clamp(burn,0.,.92));
@@ -365,7 +365,7 @@ function plantCoast(group, map, rockD0, rockN0, sky, high, trash) {
   const mat = new THREE.MeshStandardMaterial({ map: rockD0, roughness: 0.9, envMapIntensity: 0.8 })
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec4 w=vec4(position,1.); vec3 nn=normal;\n#ifdef USE_INSTANCING\n w=instanceMatrix*w; nn=mat3(instanceMatrix)*nn;\n#endif\n rP=w.xyz; rN=normalize(nn); }')
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <map_fragment>', 'vec3 w3=abs(rN); w3/=w3.x+w3.y+w3.z; vec3 tx=texture2D(map,rP.zy/4.).rgb*w3.x+texture2D(map,rP.xz/4.).rgb*w3.y+texture2D(map,rP.xy/4.).rgb*w3.z; float wt=smoothstep(1.5,.2,rP.y); diffuseColor.rgb*=mix(vec3(dot(tx,vec3(.33))),tx,.6)*mix(1.15,.42,wt);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.92,.35,wt);')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 rP; varying vec3 rN;').replace('#include <map_fragment>', 'vec3 w3=abs(rN); w3/=w3.x+w3.y+w3.z; vec3 tx=texture2D(map,rP.zy/4.).rgb*w3.x+texture2D(map,rP.xz/4.).rgb*w3.y+texture2D(map,rP.xy/4.).rgb*w3.z; float wt=(1.-smoothstep(.2,1.5,rP.y)); diffuseColor.rgb*=mix(vec3(dot(tx,vec3(.33))),tx,.6)*mix(1.15,.42,wt);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.92,.35,wt);')
   }
   trash.push(mat)
   const kinds = [shape(1), shape(2), shape(3)], lists = kinds.map(() => [])

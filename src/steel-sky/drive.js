@@ -4,7 +4,7 @@ import { cfg } from './settings.js'
 import { wrap, clamp, sight, ground } from './drive-sim.js'
 
 // ---- 화면과 조작 ----
-const WHY = { ammo: '탄약이 없어요. 기지나 우리 거점에서 멈추면 채워져요', far: '너무 멀어요', near: '너무 가까워요', stop: '멈춰야 쏠 수 있어요', turn: '포탑이 돌아가는 중이에요', none: '하늘의 적을 겨누세요' }
+const WHY = { ammo: '탄약이 없어요. 기지나 우리 거점에서 멈추면 채워져요', far: '너무 멀어요', near: '너무 가까워요', stop: '멈춰야 쏠 수 있어요', turn: '포탑이 돌아가는 중이에요', none: '하늘의 적을 겨누세요', lock: '적을 조준점에 맞추어야 쏠 수 있어요', shoal: '물이 얕아 어뢰가 지나가지 못해요' }
 
 export class Drive {
   constructor(hud, u) {
@@ -12,12 +12,13 @@ export class Drive {
     this.yaw = u.h + u.tur; this.pitch = -0.04; this.off = new AbortController()
     const W = this.world, C = W.cam
     this.old = { x: C.x, z: C.z, d: C.d, pitch: C.pitch, yaw: C.yaw, fov: W.camera.fov }
-    const main = u.w.reduce((b, w, i) => (w.q.kind !== 'gun' && u.w[b].q.kind === 'gun' ? i : b), 0)
+    this.foot = u.cls === 'inf'; this.ship = u.sea
+    const main = this.foot ? 0 : this.ship ? Math.max(0, u.w.findIndex((w) => w.q.kind === 'shell')) : u.w.reduce((b, w, i) => (w.q.kind !== 'gun' && u.w[b].q.kind === 'gun' ? i : b), 0)
     u.man = { f: 0, s: 0, x: u.x + 100, z: u.z, y: u.y, lock: null, fire: false, w: main }
     W.follow = u.id; W.chase = false; W.man = this
     const e = this.el = document.createElement('div'); e.className = 'drive'
     e.innerHTML = `<div class="ret"><i></i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" pathLength="100"/></svg><b></b></div><div class="scope" hidden></div><div class="gunp" hidden></div><p class="dmsg" role="status"></p>
-      <div class="dpan"><h3>${u.d.name}</h3><div class="dhp"><i></i></div><p><b class="kmh">0</b> km/h<span class="wn"></span></p></div>
+      <div class="dpan"><h3>${u.d.name}</h3><div class="dhp"><i></i></div><p><b class="kmh">0</b> ${u.sea ? '노트' : 'km/h'}<span class="wn"></span></p></div>
       <div class="dbtn"><button data-d="zoom">조준경</button><button data-d="next">무기 바꾸기</button><button data-d="exit">지휘로 돌아가기</button></div>
       ${hud.touch ? '<div class="djoy" role="application" aria-label="이동 조종간"><i></i></div><button class="dfire" aria-label="발사">발사</button>' : ''}`
     hud.root.appendChild(e); document.body.classList.add('driving'); hud.control.setSpeed(1)
@@ -41,7 +42,7 @@ export class Drive {
       F.addEventListener('pointermove', (ev) => { if (!F.hasPointerCapture(ev.pointerId)) return; this.look(ev.clientX - this.fAt[0], ev.clientY - this.fAt[1], 0.0045); this.fAt = [ev.clientX, ev.clientY] }, s)
       for (const k of ['pointerup', 'pointercancel']) F.addEventListener(k, () => { this.held = false }, s)
     }
-    this.say(hud.touch ? '왼쪽 조종간으로 몰고, 화면을 끌어 겨누세요' : 'WASD로 몰고 마우스로 겨눠요. 왼쪽 단추 발사, 오른쪽 단추 조준경, Esc 나가기', 6)
+    this.say(hud.touch ? '왼쪽 조종간으로 움직이고, 화면을 끌어 겨누세요' : 'WASD로 움직이고 마우스로 겨눠요. Q로 무기를 바꿔요. 왼쪽 단추 발사, 오른쪽 단추 조준경, Esc 나가기', 6)
   }
 
   say(t, s = 2.5) { this.msg = t; this.msgT = this.t + s }
@@ -71,8 +72,10 @@ export class Drive {
   view(cam) {
     const v = this.world.units.get(this.u.id); if (!v) return
     const c = Math.cos(this.pitch), d = [Math.cos(this.yaw) * c, Math.sin(this.pitch), Math.sin(this.yaw) * c], m = this.sim.map
-    const back = this.zoom ? -1.5 : 19, up = this.zoom ? 4.6 : 7.4, side = this.zoom ? 0 : 1.6
-    let x = v.x - d[0] * back - d[2] * side, z = v.z - d[2] * back + d[0] * side, y = v.y + up - d[1] * back * 0.6
+    let X = v.x, Z = v.z, Y = v.y, back = this.zoom ? -1.5 : 19, up = this.zoom ? 4.6 : 7.4, side = this.zoom ? 0 : 1.6
+    if (this.foot) { const q = v.men?.[0]; if (q) { X = q.x; Z = q.z; Y = q.y } back = this.zoom ? 0 : 7.5; up = this.zoom ? 2.5 : 3.7; side = this.zoom ? 0 : 1.5 }
+    if (this.ship) { const L = this.u.d.len, h = this.u.h; Y = 0; back = this.zoom ? 0 : L * 0.82; up = this.zoom ? 24 : L * 0.2 + 9; if (this.zoom) { X += Math.cos(h) * L * 0.2; Z += Math.sin(h) * L * 0.2 } }
+    let x = X - d[0] * back - d[2] * side, z = Z - d[2] * back + d[0] * side, y = Y + up - d[1] * back * 0.6
     y = Math.max(y, m.surf(x, z) + 1.6)
     const q = this.world.shake * (this.zoom ? 0.12 : 0.3) * cfg.shake / 100, R = () => (Math.random() - 0.5) * q
     cam.position.set(x + R(), y + R(), z + R()); cam.lookAt(cam.position.x + d[0] * 100, cam.position.y + d[1] * 100, cam.position.z + d[2] * 100)
@@ -91,18 +94,18 @@ export class Drive {
     if (!u.alive || !n) { this.hud.say(`${u.d.name}, 버티지 못했어요. 다른 차량을 골라 다시 몰아 보세요`, 1); return this.hud.driveStop() }
     const K = this.keys, k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0)
     const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') + this.stick[1] + this.pad[1], s = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick[0] + this.pad[0]
-    n.f = clamp(f, -1, 1); n.s = clamp(s, -1, 1); n.fire = Boolean(this.held || K.has('Space'))
+    n.f = clamp(f, -1, 1); n.s = clamp(s, -1, 1); n.yaw = this.yaw; n.fire = Boolean(this.held || K.has('Space'))
     if (this.edge && !this.hud.touch) { const [x, y] = this.edge, E = 26; this.look((x > this.hud.w - E) * 9 - (x < E) * 9, (y > this.hud.h - E) * 5 - (y < E) * 5, 0.0022) }
     if (this.o) {
-      const W = u.w[n.w], t = sight(sim, u, W, this.o, this.d), g = ground(sim.map, this.o, this.d); n.lock = t?.id ?? null; n.x = g[0]; n.y = g[1]; n.z = g[2]
+      const W = u.w[n.w], t = sight(sim, u, W, this.o, this.d), g = ground(sim.map, this.o, this.d, this.ship ? 2600 : 1500); n.lock = t?.id ?? null; n.x = g[0]; n.y = g[1]; n.z = g[2]
       const dist = Math.hypot((t?.x ?? g[0]) - u.x, (t?.z ?? g[2]) - u.z), load = W.burst > 0 ? 0 : clamp(1 - W.cd / (W.full ?? W.q.reload), 0, 1), ret = el.querySelector('.ret')
       ret.classList.toggle('on', Boolean(t)); ret.classList.toggle('no', Boolean(n.why) && n.why !== 'turn')
       ret.querySelector('circle').style.strokeDasharray = `${load * 100} 100`
       ret.querySelector('b').textContent = `${t ? `${t.d?.name ?? (t.bld ? '적 시설' : '적 사령부')} · ` : ''}${Math.round(dist)} m`
       // 포신이 실제로 가리키는 곳
-      const a = u.h + u.tur, r = Math.max(30, dist), p = world.project(u.x + Math.cos(a) * r, (n.at?.y ?? g[1]) + 1, u.z + Math.sin(a) * r), G = el.querySelector('.gunp'); G.hidden = !p.ok || (n.off ?? 0) < 0.02; if (!G.hidden) G.style.transform = `translate(${p.x}px,${p.y}px)`
+      const a = u.h + u.tur, r = Math.max(30, dist), p = world.project(u.x + Math.cos(a) * r, (n.at?.y ?? g[1]) + 1, u.z + Math.sin(a) * r), G = el.querySelector('.gunp'); G.hidden = !p.ok || this.foot || (u.sea && W.q.kind !== 'shell') || (n.off ?? 0) < 0.02; if (!G.hidden) G.style.transform = `translate(${p.x}px,${p.y}px)`
       if (n.fire && n.why && n.why !== 'turn' && this.t > this.msgT - 1.5) this.say(WHY[n.why], 1.6)
-      el.querySelector('.wn').textContent = `${W.q.name} ${W.ammo}`; el.querySelector('.kmh').textContent = Math.round(Math.abs(u.v) * 3.6)
+      el.querySelector('.wn').textContent = `${W.q.name} ${W.ammo}`; el.querySelector('.kmh').textContent = Math.round(Math.abs(u.v) * (u.sea ? 2.5 : 3.6))
       const h = u.hp / u.max, B = el.querySelector('.dhp i'); B.style.width = `${h * 100}%`; B.style.background = h > 0.5 ? '#7ec850' : h > 0.25 ? '#ffc53d' : '#ff6d5a'
     }
     this.hits = this.hits.filter((q) => this.t - q.t < 0.35); const H = this.hits.at(-1); el.querySelector('.ret').dataset.hit = H ? (H.k ? 'kill' : 'hit') : ''

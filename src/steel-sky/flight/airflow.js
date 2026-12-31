@@ -53,7 +53,7 @@ class Trail {
 const trailMat = (u, rough) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...u, uN: { value: rough } },
   vertexShader: 'attribute vec3 aA; varying vec3 vA; void main(){ vA=aA; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform vec3 uLit,uShade; uniform vec2 uN; varying vec3 vA; ${NOISE} void main(){ float e=vA.x; float n=n3(vec3(vA.z*uN.x,e*1.3,3.))*.65+n3(vec3(vA.z*uN.x*3.1,e*3.,9.))*.35; float w=1.-uN.y*.55*n; float a=vA.y*smoothstep(1.,0.,abs(e)/w)*mix(1.,.45+.8*n,uN.y); if(a<.004) discard; vec3 c=mix(uShade,uLit,.55+.35*e*.6+.2*n); gl_FragColor=vec4(c,min(a,.95)); ${OUT} }`,
+  fragmentShader: `uniform vec3 uLit,uShade; uniform vec2 uN; varying vec3 vA; ${NOISE} void main(){ float e=vA.x; float n=n3(vec3(vA.z*uN.x,e*1.3,3.))*.65+n3(vec3(vA.z*uN.x*3.1,e*3.,9.))*.35; float w=1.-uN.y*.55*n; float a=vA.y*(1.-smoothstep(0.,1.,abs(e)/w))*mix(1.,.45+.8*n,uN.y); if(a<.004) discard; vec3 c=mix(uShade,uLit,.55+.35*e*.6+.2*n); gl_FragColor=vec4(c,min(a,.95)); ${OUT} }`,
 })
 
 // ---- 응결 구름: 기체 둘레 상자 안을 따라가며 밀도를 더한다 ----
@@ -89,14 +89,14 @@ const plumeMat = (u) => new THREE.ShaderMaterial({
     for(int i=0;i<22;i++){ vec3 p=vE+rd*t; float x=-p.x, r=length(p.yz), k=x/uL; float fl=n3(vec3(x*1.3+uT*26.,p.yz*2.2)); float ph=x/uS, cell=fract(ph), id=floor(ph+.5); float bul=1.+uG*(.5-.5*cos(ph*6.2832))*exp(-ph*.35); float rj=(.96-.42*k+.05*(fl-.5))*bul;
       float body=smoothstep(rj,rj*.35,r)*pow(1.-k,1.6)*(.65+.7*fl);
       float dx=abs(ph-id)*2., cone=smoothstep(.42*(1.-dx*1.7),.0,r/bul)*step(dx,.6)*step(.5,id); float dia=cone*exp(-id*.34)*(1.-k);
-      float disc=exp(-pow((ph-id)*9.,2.))*smoothstep(.34,.05,r)*step(.5,id)*exp(-id*.4);
-      vec3 col=mix(vec3(.42,.38,1.),vec3(1.,.42,.12),smoothstep(.02,.55,k+fl*.12)); col=mix(col,vec3(1.,.72,.45),smoothstep(.8,.1,r)*smoothstep(.35,0.,k)*.7);
+      float disc=exp(-pow((ph-id)*9.,2.))*(1.-smoothstep(.05,.34,r))*step(.5,id)*exp(-id*.4);
+      vec3 col=mix(vec3(.42,.38,1.),vec3(1.,.42,.12),smoothstep(.02,.55,k+fl*.12)); col=mix(col,vec3(1.,.72,.45),(1.-smoothstep(.1,.8,r))*(1.-smoothstep(0.,.35,k))*.7);
       E+=(col*body*.55+vec3(1.,.86,.72)*dia*2.1+vec3(1.,.95,.92)*disc*2.6)*st; t+=st; }
     E*=uP*mix(1.9,.95,uDay); gl_FragColor=vec4(E,1.); ${OUT} }`,
 })
 const glowMat = (u) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform float uP,uN,uT; varying vec2 v; void main(){ float r=length(v),a=atan(v.y,v.x); if(r>1.) discard; float ring=smoothstep(.95,.8,r)*smoothstep(.2,.55,r); float sp=.75+.25*cos(a*24.); vec3 c=vec3(1.,.3,.08)*uN*.35*ring*sp+(vec3(1.,.62,.32)*ring*sp*1.5+vec3(1.,.85,.7)*smoothstep(.65,0.,r)*1.6)*uP*(.92+.08*sin(uT*60.)); gl_FragColor=vec4(c,1.); ${OUT} }`,
+  fragmentShader: `uniform float uP,uN,uT; varying vec2 v; void main(){ float r=length(v),a=atan(v.y,v.x); if(r>1.) discard; float ring=(1.-smoothstep(.8,.95,r))*smoothstep(.2,.55,r); float sp=.75+.25*cos(a*24.); vec3 c=vec3(1.,.3,.08)*uN*.35*ring*sp+(vec3(1.,.62,.32)*ring*sp*1.5+vec3(1.,.85,.7)*(1.-smoothstep(0.,.65,r))*1.6)*uP*(.92+.08*sin(uT*60.)); gl_FragColor=vec4(c,1.); ${OUT} }`,
 })
 
 // ---- 아지랑이: 화면을 한 번 더 지나며 엔진 뒤 뜨거운 공기 자리를 일렁이게 한다 ----
