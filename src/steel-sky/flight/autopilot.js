@@ -118,7 +118,7 @@ export class Autopilot {
     // ---- 세로 ----
     const Vt = this.target()
     const aDes = clamp((Vt - f.V) * 0.12, -0.9, fast ? 2 : 0.8)
-    const Tmax = f.thrustAt(this.phase === 'takeoff' ? (c.ab ? 0.88 : 1) : (c.ab ? 0.86 : 0.94)), Tmin = f.thrustAt(0.18)
+    const Tmax = f.thrustAt(this.phase === 'takeoff' ? 1 : 0.94), Tmin = f.thrustAt(0.18)
     const climbVs = clamp(V * ((Tmax - f.D) / (m * G) - Math.max(0, aDes) * 0.6 / G), -2, c.vsMax * (this.phase === 'takeoff' ? 1.2 : 1))
     const sinkVs = Math.min(-2, Math.max(V * ((Tmin - f.D) / (m * G) - Math.min(0, aDes) / G), -c.vsMax * 1.4))
     const cap = (alt) => { const e = alt - f.p.y; const k = fast ? 0.12 : 0.09; return clamp(e * k, sinkVs, climbVs) }
@@ -149,8 +149,8 @@ export class Autopilot {
     // ---- 추력 ----
     if (this.athr) {
       const need = f.D + m * (aDes + G * (this.ver === 'flare' ? f.v.y : vs) / V)
-      let thr = clamp(f.thrForForce(need), 0.05, this.phase === 'takeoff' ? (c.ab ? 0.88 : 1) : c.ab ? 0.9 : 0.96)
-      if (this.phase === 'takeoff') thr = Math.max(thr, c.ab ? 0.6 : 0.95)
+      let thr = clamp(f.thrForForce(need), 0.05, this.phase === 'takeoff' ? 1 : 0.96)
+      if (this.phase === 'takeoff') thr = Math.max(thr, c.ab ? 0.68 : 0.95)
       if (this.ver === 'flare' && f.agl < 13) thr = Math.max(0, (this.thr0 ?? thr) - dt * 0.3)
       this.thr0 = thr
       // 너무 오래 최대로 두지 않도록 천천히 움직인다
@@ -176,7 +176,7 @@ export class Autopilot {
 
   roll(A) {
     const f = this.f, c = f.c, r = this.route.dep
-    A.thr = Math.min((A.thr ?? 0.2) + 0.008, c.ab ? 0.88 : 1); f.in.thr = A.thr; f.in.brake = 0; f.in.flap = 1
+    A.thr = Math.min((A.thr ?? 0.2) + 0.008, 1); f.in.thr = A.thr; f.in.brake = 0; f.in.flap = 1
     const xte = (f.p.x - r.x) * Math.cos(r.hdg) + (f.p.z - r.z) * Math.sin(r.hdg)
     const e = angle(r.hdg - f.hdg) - clamp(xte * 0.02, -0.15, 0.15)
     A.steer = clamp(e * (f.gs < 30 ? 3 : 7), -1, 1); A.yaw = clamp(e * 5, -1, 1); A.n = null; A.p = -f.bank * 0.5

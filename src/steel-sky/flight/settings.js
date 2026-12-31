@@ -24,7 +24,7 @@ export const FLIGHT_SETTINGS = [
 export const FLIGHT_KEYS = [
   ['down', '기수 내리기', 'ArrowUp'], ['up', '기수 올리기', 'ArrowDown'], ['left', '왼쪽으로 기울이기', 'ArrowLeft'], ['right', '오른쪽으로 기울이기', 'ArrowRight'],
   ['yawL', '방향타 왼쪽', 'KeyA'], ['yawR', '방향타 오른쪽', 'KeyD'], ['thrUp', '추력 올리기', 'KeyW'], ['thrDn', '추력 내리기', 'KeyS'],
-  ['gear', '바퀴 올리기·내리기', 'KeyG'], ['flapDn', '플랩 더 내리기', 'KeyF'], ['flapUp', '플랩 올리기', 'KeyR'], ['brake', '바퀴 브레이크', 'Space'], ['spoil', '스피드브레이크', 'KeyB'], ['rev', '역추력', 'KeyT'],
+  ['gear', '바퀴 올리기·내리기', 'KeyG'], ['flapDn', '플랩 더 내리기', 'KeyF'], ['flapUp', '플랩 올리기', 'KeyR'], ['brake', '바퀴 브레이크', 'Space'], ['spoil', '스피드브레이크', 'KeyB'], ['rev', '역추력', 'KeyT'], ['ab', '에프터버너', 'KeyE'],
   ['ap', '오토파일럿', 'KeyZ'], ['nav', '자동항법', 'KeyN'], ['athr', '자동 추력', 'KeyK'], ['steer', '마우스 조종 바꾸기', 'KeyY'],
   ['view', '시점 바꾸기', 'KeyV'], ['cockpit', '조종석 보기', 'KeyC'], ['map', '지도', 'KeyM'], ['panel', '자동조종 패널', 'KeyP'], ['fast', '시간 빠르게', 'Period'], ['slow', '시간 느리게', 'Comma'], ['pause', '일시정지', 'Escape'],
 ].map(([id, name, code]) => ({ id, name, code }))

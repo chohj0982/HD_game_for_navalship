@@ -1,6 +1,7 @@
 // 비행 물리(순수 계산, 화면 없음): 양력·항력·추력·중력, 전기식 비행제어, 착륙장치 스프링, 회전익
 import { Quaternion, Vector3 } from 'three'
 import { KT } from './craft.js'
+import { burn, heliClimb, standard, weigh } from './load.js'
 
 const G = 9.80665
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
@@ -21,12 +22,13 @@ const v1 = new Vector3(), v2 = new Vector3(), qi = new Quaternion(), dq = new Qu
 
 export class Flight {
   /** ground(x, z) → { y, kind: 'pave'|'field'|'land'|'water' } */
-  constructor(craft, ground) {
-    this.c = craft; this.ground = ground
+  constructor(craft, ground, load) {
+    this.base = craft; this.load = { ...(load ?? standard(craft)) }; this.stores = { mass: 0, cd: 0 }
+    this.c = weigh(Object.create(craft), craft, this.load); this.ground = ground; this.abl = 0; this.flow = 0; this.wt = 0
     this.p = new Vector3(); this.v = new Vector3(); this.q = new Quaternion(); this.w = new Vector3() // 몸체축 각속도
     this.wind = new Vector3(); this.turb = 0; this.t = 0
     // 조작 입력. pitch>0 기수 올림, roll>0 오른쪽, yaw>0 오른쪽
-    this.in = { pitch: 0, roll: 0, yaw: 0, thr: 0, brake: 0, spoil: 0, rev: false, flap: 0, gear: true }
+    this.in = { pitch: 0, roll: 0, yaw: 0, thr: 0, brake: 0, spoil: 0, rev: false, flap: 0, gear: true, ab: false }
     this.ap = null // 자동조종이 덮어쓰는 값 { n, p, yaw, thr }
     this.n1 = 0; this.gear = 1; this.flap = 0; this.spoil = 0
     this.wow = false; this.comp = [0, 0, 0]; this.nz = 1; this.airTime = 0
@@ -34,6 +36,9 @@ export class Flight {
     this.at = air(0)
     this.derive()
   }
+
+  /** 연료나 무장이 바뀌면 무게와 기준 속도를 다시 맞춘다 */
+  refit() { weigh(this.c, this.base, this.load, this.stores.mass) }
 
   place({ x, y, z, hdg, V = 0, air: inAir = false, gamma = 0 }) {
     const c = this.c
@@ -80,7 +85,7 @@ export class Flight {
     if (c.prop) return Math.min(c.thrust * s ** 0.7, c.power * 0.84 * s ** 0.6 / Math.max(35, this.V)) * n ** 1.3
     if (c.ab) {
       const dry = c.thrust * s ** 0.72 * (1 - 0.12 * M), wet = c.ab * s ** 0.72 * (1 + 0.28 * M)
-      return n <= 0.88 ? dry * (n / 0.88) ** 1.8 : lerp(dry, wet, (n - 0.88) / 0.12)
+      return lerp(dry * n ** 1.8, wet, this.abl * smooth(0.82, 0.97, n))
     }
     return c.thrust * s ** 0.78 * (1 - 0.42 * Math.min(M, 1) + 0.12 * M * M) * n ** 1.8
   }
@@ -94,7 +99,8 @@ export class Flight {
   dragOf(CL) {
     const c = this.c, M = this.mach
     let cd = c.cd0 + c.k * CL * CL + this.gear * (c.fbw === 'fighter' ? 0.022 : 0.016) + 0.028 * this.flap ** 1.4 * (c.fbw === 'fighter' ? 0.5 : 1) + this.spoil * 0.055
-    if (c.ab) cd += 0.021 * smooth(0.9, 1.12, M) - 0.006 * smooth(1.2, 2, M)
+    cd = cd * (1 - 0.02 * (c.trim ?? 0)) + this.stores.cd
+    if (c.ab) cd += (c.id === 'f22' ? 0.4 : 1) * 0.021 * smooth(0.9, 1.12, M) - 0.006 * smooth(1.2, 2, M)
     else if (M > c.mcr) cd += 22 * (M - c.mcr) ** 3 * 4
     return cd
   }
@@ -109,7 +115,13 @@ export class Flight {
     const spoil = this.wow && !c.heli && I.spoil >= 0 && this.airTimeMax > 8 && I.thr < 0.15 ? 1 : Math.max(0, I.spoil)
     this.spoil += clamp(spoil - this.spoil, -dt * 1.2, dt * 1.2)
     const thr = A?.thr ?? I.thr
-    this.n1 += (Math.max(c.heli ? 0 : 0.18, thr) - this.n1) * Math.min(1, dt / (c.spool ?? 1) * 2)
+    const dead = this.dead = this.load.fuel <= 0
+    this.n1 += ((dead ? 0 : Math.max(c.heli ? 0 : 0.18, thr)) - this.n1) * Math.min(1, dt / (c.spool ?? 1) * 2)
+    // 에프터버너: 추력 레버가 끝까지 가 있을 때만 붙고, 단계적으로 커진다
+    if (c.ab) { const go = I.ab && !dead && !I.rev && thr > 0.9 && this.n1 > 0.86 ? 1 : 0; this.abl = clamp(this.abl + clamp(go - this.abl, -dt / 0.5, dt / 1.2), 0, 1) }
+    this.flow = dead ? 0 : burn(c, Math.max(0, c.heli ? 0 : this.T ?? 0), this.mach, this.abl, c.heli ? thr : this.n1)
+    this.load.fuel = Math.max(0, this.load.fuel - this.flow * dt)
+    if ((this.wt += dt) > 1) { this.wt = 0; this.refit() }
     if (c.heli) this.heli(dt); else this.wing(dt)
     this.derive()
     if (!Number.isFinite(this.p.x + this.v.x + this.q.x)) this.over = { kind: 'crash', why: '계산을 이어 갈 수 없는 자세가 됐어요.' }
@@ -138,7 +150,7 @@ export class Flight {
     this.alpha = alpha; this.beta = beta; this.aMax = aMax; this.CL = CL
     const L = qS * CL, D = qS * CD
     const h = Math.hypot(vx, vy) || 1
-    let T = this.thrustAt(this.n1)
+    let T = this.dead ? 0 : this.thrustAt(this.n1)
     const rev = I.rev && this.wow
     if (rev) T = -0.38 * c.thrust * Math.max(0, this.n1 - 0.2) * smooth(12, 40, V)
     this.T = T; this.D = D
@@ -171,14 +183,14 @@ export class Flight {
       const guard = c.fbw === 'boeing' && c.id !== 'b789' && c.id !== 'b77w' ? 1.12 : 0.97
       const ac = clamp((CLc - zero) / c.cla, aMin * 0.95, aMax * guard)
       this.protect = ac >= aMax * 0.96
-      let qd = wq * pathZ + c.kAlpha * (ac - alpha)
+      let qd = wq * pathZ + c.kAlpha * (1 + 0.25 * (c.trim ?? 0)) * (ac - alpha)
       if (this.airTime < 1.4) { const qg = stick * 0.07 + (A?.q ?? 0); qd = lerp(qg, qd, air1) }
       const qlim = c.fbw === 'fighter' ? 0.55 : 0.16
       w.z += (clamp(qd, -qlim, qlim) - w.z) * Math.min(1, dt * c.rate * eff)
     } else {
       const want = stick + (A?.rot ?? 0)
       const tail = c.fbw === 'fighter' ? 0.24 : 0.17
-      let qd = want > 0.05 ? want * (c.fbw === 'fighter' ? 0.12 : 0.065) * clamp((tail - this.pitch) * 14, -1, 1) : -0.035
+      let qd = want > 0.05 ? want * (c.fbw === 'fighter' ? 0.12 : 0.065) * (1 + 0.3 * (c.trim ?? 0)) * clamp((tail - this.pitch) * 14, -1, 1) : -0.035
       if (!(this.comp[0] > 0 && want <= 0.05)) w.z += (qd - w.z) * Math.min(1, dt * c.rate * eff * 0.7)
     }
     // 옆놀이
@@ -289,7 +301,7 @@ export class Flight {
     const thr = A?.thr ?? I.thr
     const g = this.contacts(dt)
     const idle = this.wow && thr < 0.45
-    const vsT = A?.vs ?? (thr - 0.5) * 2 * (thr > 0.5 ? 11 : 9)
+    const top = heliClimb(c, c.mass, this.at.rho / 1.225), vsT = this.dead ? -8 : Math.min(top, A?.vs ?? (thr - 0.5) * 2 * (thr > 0.5 ? 11 : 9))
     const ct = Math.max(0.5, Math.cos(this.bank) * Math.cos(this.pitch))
     const wake = clamp(1 - (this.agl) / 12, 0, 1) * 0.6
     const lift = idle ? 0 : clamp(G + (vsT - this.v.y + wake * Math.max(0, -vsT) * 0.3) * 1.6, 0, 1.7 * G) / ct * smooth(0.1, 0.4, Math.max(this.n1, idle ? 0 : 0.5))
