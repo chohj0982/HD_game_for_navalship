@@ -45,7 +45,8 @@ function patch(b, H, L, q, surf, { s = 1, up = false, off = 0.012, n = 6, m = 5,
 const grow = (q, e) => { const c = [0, 1].map((k) => q.reduce((a, p) => a + p[k], 0) / 4); return q.map((p) => p.map((v, k) => v + Math.sign(v - c[k]) * e)) }
 export const pane = (b, H, L, q, o = {}) => { patch(b, H, L, grow(q, 0.045), RIM, { ...o, off: (o.off ?? 0.012) - 0.006 }); patch(b, H, L, q, PANE, o) }
 /** 앞유리 한 장. q 네 점 [d, u]: u 0 등 가운데, 1 가장 넓은 옆, 2 배 가운데. 유리는 평평한 쪽으로 당기고 둘레에 도톰한 틀을 두른다 */
-export function glazing(b, H, q, { s = 1, flat = 0.75, rim = S.skin, w = 0.026, off = 0.012, surf = PANE, round = 0.14 } = {}) {
+export function glazing(b, H, q, { s = 1, flat = 0.75, rim = S.skin, w = 0.017, off = 0.012, surf = PANE, round = 0.14 } = {}) {
+  { const m = [0, 1].map((k) => q.reduce((t, p) => t + p[k], 0) / 4); q = q.map((p) => [m[0] + (p[0] - m[0]) * 0.86, m[1] + (p[1] - m[1]) * 0.9]) } // 유리 크기를 실제 비율로
   const n = b.hi ? 8 : 2, pt = (d, u) => { const g = u < 0 ? -1 : 1; u *= g; const c = H.at(d), up = u <= 1, k = Math.max(0, up ? u : 2 - u), a = Math.acos(Math.min(1, k ** ((up ? c.nt : c.nb) / 2))) * (up ? 1 : -1), p = H.point(d, a); return new THREE.Vector3(p[0], p[1], p[2] * s * g) }
   const uv = (u, v) => { const cu = Math.min(u, 1 - u), cv = Math.min(v, 1 - v); if (cu < round && cv < round) { const du = round - cu, dv = round - cv, l = Math.hypot(du, dv); if (l > round) { const g = round / l; u = u < 0.5 ? round - du * g : 1 - round + du * g; v = v < 0.5 ? round - dv * g : 1 - round + dv * g } } return [lerp(lerp(q[0][0], q[1][0], u), lerp(q[3][0], q[2][0], u), v), lerp(lerp(q[0][1], q[1][1], u), lerp(q[3][1], q[2][1], u), v)] }
   const G = []; for (let i = 0; i <= n; i += 1) { const r = []; for (let j = 0; j <= n; j += 1) r.push(pt(...uv(i / n, j / n))); G.push(r) }
@@ -163,7 +164,7 @@ function kuh(hi) {
   both((s) => {
     glazing(b, H, [[1.42, 0.06], [2.12, 0.06], [2.14, 0.86], [1.5, 0.9]], { s }); glazing(b, H, [[2.26, 0.1], [2.62, 0.1], [2.62, 0.72], [2.26, 0.76]], { s, w: 0.02 }); wiper(b, [x(1.38), 0.6, s * 0.16], [x(1.92), 1.12, s * 0.5])
     pane(b, H, L, [[1.72, -0.16], [2.5, -0.16], [2.5, 0.78], [2.02, 0.7]], { s }); pane(b, H, L, [[2.64, -0.06], [3.12, -0.06], [3.12, 0.8], [2.64, 0.8]], { s })
-    glazing(b, H, [[0.42, 0.98], [1.42, 0.92], [1.46, 1.5], [0.46, 1.5]], { s, flat: 0, off: 0.045, round: 0.44 })
+    glazing(b, H, [[0.66, 1.0], [1.4, 0.94], [1.42, 1.4], [0.7, 1.4]], { s, flat: 0, off: 0.045, round: 0.44 })
     pane(b, H, L, rect(3.36, 4.0, -0.05, 0.66), { s }); pane(b, H, L, rect(4.5, 5.25, -0.02, 0.66), { s }); pane(b, H, L, rect(5.42, 6.17, -0.02, 0.66), { s }); pane(b, H, L, rect(6.75, 7.3, 0.02, 0.62), { s })
     seam(b, H, L, 1.68, 3.22, -0.82, 0.8, s); seam(b, H, L, 4.3, 6.5, -0.86, 0.84, s); b.tube([[x(4.2), 0.92, s * 1.04], [x(8.3), 0.9, s * 0.9]], 0.022, RIM, 10)
     // 옆구리 바퀴 볼

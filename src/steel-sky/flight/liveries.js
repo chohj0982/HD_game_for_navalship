@@ -197,7 +197,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       const k = d < N0.ax + 3 ? ck(d, y, z) : 9
       if (k > 0.4) continue
       const px1 = Math.max(M / width, 2 * arc / half), cov = (e) => 0.5 - e / px1 / 1.4
-      if (N0.mask) mix(9, 10, 11, cov(k - N0.mask)); else mix(66, 72, 78, cov(k - (N0.frame ?? 0.04)))
+      if (N0.mask) mix(9, 10, 11, cov(k - N0.mask)); else mix(66, 72, 78, cov(k - (N0.frame ?? 0.02)))
       const sky = Math.max(0, Math.min(1, (y - N0.win[0][0][1]) / 0.8)); mix(15 + sky * 26, 21 + sky * 34, 27 + sky * 42, cov(k))
     }
     g.putImageData(img, side > 0 ? width - pxw : 0, y0)
