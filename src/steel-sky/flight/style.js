@@ -1,10 +1,10 @@
 export const CSS = `
 .fs{position:fixed;inset:0;pointer-events:none;color:#eef3f5;font:15px/1.45 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;user-select:none;-webkit-user-select:none;--p:rgba(12,18,24,.78);--l:rgba(222,234,242,.2);--a:#ffb454;--on:#38d97a;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px)}
-.fs *{box-sizing:border-box}.fs [hidden]{display:none!important}
+#ui>.fs{pointer-events:none}.fs *{box-sizing:border-box}.fs [hidden]{display:none!important}
 .fs canvas.ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .fs button{pointer-events:auto;font:inherit;color:inherit;min-height:44px;padding:6px 14px;border:1px solid var(--l);border-radius:8px;background:var(--p);cursor:pointer;touch-action:manipulation;line-height:1.2}
 .fs button:hover{border-color:#cfdde6}.fs button[aria-pressed=true]{background:#12613a;border-color:var(--on)}
-.fs button.go{background:var(--a);border-color:var(--a);color:#1d1204;font-weight:700}.fs button.go:hover{background:#ffc67c}
+.fs button.go{display:block;background:var(--a);border-color:var(--a);color:#1d1204;font-weight:700}.fs button.go:hover{background:#ffc67c}
 .fs button small{display:block;font-size:11px;color:#b9c6cf;font-weight:400}.fs button.go small{color:#4a3110}
 .fs :focus-visible{outline:3px solid #fff;outline-offset:2px}
 .fs-load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#0c1218;pointer-events:auto;text-align:center}

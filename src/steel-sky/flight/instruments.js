@@ -36,7 +36,7 @@ function tape(g, x, y, w, h, v, { step, big, px, right, sel, stall, vmo, col = W
   const m = y + h / 2, s = right ? x : x + w, d = right ? 1 : -1
   if (stall) { const t = m + (v - stall) * px; g.fillStyle = RED; g.fillRect(right ? x : x + w - w * 0.09, t, w * 0.09, h * 2) }
   if (vmo) { const t = m + (v - vmo) * px; g.fillStyle = RED; g.fillRect(right ? x : x + w - w * 0.09, t - h * 2, w * 0.09, h * 2) }
-  g.strokeStyle = g.fillStyle = col; g.lineWidth = Math.max(1, w * 0.02); g.font = `600 ${w * 0.27}px ${MONO}`; g.textAlign = right ? 'left' : 'right'; g.textBaseline = 'middle'
+  g.strokeStyle = g.fillStyle = col; g.lineWidth = Math.max(1, w * 0.02); g.font = `600 ${w * (right ? 0.235 : 0.27)}px ${MONO}`; g.textAlign = right ? 'left' : 'right'; g.textBaseline = 'middle'
   const a = Math.floor((v - h / 2 / px) / step) * step
   for (let q = a; q < v + h / 2 / px + step; q += step) { if (q < 0 && step < 50) continue; const t = m + (v - q) * px, b = Math.abs(q % big) < 1e-6; g.beginPath(); g.moveTo(s, t); g.lineTo(s + d * w * (b ? 0.16 : 0.1), t); g.stroke(); if (b) g.fillText(fmt(q), s + d * w * 0.24, t) }
   if (sel != null) { const t = clamp(m + (v - sel) * px, y + 2, y + h - 2); g.fillStyle = MAG; g.beginPath(); g.moveTo(s, t); g.lineTo(s + d * w * 0.2, t - w * 0.13); g.lineTo(s + d * w * 0.2, t + w * 0.13); g.fill() }
