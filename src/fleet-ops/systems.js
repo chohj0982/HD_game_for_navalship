@@ -241,4 +241,11 @@ export const RED_DEFENSE = {
   rff: { layers: [{ id: 'rpoint', name: '단거리 대공', role: 'point', range: 0, pkAir: 0.5, pkTbm: 0, ammo: 3 }], gun: { name: '근접 방어포', pk: 0.35 } },
   rpc: { layers: [], gun: { name: '근접 방어포', pk: 0.3 } },
   rss: { layers: [], gun: null },
+  rcg: { layers: [{ id: 'rarea', name: '장거리 함대공', role: 'area', range: 3, pkAir: 0.55, pkTbm: 0, ammo: 4 }, { id: 'rpoint', name: '단거리 대공', role: 'point', range: 0, pkAir: 0.45, pkTbm: 0, ammo: 3 }], gun: { name: '근접 방어포', pk: 0.35 } },
+  rddh: { layers: [{ id: 'rpoint', name: '단거리 대공', role: 'point', range: 0, pkAir: 0.45, pkTbm: 0, ammo: 3 }], gun: { name: '근접 방어포', pk: 0.35 } },
+  rcl: { layers: [{ id: 'rpoint', name: '단거리 대공', role: 'point', range: 0, pkAir: 0.45, pkTbm: 0, ammo: 2 }], gun: { name: '근접 방어포', pk: 0.3 } },
+  rfac: { layers: [], gun: { name: '기관포', pk: 0.15 } },
+  rssn: { layers: [], gun: null },
+  raip: { layers: [], gun: null },
+  rssk: { layers: [], gun: null },
 }

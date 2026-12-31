@@ -3,7 +3,7 @@ import test from 'node:test'
 import { BUDGET, DEFAULT_FLEET, HULLS, MISSIONS, fleetCost, shipStats } from './data.js'
 import { distance, neighbors } from './hex.js'
 import * as sim from './sim.js'
-import { attack, autoSide, damage, endTurn, grade, newBattle, reachable, threatCells, unitById, useSkill, visibleTo } from './sim.js'
+import { isLand, attack, autoSide, damage, endTurn, grade, newBattle, reachable, threatCells, unitById, useSkill, visibleTo } from './sim.js'
 
 const mission = (id) => MISSIONS.find((m) => m.id === id)
 
@@ -326,4 +326,88 @@ test('초계기 기종마다 탐색 반경·경어뢰 수가 다르다(터보프
     assert.ok(ev.strikes.length <= torps)
     assert.equal(st.sonobuoys.at(-1).radius, radius)
   }
+})
+
+test('잠수함은 부상(기동 +1·정숙 0)과 잠항을 오갈 수 있고 한 턴에 한 번만', () => {
+  const st = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const sub = unitById(st, 'b0')
+  const { move, stealth } = sub.stats
+  const up = sim.toggleDive(st, sub.id)
+  assert.equal(up.surfaced, true)
+  assert.equal(sub.stats.move, move + 1)
+  assert.equal(sub.stats.stealth, 0)
+  assert.equal(sim.toggleDive(st, sub.id), null)
+  sub.dived = false
+  sim.toggleDive(st, sub.id)
+  assert.equal(sub.surfaced, false)
+  assert.equal(sub.stats.move, move)
+  assert.equal(sub.stats.stealth, stealth)
+  const ship = newBattle(mission('hunt'), DEFAULT_FLEET).units.find((u) => u.side === 'blue' && u.kind === 'surface')
+  assert.equal(sim.canDive(st, ship), false)
+})
+
+test('실시간 모드 자동 교전: 손 안 댄 함은 사거리 안 적 중 격침 가능한 적부터 쏜다', () => {
+  const m = MISSIONS.find((x) => newBattle(x, DEFAULT_FLEET).units.some((u) => u.side === 'red' && u.kind === 'surface'))
+  const st = newBattle(m, DEFAULT_FLEET)
+  const ship = st.units.find((u) => u.side === 'blue' && u.kind === 'surface' && u.stats.atkS > 0)
+  const foe = st.units.find((u) => u.side === 'red' && u.kind === 'surface')
+  for (const u of st.units) if (u.side === 'blue' && u !== ship) u.acted = true
+  const near = neighbors(foe.pos).concat(neighbors(foe.pos).flatMap((n) => neighbors(n)))
+    .find((n) => n.c >= 0 && n.r >= 0 && distance(n, foe.pos) === 2 && !st.units.some((u) => u.pos.c === n.c && u.pos.r === n.r))
+  ship.pos = { ...near }
+  foe.revealed = 2
+  const evs = sim.autoEngage(st, 'blue')
+  assert.equal(evs.length, 1)
+  assert.equal(evs[0].auto, true)
+  assert.equal(ship.acted, true)
+  assert.equal(sim.autoEngage(st, 'blue').length, 0)
+})
+
+test('잠수함 심도 4단계와 배터리: 깊은 심도는 은밀 +1·수상함 공격 불가, 잠항하면 배터리가 줄고 잠망경 심도에서 충전', () => {
+  const st = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const sub = unitById(st, 'b0')
+  assert.equal(sub.depth, 'shallow')
+  assert.equal(sub.battery, 100)
+  const stealth = sub.stats.stealth
+  assert.ok(sim.setDepth(st, sub.id, 'deep'))
+  assert.equal(sub.stats.stealth, stealth + 1)
+  assert.equal(sim.canHit(sub, { kind: 'surface' }), 0)
+  endTurn(st)
+  assert.equal(sub.battery, 75)
+  for (let i = 0; i < 6 && !st.over; i += 1) { if (st.phase !== 'blue') break; endTurn(st) }
+  assert.ok(sub.battery >= 0)
+  const st2 = newBattle(mission('hunt'), [{ hull: 'ss', up: {}, name: '잠수함' }])
+  const s2 = unitById(st2, 'b0')
+  s2.battery = 10
+  sim.setDepth(st2, s2.id, 'periscope')
+  endTurn(st2)
+  assert.equal(s2.battery, 40)
+  const n = newBattle(mission('hunt'), [{ hull: 'ssn', up: {}, tail: 'x', name: '원자력' }])
+  assert.equal(unitById(n, 'b0').battery, undefined)
+})
+
+test('모든 작전은 넓은 25×17 바다', () => {
+  for (const m of MISSIONS.filter((q) => !q.real)) { assert.equal(m.cols, 25); assert.equal(m.rows, 17) }
+})
+
+test('대항군 진영: 함종이 바뀌고 모든 적함이 바다 칸에 겹치지 않게 선다', async () => {
+  const { FACTIONS } = await import('./data.js')
+  for (const id of Object.keys(FACTIONS)) {
+    for (const m of MISSIONS) {
+      const st = newBattle(m, structuredClone(DEFAULT_FLEET), { faction: id })
+      assert.equal(st.faction, id)
+      const seen = new Set()
+      for (const u of st.units) {
+        const k = `${u.pos.c},${u.pos.r}`
+        assert.ok(!seen.has(k), `${id}/${m.id} 겹침 ${k}`)
+        seen.add(k)
+        assert.ok(u.pos.c >= 0 && u.pos.c < m.cols && u.pos.r >= 0 && u.pos.r < m.rows)
+        assert.ok(!isLand(m, u.pos), `${id}/${m.id} 섬 위 ${k}`)
+      }
+    }
+  }
+  const storm = newBattle(MISSIONS[0], structuredClone(DEFAULT_FLEET), { faction: 'storm' })
+  assert.ok(storm.units.filter((u) => u.type === 'rfac').length >= 2)
+  const dragon = newBattle(MISSIONS[3], structuredClone(DEFAULT_FLEET), { faction: 'dragon' })
+  assert.ok(dragon.units.some((u) => u.type === 'rssn'))
 })
