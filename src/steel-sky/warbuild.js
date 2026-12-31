@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { M, paint, solid, put, box, cyl, lathe, frustum, offsetPoly, vls, ciwsGun, ciwsHeavy, ramLauncher, ssmQuad, octArray, satDome, eoTracker, whip, decoy, rhib, helo, railing, railPoly, rod, whiteColors, windlass, anchor, bollard, yardArm, edgeClutter } from '../fleet-ops/shipKit.js'
 import { baseHull, windowStrip, deckRails, flightDeck, edgePoly, bowFittings } from '../fleet-ops/warship.js'
 import { KR_BUILD } from './warbuild-kr.js'
+import { W_BUILD } from './warbuild-w.js'
 import { knuckleCrane } from '../fleet-ops/shipDetail.js'
 
 export const both = (fn) => { fn(1); fn(-1) }
@@ -307,5 +308,5 @@ export function island(group, I, { z0, D, grey, num }) {
   if (num) both((k) => { const c = document.createElement('canvas'); c.width = 512; c.height = 192; const q = c.getContext('2d'); q.font = 'bold 170px "Arial Narrow",Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = 'rgba(40,44,48,.8)'; q.fillText(num, 261, 104); q.fillStyle = '#e9e9e2'; q.fillText(num, 254, 98); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 3).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); s.stick(s.face(B, 2, k), m, -0.05, 0.5, 0.08) })
   return { y: C.y1, x: I.masts[0].x, z0 }
 }
-export const WAR_IDS = () => [...Object.keys(BUILD), ...Object.keys(KR_BUILD)]
-export const buildWar = (id, team) => (BUILD[id] ?? KR_BUILD[id])?.(team) ?? null
+export const WAR_IDS = () => [...Object.keys(BUILD), ...Object.keys(KR_BUILD), ...Object.keys(W_BUILD)]
+export const buildWar = (id, team) => (BUILD[id] ?? KR_BUILD[id] ?? W_BUILD[id])?.(team) ?? null

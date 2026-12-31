@@ -35,7 +35,7 @@ export function armLook(q, nation = 'us') {
   else if (q.kind === 'gun') {
     if (has(n, '7연장')) Object.assign(a, { muzzle: 'gau8', every: 1, size: 1.3, hit: 'api' })
     else if (has(n, '유탄')) Object.assign(a, { muzzle: 'grenade', every: 9, size: 0.8, hit: 'cannon' })
-    else if (has(n, '팰렁스', '골키퍼', 'CIWS', 'AK-630', 'PJ-11', '팔라시', 'M61', 'JM61')) Object.assign(a, { muzzle: 'gatling', every: 1, size: mm / 25, hit: 'cannon' })
+    else if (has(n, '팰렁스', '골키퍼', 'CIWS', 'AK-630', 'PJ-11', '팔라시', '카시탄', 'M61', 'JM61')) Object.assign(a, { muzzle: 'gatling', every: 1, size: mm / 25, hit: 'cannon' })
     else if (mm < 15) Object.assign(a, { muzzle: 'mg', every: 4, size: 0.55, hit: 'ball' })
     else Object.assign(a, { muzzle: 'auto', every: 1, size: mm / 32, hit: 'cannon' })
   } else if (q.kind === 'rocket') Object.assign(a, { muzzle: 'rocket', trail: { c: WHITE, k: mm / 200, life: 5.5, a: 0.62 }, burn: 0.42, flame: 2.3, hit: 'frag-he', size: mm / 227 })
@@ -56,7 +56,7 @@ export function armLook(q, nation = 'us') {
     Object.assign(a, { muzzle: 'rail', trail: { c: WHITE, k: old ? 0.75 : 0.55, life: old ? 3 : 1.9, a: old ? 0.42 : 0.24 }, burn: 0.5, flame: 1.5, hit: 'frag' })
     if (has(n, '미티어')) { a.burn = 1; a.after = 0.22; a.trail.k = 0.45 }
   } else if (q.kind === 'sam') {
-    const cold = has(n, '48N6', 'HQ-9', 'HHQ-9', '9M96', '중거리 지대공')
+    const cold = has(n, '48N6', 'S-300F', 'HQ-9', 'HHQ-9', '9M96', '중거리 지대공')
     const small = has(n, 'RAM', 'HHQ-10', '미스트랄', '57E6')
     Object.assign(a, { muzzle: cold ? 'cold' : small ? 'tube' : q.mount === 'vls' ? 'vls' : 'canister', eject: cold ? 0.55 : 0, trail: { c: WHITE, k: small ? 0.7 : has(n, '사드', 'SM-3', '애로우', '48N6') ? 1.7 : 1.25, life: small ? 2 : 5, a: small ? 0.36 : 0.6 }, burn: small ? 0.6 : 0.62, flame: small ? 1.2 : 2.2, hit: 'frag', size: small ? 0.6 : 1 })
     if (has(n, 'PAC-3', '사드', 'SM-3', '애로우', '중거리 지대공')) a.hit = 'kinetic'
@@ -65,7 +65,7 @@ export function armLook(q, nation = 'us') {
   } else if (q.kind === 'asm' || q.kind === 'cruise') {
     // 부스터만 연기를 내고, 제트 엔진으로 순항할 때는 흔적이 거의 없다
     Object.assign(a, { muzzle: ['bow', 'top'].includes(q.mount) ? 'capsule' : q.mount === 'vls' ? 'vls' : 'canister', trail: { c: WHITE, k: 1.15, life: 4, a: 0.6 }, burn: 0.13, stage: 0.13, flame: 1.9, hit: q.kind === 'asm' ? 'asm' : 'unitary', after: 0, skim: q.kind === 'asm' })
-    if (has(n, 'P-800')) Object.assign(a, { after: 0.3, jet: 1.5 })
+    if (has(n, 'P-800', 'P-1000', 'P-700')) Object.assign(a, { after: 0.3, jet: 1.5 })
     if (has(n, 'YJ-18')) a.sprint = 0.8
   } else if (q.kind === 'tbm') Object.assign(a, { muzzle: q.cold ? 'capsule' : has(n, 'DF-21') ? 'cold' : 'tbm', eject: q.cold ? 0 : has(n, 'DF-21') ? 0.7 : 0, trail: { c: WHITE, k: 3, life: 7, a: 0.66 }, burn: 0.5, flame: 4, hit: 'warhead', reentry: true })
   else if (q.kind === 'bomb') Object.assign(a, { muzzle: 'drop', hit: 'bomb', size: has(n, 'GBU-31', 'JDAM') ? 1.35 : 1 })
