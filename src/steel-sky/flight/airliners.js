@@ -34,7 +34,7 @@ const DEF = {
 }
 DEF.a21n = { ...DEF.a20n, wing: { ...DEF.a20n.wing, d: 15.7, cr: 7.3 } }
 DEF.p8 = { ...DEF.b738, tip: 'rake', wing: { ...DEF.b738.wing, semi: 18.02 } }
-DEF.e737 = { ...DEF.b738, wing: { ...DEF.b738.wing, d: 10.4 }, tail: 11.5 }
+DEF.e737 = { ...DEF.b738, tip: 'pod', wing: { ...DEF.b738.wing, d: 10.4, semi: 17.25 }, tail: 11.5 }
 DEF.kc330 = { ...DEF.a333, wing: { ...DEF.a333.wing, d: 18.0 } }
 
 /** 공개된 전체 높이(H)와 길이(L)에 꼬리날개를 맞춘다: 수직꼬리 끝이 H에, 날개 끝 뒷전이 L 안에 오도록 */
@@ -188,6 +188,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
     if (D.tip === 'blend') { panel(b, [e0, up(0.35, 0.25, 0.45, T.c * 0.86), up(0.75, 0.8, 0.72, T.c * 0.72), up(1.65, 2.35, 1.05, T.c * 0.38)], [0, 0.45, -s * 0.9], WL, 0.99) } else if (D.tip === 'canted') panel(b, [e0, up(0.35, 0.1, 0.15, T.c * 0.8), up(1.7, 1.9, 0.95, T.c * 0.4)], [0, 0.4, -s * 0.9], WL, 0.99)
     else if (D.tip === 'curl') panel(b, [e0, up(0.5, 0.3, 0.5, T.c * 0.95), up(1.3, 1.0, 0.95, T.c * 0.8), up(2.7, 2.6, 1.15, T.c * 0.35)], [0, 0.5, -s * 0.85], WL, 0.99)
     else if (D.tip === 'rake') panel(b, [e0, up(1.0, 0.12, 0.8, T.c * 0.75), up(2.9, 0.4, craft.span / 2 - w.semi, T.c * 0.22)], [0, 1, 0], S.skin, 0.99)
+    else if (D.tip === 'pod') { lathe(b, [[1.15, 0], [0.95, 0.13], [0.5, 0.21], [0, 0.23], [-1.2, 0.2], [-1.75, 0.1], [-1.85, 0]], WL, { pos: [tp[0] - T.c * 0.45, tp[1] + 0.02, s * (tp[2] + 0.36)], seg: 18 }); lathe(b, [[1.17, 0], [0.97, 0.135], [0.7, 0.19]], S.dark, { pos: [tp[0] - T.c * 0.45, tp[1] + 0.02, s * (tp[2] + 0.36)], seg: 18 }) } // 전자전 안테나 덮개
     else if (D.tip === 'fence') { panel(b, [up(1.5, 1.35, 0.05, 0.7), up(0.4, 0.1, 0.05, 2.4), up(1.6, -1.2, 0.05, 0.6)], [0, 0, 1], WL, 0.99) }
   })
   // 배 쪽 덮개
@@ -261,11 +262,7 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
   // 꼬리 끝 보조동력장치 배기구
   { const e = f.at(L); b.cyl(X(L) + 0.02, (e.t + e.b) / 2, 0, Math.max(0.12, D.r * 0.08), 0.1, 'x', S.black, { seg: 14 }) }
   if (hi) { for (const [d, h] of [[L * 0.2, 0.42], [L * 0.45, 0.42]]) b.poly([[X(d), f.at(d).t - 0.03, 0.03], [X(d), f.at(d).t - 0.03, -0.03], [X(d + 0.5), f.at(d).t - 0.03, 0], [X(d + 0.35), f.at(d).t + h, 0.015], [X(d + 0.55), f.at(d).t + h, -0.015]], WHITE, { c: 0 }); lathe(b, [[1.2, 0], [0.8, 0.2], [0, 0.34], [-1, 0.24], [-1.6, 0]], WHITE, { pos: [X(L * 0.34), f.at(L * 0.34).t + 0.02, 0], scale: [1.1, 0.9, 1], seg: 14 }) }
-  if (craft.id === 'e737') { // 등 위 위상배열 레이더
-    b.poly([[X(15.2), D.t + 0.9, 0.12], [X(15.2), D.t + 0.9, -0.12], [X(15.6), D.t + 3.1, 0.24], [X(15.6), D.t + 3.1, -0.24], [X(26), D.t + 3.1, 0.24], [X(26), D.t + 3.1, -0.24], [X(26.2), D.t + 0.9, 0.12], [X(26.2), D.t + 0.9, -0.12]], S.radome, { c: 0.08 })
-    b.poly([[X(17), D.t - 0.2, 0.12], [X(17), D.t - 0.2, -0.12], [X(24.6), D.t - 0.2, 0.12], [X(24.6), D.t - 0.2, -0.12], [X(16.6), D.t + 1.2, 0.12], [X(16.6), D.t + 1.2, -0.12], [X(25.2), D.t + 1.2, 0.12], [X(25.2), D.t + 1.2, -0.12]], WHITE, { c: 0.04 })
-    b.box(X(20.8), D.t + 3.2, 0, 10.6, 0.24, 1.7, WHITE, { c: 0.1 })
-  }
+  if (craft.id === 'e737') peaceEye(b, f, X, WHITE, hi)
   if (craft.id === 'p8') { b.box(X(8.5), -D.b - 0.12, 0, 2.6, 0.3, 0.6, S.radome, { c: 0.1 }); b.sphere(X(5.2), -D.b * 0.92, 0, 0.36, S.dark) } // 미 해군·우리 해군의 P-8A에는 꼬리의 자기 탐지 막대가 없다(인도 해군 P-8I만 있음)
   if (craft.id === 'kc330') both((s) => { const q = secAt(w.semi * 0.74); lathe(b, [[2.0, 0], [1.6, 0.26], [0.4, 0.36], [-1.2, 0.34], [-2.2, 0.2], [-2.3, 0]], WHITE, { pos: [q.p[0] - q.c * 0.35, q.p[1] - 0.75, s * w.semi * 0.74], seg: 20 }) })
   if (craft.id === 'kc330') b.tube([[X(L - 13), -D.b * 0.62, 0], [X(L - 6), 0.1, 0], [X(L - 1.5), 0.85, 0]], 0.18, WHITE, 8)
@@ -323,5 +320,52 @@ export function buildLiner(craft, key, { hi = true, real = true } = {}) {
       glassM.emissiveIntensity = night * 0.16; skin.emissiveIntensity = night * 1.4; if (skin.userData.twin) skin.userData.twin.emissiveIntensity = night * 1.4
     },
     dispose() { for (const t of trash) t.dispose?.() },
+  }
+}
+
+/**
+ * E-737(E-7) 등 위 위상배열 레이더와 배 밑 안정판.
+ * 비율 근거: 실기 옆·앞 비스듬한 영상 썸네일(youtube 검색 'E-7 Wedgetail taxi', 'E-737 피스아이')에서 동체 길이 33.6 m를 기준으로 잰 값.
+ * 몸통 7.5 m, 위 덮개 10.8 m, 등에서 덮개 위까지 3.4 m, 덮개 폭은 몸통 두께의 2.6배. 덮개는 앞이 조금 숙었다.
+ */
+function peaceEye(b, f, X, WHITE, hi) {
+  const SIDE = [0xc3c9cb, 0.6, 0.02, 0, 0.12], SEAM = [0x7d868b, 0.7, 0.05, 0, 0], T = f.at(20).t
+  const cy = (d) => T + 3.0 + (d - 21.7) * 0.045 // 덮개 중심선
+  // 위 덮개: 앞은 둥글고 뒤는 뾰족하게 빠지는 납작한 유선형
+  const d0 = 16.3, d1 = 27.1, n = hi ? 40 : 14, m = hi ? 28 : 12, pw = (v, k) => Math.sign(v) * Math.abs(v) ** k
+  const ring = (d) => {
+    const u = d - d0, v = d1 - d, e = Math.min(1, Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, u / 1.7)) ** 2)), Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, v / 2.6)) ** 1.7)))
+    const w = Math.max(0.02, 0.98 * e), h = Math.max(0.015, 0.34 * e ** 0.8)
+    return Array.from({ length: m }, (_, i) => { const a = i / m * Math.PI * 2, y = Math.sin(a); return [X(d), cy(d) + (y > 0 ? h : h * 0.72) * pw(y, 0.85), w * pw(Math.cos(a), 0.72)] })
+  }
+  const span = (a, c, k) => Array.from({ length: k + 1 }, (_, i) => ring(a + (c - a) * i / k)), ease = Array.from({ length: n + 1 }, (_, i) => ring(d0 + 1.25 + (d1 - d0 - 1.25) * (1 - Math.cos(i / n * Math.PI)) / 2))
+  b.loft(Array.from({ length: 13 }, (_, i) => ring(d0 + 1.25 * (i / 12) ** 2)), [0x2a2f33, 0.45, 0.1, 0, 0], { caps: false }); b.loft(ease, WHITE, { caps: false }); void span
+  // 몸통: 양쪽 안테나 면은 평평하고 앞뒤 모서리만 둥글다. 아래는 동체로 퍼지며 이어진다
+  const plan = (y, a, c, t) => { const o = [], q = hi ? 8 : 4; for (let i = 0; i <= q; i += 1) { const r = -Math.PI / 2 + i / q * Math.PI; o.push([X(a + t) + Math.cos(r) * t, y(a + t), Math.sin(r) * t]) } for (let i = 0; i <= q; i += 1) { const r = Math.PI / 2 + i / q * Math.PI; o.push([X(c - t) + Math.cos(r) * t * 1.6, y(c - t), Math.sin(r) * t]) } return o }
+  const top = (k) => (d) => cy(d) - k, base = (k) => (d) => f.at(d).t + k
+  b.loft([plan(base(-0.25), 17.75, 26.0, 0.62), plan(base(0.03), 17.9, 25.85, 0.5), plan(base(0.16), 18.02, 25.7, 0.4), plan(base(0.3), 18.05, 25.65, 0.375)], WHITE)
+  b.loft([plan(base(0.3), 18.05, 25.65, 0.37), plan(top(0.42), 18.05, 25.65, 0.37)], SIDE)
+  b.loft([plan(top(0.42), 18.05, 25.65, 0.375), plan(top(0.3), 18.0, 25.75, 0.42), plan(top(0.02), 17.85, 25.95, 0.6)], WHITE)
+  // 이음선: 앞쪽 검은 틈, 앞뒤 세로선, 안테나 면을 나누는 가는 선
+  both((s) => {
+    const line = (d, y0, y1, w, surf) => b.poly([[X(d), y0, s * 0.36], [X(d + w), y0, s * 0.36], [X(d), y1, s * 0.36], [X(d + w), y1, s * 0.36], [X(d), y0, s * 0.379], [X(d + w), y0, s * 0.379], [X(d), y1, s * 0.379], [X(d + w), y1, s * 0.379]], surf, { c: 0 })
+    line(18.46, f.at(18.5).t + 0.42, cy(18.5) - 0.5, 0.1, S.black)
+    if (!hi) return
+    for (const d of [18.75, 25.15]) line(d, f.at(d).t + 0.32, cy(d) - 0.44, 0.025, SEAM)
+    for (const k of [0.52]) b.poly([18.78, 25.14].flatMap((d) => [0, 0.016].flatMap((e) => [0.36, 0.378].map((z) => [X(d), f.at(18.6).t + k + e, s * z]))), SEAM, { c: 0 })
+    // 배 밑 안정판: 바깥 아래로 벌어진 넓은 판
+    const root = (d) => { const q = f.at(d); return [X(d), q.c + (q.b - q.c) * 0.74, s * q.w * 0.67] }, out = (d, k) => { const [x, y, z] = root(d); return [x, y - 0.72 * k, z + s * 0.7 * k] }
+    const R0 = root(25.9), R1 = root(29.0), P0 = out(27.3, 1.9), P1 = out(29.9, 1.75), tk = (p, e) => [p[0], p[1] + e * 0.7, p[2] + s * e * 0.7]
+    P0[1] = Math.max(P0[1], R0[1] - 1.3); P1[1] = P0[1] + 0.32; P0[2] = R0[2] + s * 0.95; P1[2] = P0[2] - s * 0.12
+    b.poly([tk(R0, 0.01), tk(R0, -0.01), tk(R1, 0.05), tk(R1, -0.05), tk(P0, 0.01), tk(P0, -0.01), tk(P1, 0.03), tk(P1, -0.03)], WHITE, { c: 0.01 })
+  })
+  // 턱 밑과 꼬리 밑의 검은 안테나 덮개, 배 밑 긴 덮개
+  { const q = f.at(1.9); b.sphere(X(1.95), q.b + 0.1, 0, 0.5, [0x23282b, 0.5, 0.08, 0, 0], { scale: [1.15, 0.86, 0.95] }) }
+  { const q = f.at(f.L - 1.6); lathe(b, [[1.1, 0], [0.8, 0.2], [0.1, 0.32], [-0.7, 0.3], [-1.0, 0.16], [-1.05, 0]], WHITE, { pos: [X(f.L - 1.7), q.b - 0.12, 0], seg: 18 }) }
+  lathe(b, [[1.7, 0], [1.3, 0.2], [0.4, 0.33], [-1, 0.33], [-1.6, 0.18], [-1.8, 0]], WHITE, { pos: [X(9.4), f.at(9.4).b - 0.02, 0], seg: 18, scale: [1, 0.8, 1.4] })
+  if (hi) {
+    const blade = (d, h, up) => { const q = f.at(d), y = up ? q.t - 0.03 : q.b + 0.03, e = up ? 1 : -1; b.poly([[X(d), y, 0.03], [X(d), y, -0.03], [X(d + 0.42), y, 0], [X(d + 0.3), y + e * h, 0.012], [X(d + 0.3), y + e * h, -0.012], [X(d + 0.48), y + e * h, 0]], WHITE, { c: 0 }) }
+    for (const [d, h] of [[8.2, 0.3], [9.6, 0.42], [11, 0.3], [13.4, 0.42], [14.8, 0.36], [16, 0.3]]) blade(d, h, true)
+    for (const [d, h] of [[6.6, 0.3], [12, 0.42], [20.4, 0.45], [21.8, 0.34], [23.2, 0.45], [24.6, 0.3]]) blade(d, h, false)
   }
 }

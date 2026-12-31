@@ -123,8 +123,9 @@ export const listOf = (id, maker, real, any = false) => {
 
 const MIL = {
   p8: { base: '#8e979d', belly: '#8e979d', title: null, num: '430', eng: 0x8a9399 },
-  e737: { base: '#aeb7bd', belly: '#aeb7bd', title: { t: '대한민국공군', c: '#3c464d', s: 0.95, w: 700 }, num: '65-327', eng: 0xa9b2b8, kr: true },
-  kc330: { base: '#8f999f', belly: '#8f999f', title: { t: '대한민국공군', c: '#30383e', s: 1.1, w: 700 }, num: '18-001', eng: 0x8a9399, kr: true },
+  // 실기 영상 썸네일(공군 '피스아이 공중급유 훈련')에서 본 자리: 꼬리에 국기는 없고 앞전 아래에 ROKAF와 번호, 표식은 뒤쪽 동체에 작게
+  e737: { base: '#b0b8bc', belly: '#b0b8bc', title: { t: '대한민국공군', c: '#4b555c', s: 0.72, w: 600, y: 0.3 }, num: '700', rok: true, noseNum: '700', at: [24.6, -0.08, 0.23], eng: 0xb4bbc0, kr: true },
+  kc330: { base: '#a3acb1', belly: '#a3acb1', title: { t: '대한민국공군', c: '#4b555c', s: 0.62, w: 700, y: 0.36 }, title2: ['REPUBLIC OF KOREA AIR FORCE', 15.2, 0.32, 0.62], num: '001', rok: true, noseNum: '001', at: [49.6, 0.04, 0.17], eng: 0x9ba4a9, kr: true },
   c130: { base: '#7a8388', belly: '#7a8388', title: { t: '대한민국공군', c: '#2b3237', s: 0.8, w: 700 }, num: '45-030', eng: 0x757e83, kr: true },
   c17: { base: '#858d91', belly: '#858d91', title: null, num: '0153', eng: 0x80888c },
 }
@@ -158,10 +159,10 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
     for (let d = fus.nose; d < L - 2; d += Math.max(2.4, L / 18)) { g.beginPath(); g.moveTo(X(d), -arc); g.lineTo(X(d), arc); g.stroke() }
     for (const t of [0.42, -0.35]) { g.beginPath(); g.moveTo(X(fus.nose), Y(t)); g.lineTo(X(L * 0.86), Y(t)); g.stroke() }
     // 창문
-    const cargo = craft.id === 'c130' || craft.id === 'c17' || craft.id === 'p8'
+    const cargo = craft.id === 'c130' || craft.id === 'c17' || craft.id === 'p8' || craft.id === 'e737'
     const rows = craft.id === 'a388' ? [[0.03, fus.nose * 0.9, L * 0.8], [0.4, fus.nose * 1.1, L * 0.78]] : craft.id === 'b748' ? [[0.06, fus.nose * 0.55, L * 0.82], [0.45, fus.nose * 0.95, L * 0.4]] : [[craft.id === 'a359' || craft.id === 'b789' ? 0.12 : 0.13, fus.nose * 0.95, L * 0.83]]
     const doors = craft.L < 48 ? [fus.nose * 0.78, L * 0.835] : [fus.nose * 0.75, L * 0.29, L * 0.56, L * 0.81]
-    if (cargo) { for (const d of craft.id === 'p8' ? [L * 0.2, L * 0.7] : [L * 0.24, L * 0.5, L * 0.66]) win(d, 0.2, 0.32, 0.36) } else for (const [t, a, b] of rows) {
+    if (cargo) { for (const d of craft.id === 'e737' ? [15.3, 16, 18, 18.7] : craft.id === 'p8' ? [L * 0.2, L * 0.7] : [L * 0.24, L * 0.5, L * 0.66]) win(d, craft.id === 'e737' ? 0.13 : 0.2, craft.id === 'e737' ? 0.24 : 0.32, 0.36) } else for (const [t, a, b] of rows) {
       const big = craft.id === 'b789' || craft.id === 'a359' || craft.id === 'a223'
       const pitch = 0.53, ww = big ? 0.29 : 0.24, wh = big ? 0.44 : 0.34
       for (let d = a; d < b; d += pitch) { if (doors.some((q) => Math.abs(q - d) < 0.95) || (craft.L < 48 && Math.abs(d - L * 0.47) < 0.2)) continue; win(d, t, ww, wh) }
@@ -172,7 +173,7 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       g.fillStyle = '#1a2229'; rr(g, x - w / 2, y - h / 2, w, h, w / 2.2); g.fill()
       if (Math.sin(d * 91.7 + t * 40) > -0.55) { n.fillStyle = '#ffdf9e'; rr(n, x - w / 2, y - h / 2, w, h, w / 2.2); n.fill() }
     }
-    if (!cargo) for (const d of doors) for (const [t] of rows) { g.strokeStyle = 'rgba(50,58,66,.75)'; g.lineWidth = 0.045; rr(g, X(d) - 0.52, Y(t) - 0.95, 1.04, 1.9, 0.2); g.stroke(); g.fillStyle = '#1a2229'; rr(g, X(d) - 0.1, Y(t) - 0.3, 0.2, 0.28, 0.08); g.fill() }
+    if (!cargo || craft.id === 'e737') for (const d of craft.id === 'e737' ? [doors[0], 14.4] : doors) for (const [t] of rows) { g.strokeStyle = 'rgba(50,58,66,.75)'; g.lineWidth = 0.045; rr(g, X(d) - 0.52, Y(t) - 0.95, 1.04, 1.9, 0.2); g.stroke(); g.fillStyle = '#1a2229'; rr(g, X(d) - 0.1, Y(t) - 0.3, 0.2, 0.28, 0.08); g.fill() }
     // 화물칸 문(오른쪽)
     if (side > 0 && !cargo) for (const d of [L * 0.24, L * 0.7]) { g.strokeStyle = 'rgba(50,58,66,.5)'; g.lineWidth = 0.04; g.strokeRect(X(d) - 1, Y(-0.35), 2, arc * 0.24) }
     // 글자
@@ -190,8 +191,10 @@ export function paintFuselage(craft, liv, fus, width, M = fus.L) {
       g.restore()
     }
     if (liv.sub) { g.fillStyle = liv.sub[1]; g.font = `800 ${R * 0.2}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.sub[0], X(fus.nose * 0.98), Y(-0.2)); g.textAlign = 'left' }
-    if (liv.kr) markKr(g, X(L * 0.66), Y(-0.14), R * 0.34, '#4d565c', '#a4adb2')
+    if (liv.kr) { const [d, y, k] = liv.at ?? [L * 0.66, -0.14, 0.34]; markKr(g, X(d), Y(y), R * k, '#59636a', '#a9b2b7') }
     else if (craft.cls === 'mil') star(g, X(L * 0.68), Y(0.05), R * 0.42)
+    if (liv.noseNum) { g.fillStyle = '#59636a'; g.font = `600 0.34px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.noseNum, X(fus.nose * 0.58), Y(0.03)); g.textAlign = 'left' }
+    if (liv.title2) { const [t, d, y, k] = liv.title2; g.fillStyle = '#59636a'; g.font = `800 ${R * k * 0.4}px ${FONT}`; const w = g.measureText(t).width; g.fillText(t, side > 0 ? L - d - w : d, Y(y)) }
     // 배기 그을음과 배 쪽 때
     const grd = g.createLinearGradient(0, Y(-0.5), 0, Y(-1)); grd.addColorStop(0, 'rgba(60,60,55,0)'); grd.addColorStop(1, 'rgba(60,60,55,.2)'); g.fillStyle = grd; aft(-0.5)
     g.restore(); n.restore()
@@ -242,9 +245,13 @@ export function paintFin(craft, liv, px = 512, S = { asp: 1, cx: () => 0.6, ch: 
       liv.fin(g, { num }); g.restore()
       if (liv.over) { mark(0.72); liv.over(g, { num }) }
     } else if (liv.num) { // 국기와 기체 번호: 꼬리 시위 가운데에, 가장자리에 잘리거나 찌그러지지 않는 크기로
-      const put = (u, fn) => { g.save(); g.translate(side > 0 ? 1 - S.cx(u) : S.cx(u), 1 - u); g.scale(1 / S.asp, 1); fn(S.ch(u)); g.restore() }
-      put(0.3, (ch) => { g.fillStyle = '#33393e'; g.font = `700 ${Math.min(0.13, ch * 0.21)}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0, 0.04) })
-      if (liv.kr) put(0.55, (ch) => { const w = Math.min(0.3, ch * 0.52); flagKr(g, 0, 0, w / 1.5) })
+      if (liv.rok) { // 앞전 아래쪽에 작은 ROKAF와 번호. 국기는 없다
+        const u = 0.17, cx = S.cx(u) * 0.86; g.save(); g.translate(side > 0 ? 1 - cx : cx, 1 - u); g.scale(1 / S.asp, 1); g.fillStyle = '#59636a'; g.textBaseline = 'alphabetic'; g.textAlign = 'right'; g.scale(0.001, 0.001); g.font = `600 34px ${FONT}`; g.fillText('ROKAF', -8, 0); g.textAlign = 'left'; g.font = `600 85px ${FONT}`; g.fillText(liv.num, 4, 0); g.restore()
+      } else {
+        const put = (u, fn) => { g.save(); g.translate(side > 0 ? 1 - S.cx(u) : S.cx(u), 1 - u); g.scale(1 / S.asp, 1); fn(S.ch(u)); g.restore() }
+        put(0.3, (ch) => { g.fillStyle = '#33393e'; g.font = `700 ${Math.min(0.13, ch * 0.21)}px ${FONT}`; g.textAlign = 'center'; g.fillText(liv.num, 0, 0.04) })
+        if (liv.kr) put(0.55, (ch) => { const w = Math.min(0.3, ch * 0.52); flagKr(g, 0, 0, w / 1.5) })
+      }
     }
     g.restore()
   }
