@@ -13,7 +13,7 @@ export async function makeThumbs(onOne) {
   let r
   try { r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true }) } catch { return }
   r.setSize(W, H, false); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.35
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, W / H, 0.5, 400)
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, W / H, 0.5, 3000)
   const hdr = await loadHdr(fieldHdr), pm = new THREE.PMREMGenerator(r)
   scene.environment = pm.fromEquirectangular(hdr).texture; scene.environmentIntensity = 1.25
   const sun = new THREE.DirectionalLight(0xfff0dc, 4.2); sun.position.set(3, 6, 5); scene.add(sun)

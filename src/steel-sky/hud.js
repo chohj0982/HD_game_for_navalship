@@ -31,12 +31,23 @@ export class Hud {
       <ol class="feed" aria-live="polite"></ol><p class="hint" hidden></p>
       <canvas class="mini" width="320" height="320" aria-label="작전 지도"></canvas>
       <div class="info" hidden></div>
-      <div class="tools"><button id="box" aria-pressed="false">묶음 선택</button><button id="all">지상 전체</button></div>
-      <div class="cards"><div class="pts"><b></b><span>보급</span></div><div class="row">${deck.map((id, i) => `<button data-id="${id}" title="${UNITS[id].name}: ${CLASSES[UNITS[id].cls].tip}"><img alt="" data-th="${id}" src="${this.thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name.split(' ').slice(0, 2).join(' ')}</b><em>${UNITS[id].cost}</em><kbd>${(i + 1) % 10}</kbd><i></i></button>`).join('')}</div></div>
-      <div class="tip" hidden></div>`
+      <div class="tools"><button id="box" aria-pressed="false">묶음 선택</button><button id="all">지상 전체</button>${sim.map.sea ? '<button id="fleet">함대 전체</button>' : ''}</div>
+      <div class="cards"><div class="pts"><b></b><span>보급</span></div>${deck.length > 10 ? `<div class="tabs" role="group" aria-label="카드 묶음">${[['land', '육군'], ['sea', '해군'], ['air', '공군']].filter(([k]) => deck.some((id) => UNITS[id].dom === k)).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div>` : ''}<div class="row">${deck.map((id, i) => `<button data-id="${id}" title="${UNITS[id].name}: ${CLASSES[UNITS[id].cls].tip}"><img alt="" data-th="${id}" src="${this.thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name.split(' ').slice(0, 2).join(' ')}</b><em>${UNITS[id].cost}</em><kbd>${(i + 1) % 10}</kbd><i></i></button>`).join('')}</div></div>
+      <div class="tip" hidden></div><p class="alarm" hidden role="alert"></p>`
     this.ui.append(r)
     this.mini = this.$('.mini'); this.mg = this.mini.getContext('2d')
-    this.cards = [...r.querySelectorAll('.cards button')]
+    this.cards = [...r.querySelectorAll('.cards .row button')]
+    this.shown = this.cards
+    const tabs = r.querySelector('.tabs')
+    if (tabs) { this.tab(sim.op.sea === 'west' ? 'sea' : 'land'); tabs.onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); this.tab(b.dataset.tab) } } }
+  }
+
+  /** 카드가 많을 때 육·해·공으로 나눠 보여 준다 */
+  tab(k) {
+    this.shown = this.cards.filter((c) => UNITS[c.dataset.id].dom === k)
+    this.cards.forEach((c) => { c.hidden = !this.shown.includes(c) })
+    this.shown.forEach((c, i) => { c.querySelector('kbd').textContent = i < 10 ? (i + 1) % 10 : '' })
+    this.root.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === k)); this.tabK = k
   }
 
   /** 지형을 위에서 본 그림 */
@@ -50,6 +61,7 @@ export class Hud {
       const f = m.forest(x, z), rd = m.roadAt(x, z)
       q = q.map((v, k) => v + ((snow ? [96, 112, 104] : [52, 68, 42])[k] - v) * Math.min(1, f * 0.9))
       q = q.map((v, k) => v + ([182, 158, 122][k] - v) * rd * 0.85)
+      if (m.sea) { const h = m.height(x, z); if (h < -0.3) { const d = Math.min(1, -h / 16); q = [74 - d * 48, 128 - d * 66, 140 - d * 52]; im.data.set([q[0], q[1], q[2], 255], (j * N + i) * 4); continue } if (h < 2.4) q = [196, 178, 134] }
       const k = (j * N + i) * 4; for (let s = 0; s < 3; s += 1) im.data[k + s] = clamp(q[s] * l * 1.25, 0, 255); im.data[k + 3] = 255
     }
     g.putImageData(im, 0, 0); this.base = c
@@ -81,10 +93,13 @@ export class Hud {
       if (e.k === 'cap') { const i = sim.zones.findIndex((z) => z.name === e.z); this.say(`거점 ${LETTER[i]}, ${e.side ? '적이 차지했어요' : '우리가 차지했어요'}`, e.side) } else if (e.k === 'neutral' && e.side) { const i = sim.zones.findIndex((z) => z.name === e.z); this.say(`거점 ${LETTER[i]}, 뺏기고 있어요`, 1) } else if (e.k === 'kill') {
         const v = this.names?.get(e.u)
         if (v && e.side === 0) { this.say(`${v.name} 손실`, 1); this.pings.push({ x: v.x, z: v.z, t: 0 }) } else if (v?.vis) this.say(`적 ${v.name} 격파`, 0)
-      } else if (e.k === 'rtb') { const v = this.names?.get(e.u); if (v) this.say(`${v.name}, 임무를 마치고 돌아가요`) }
+      } else if (e.k === 'wave') { if (!e.side) this.say('상륙정이 해변으로 출발했어요', 0); else this.say('적 상륙정이 다가와요', 1) } else if (e.k === 'land-unit') { const v = sim.obj(e.u); if (v && !e.side) this.say(`${v.d.name} 상륙`, 0) } else if (e.k === 'tbm' && e.side) { this.alarm(`탄도미사일 접근 ${Math.round(e.T)}초`); this.pings.push({ x: e.x, z: e.z, t: 0 }); sfx('alarm') } else if (e.k === 'intercept' && e.kind !== 'asm') this.say(e.side ? `적이 ${e.kind === 'tbm' ? '탄도' : '순항'}미사일을 요격했어요` : `${e.kind === 'tbm' ? '탄도' : '순항'}미사일 요격 성공`, e.side ? 1 : 0)
+      else if (e.k === 'rtb') { const v = this.names?.get(e.u); if (v) this.say(`${v.name}, 임무를 마치고 돌아가요`) }
     }
     this.names = new Map(sim.units.map((u) => [u.id, { name: u.d.name, x: u.x, z: u.z, vis: u.vis }]))
   }
+
+  alarm(text) { const a = this.$('.alarm'); a.textContent = text; a.hidden = false; this.alarmT = this.t + 5 }
 
   // ---- 명령 ----
   picked() { return this.sim.units.filter((u) => u.alive && this.sel.has(u.id)) }
@@ -113,7 +128,8 @@ export class Hud {
     // 진행 방향에 가로로 늘어선 대형
     const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cz = us.reduce((s, u) => s + u.z, 0) / us.length
     const a = Math.atan2(z - cz, x - cx), sx = -Math.sin(a), sz = Math.cos(a)
-    const land = us.filter((u) => !u.air).sort((p, q) => (p.x * sx + p.z * sz) - (q.x * sx + q.z * sz)), per = Math.min(5, Math.ceil(Math.sqrt(land.length * 2)))
+    us.filter((u) => u.sea).forEach((u, i, l) => { const c = i - (l.length - 1) / 2; this.sim.orderMove(u, x + sx * c * 150, z + sz * c * 150, fight) })
+    const land = us.filter((u) => !u.air && !u.sea).sort((p, q) => (p.x * sx + p.z * sz) - (q.x * sx + q.z * sz)), per = Math.min(5, Math.ceil(Math.sqrt(land.length * 2)))
     land.forEach((u, i) => { const r = Math.floor(i / per), n = Math.min(per, land.length - r * per), c = i % per - (n - 1) / 2; const back = r * 30 + (u.cls === 'spg' || u.cls === 'mlrs' || u.cls === 'sam' ? 0 : 0); this.sim.orderMove(u, x + sx * c * 28 - Math.cos(a) * back, z + sz * c * 28 - Math.sin(a) * back, fight) })
     us.filter((u) => u.air).forEach((u, i) => this.sim.orderMove(u, x + sx * i * 40, z + sz * i * 40, true))
     this.world.mark(x, z, fight ? 0x7fd0ff : 0xd8f5a0); sfx('order')
@@ -121,7 +137,8 @@ export class Hud {
 
   call(id, x, z) {
     const why = this.sim.canCall(0, id)
-    if (why) return this.say(why === 'points' ? '보급이 모자라요' : why === 'cool' ? '아직 준비 중이에요' : '부대가 가득 찼어요')
+    if (why) return this.say(why === 'points' ? '보급이 모자라요' : why === 'cool' ? '아직 준비 중이에요' : why === 'sea' ? '이 전장에는 바다가 없어요' : '부대가 가득 찼어요')
+    if (x === undefined && UNITS[id].dom === 'sea') { const E = this.sim.zones.find((q) => q.sea); x = E.x - 120; z = E.z }
     if (x === undefined) { const own = this.sim.zones.filter((q) => q.own === 0).sort((a, b) => b.x - a.x)[0] ?? this.sim.zones.slice().sort((a, b) => a.x - b.x)[0]; x = own.x - 60; z = own.z }
     const u = this.sim.call(0, id, x, z)
     if (u) { sfx('call'); this.world.mark(x, z, 0x7fd0ff) }
@@ -131,7 +148,7 @@ export class Hud {
 
   select(list, add) { if (!add) this.sel.clear(); for (const u of list) if (add && this.sel.has(u.id)) this.sel.delete(u.id); else this.sel.add(u.id); if (this.sel.size) sfx('ui'); this.panel(true) }
 
-  followOne(chase) { const w = this.world; if (w.follow) { w.follow = null; w.chase = false; w.cam.d = Math.max(w.cam.d, 260); w.cam.pitch = 0.62 } else { const u = this.picked()[0]; if (!u) return this.say('따라갈 부대를 먼저 고르세요'); w.follow = u.id; w.chase = chase; w.cam.d = u.jet ? 62 : 46; w.cam.pitch = 0.24 } this.panel(true) }
+  followOne(chase) { const w = this.world; if (w.follow) { w.follow = null; w.chase = false; w.cam.d = Math.max(w.cam.d, 260); w.cam.pitch = 0.62 } else { const u = this.picked()[0]; if (!u) return this.say('따라갈 부대를 먼저 고르세요'); w.follow = u.id; w.chase = chase; w.cam.d = u.sea ? Math.max(60, u.d.len * 1.15) : u.jet ? 62 : 46; w.cam.pitch = 0.24 } this.panel(true) }
 
   // ---- 입력 ----
   bind() {
@@ -139,7 +156,8 @@ export class Hud {
     const on = (t, k, f, o = {}) => t.addEventListener(k, f, { signal, ...o })
     this.$('#pause').onclick = () => this.menu(true)
     this.$('#speed').onclick = () => { const s = { 1: 2, 2: 3, 3: 1 }[this.control.speed]; this.control.setSpeed(s); this.$('#speed').textContent = `${s}배속` }
-    this.$('#all').onclick = () => this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && !u.air))
+    this.$('#all').onclick = () => this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && !u.air && !u.sea))
+    if (this.$('#fleet')) this.$('#fleet').onclick = () => this.select(this.sim.units.filter((u) => u.alive && u.side === 0 && u.sea && u.cls !== 'craft'))
     this.$('#box').onclick = () => { this.multi = !this.multi; this.$('#box').setAttribute('aria-pressed', this.multi) }
     this.$('.cards .row').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const id = b.dataset.id; if (this.arm === id) { this.setArm(null); this.call(id) } else { sfx('ui'); this.setArm(id); this.hint(`${UNITS[id].name}: 보낼 땅을 ${this.touch ? '누르세요' : '클릭하세요'}. 카드를 한 번 더 누르면 앞 거점으로 바로 가요.`, 5) } }
 
@@ -185,7 +203,7 @@ export class Hud {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return
       if (this.ui.querySelector('.menu,.result')) { if (e.code === 'Escape' && this.ui.querySelector('.menu')) this.menu(false); return }
       const k = e.code
-      if (k === 'Space') { e.preventDefault(); this.control.pause(); this.hint(this.control.paused ? '멈췄어요. 멈춘 동안에도 명령할 수 있어요. 스페이스바로 이어 가요.' : '', 0) } else if (/^Digit/.test(k)) { const i = (Number(k[5]) + 9) % 10; this.cards[i]?.click() } else if (k === 'Escape') { if (this.arm) this.setArm(null); else if (this.world.follow) this.followOne(); else if (this.sel.size) this.select([]); else this.menu(true) } else if (k === 'KeyF') this.followOne(false); else if (k === 'KeyC') this.followOne(true); else if (k === 'KeyH') this.picked().forEach((u) => this.sim.orderStop(u)); else if (k === 'KeyR') this.picked().forEach((u) => this.sim.orderReturn(u)); else if (k === 'KeyG') this.$('#all').click(); else this.keys.add(k)
+      if (k === 'Space') { e.preventDefault(); this.control.pause(); this.hint(this.control.paused ? '멈췄어요. 멈춘 동안에도 명령할 수 있어요. 스페이스바로 이어 가요.' : '', 0) } else if (/^Digit/.test(k)) { const i = (Number(k[5]) + 9) % 10; this.shown[i]?.click() } else if (k === 'Escape') { if (this.arm) this.setArm(null); else if (this.world.follow) this.followOne(); else if (this.sel.size) this.select([]); else this.menu(true) } else if (k === 'KeyF') this.followOne(false); else if (k === 'KeyC') this.followOne(true); else if (k === 'KeyH') this.picked().forEach((u) => this.sim.orderStop(u)); else if (k === 'KeyR') this.picked().forEach((u) => this.sim.orderReturn(u)); else if (k === 'KeyG') this.$('#all').click(); else if (k === 'KeyB') this.$('#fleet')?.click(); else if (k === 'Tab' && this.tabK) { e.preventDefault(); const t = [...this.root.querySelectorAll('.tabs button')].map((b) => b.dataset.tab); this.tab(t[(t.indexOf(this.tabK) + 1) % t.length]) } else this.keys.add(k)
     })
     on(window, 'keyup', (e) => this.keys.delete(e.code)); on(window, 'blur', () => this.keys.clear())
   }
@@ -215,7 +233,7 @@ export class Hud {
     const m = document.createElement('section'); m.className = 'menu'; m.role = 'dialog'
     const keys = this.touch
       ? [['부대 고르기', '부대 표지를 누르기, 두 번 누르면 같은 무기 모두'], ['이동·공격', '부대를 고른 뒤 땅이나 적을 누르기'], ['지도 움직이기', '한 손가락으로 끌기'], ['확대·회전·각도', '두 손가락으로 벌리기, 돌리기, 위아래로 밀기'], ['여러 부대', '묶음 선택을 켜고 끌기']]
-      : [['부대 고르기', '클릭, 끌어서 묶기, 두 번 클릭하면 같은 무기 모두'], ['이동하며 공격', '오른쪽 클릭 (Shift를 누르면 멈추지 않고 이동)'], ['지도 움직이기', 'W A S D, 방향키, 오른쪽 버튼으로 끌기'], ['회전·각도', 'Q, E 또는 가운데 버튼으로 끌기'], ['확대', '휠'], ['무기 부르기', '숫자 1~0 다음 땅 클릭'], ['따라가기 · 추격 시점', 'F · C'], ['정지 · 항공기 귀환 · 지상 전체', 'H · R · G'], ['잠깐 멈추고 명령', '스페이스바']]
+      : [['부대 고르기', '클릭, 끌어서 묶기, 두 번 클릭하면 같은 무기 모두'], ['이동하며 공격', '오른쪽 클릭 (Shift를 누르면 멈추지 않고 이동)'], ['지도 움직이기', 'W A S D, 방향키, 오른쪽 버튼으로 끌기'], ['회전·각도', 'Q, E 또는 가운데 버튼으로 끌기'], ['확대', '휠'], ['무기 부르기', '숫자 1~0 다음 땅 클릭'], ['따라가기 · 추격 시점', 'F · C'], ['정지 · 항공기 귀환', 'H · R'], ['지상 전체 · 함대 전체', 'G · B'], ['육군·해군·공군 카드', 'Tab'], ['잠깐 멈추고 명령', '스페이스바']]
     m.innerHTML = `<div><h2>잠깐 멈춤</h2><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="go"><button class="main" id="m-go">계속하기</button><button id="m-s">소리: ${soundOn() ? '켬' : '끔'}</button><button id="m-re">처음부터</button><button id="m-out">작전 나가기</button></div></div>`
     this.ui.append(m)
     const q = (i) => m.querySelector(i)
@@ -234,6 +252,7 @@ export class Hud {
     for (const id of this.sel) { const u = this.sim.byId?.get(id) ?? this.sim.units.find((q) => q.id === id); if (!u || !u.alive || u.exit) this.sel.delete(id) }
     const st = this.steps[0]
     if (st?.ok()) { this.steps.shift(); this.hint(this.steps[0]?.text ?? '') } else if (this.t > this.hintT) this.hint(this.steps[0]?.text ?? '')
+    if (this.alarmT && this.t > this.alarmT) { this.alarmT = 0; this.$('.alarm').hidden = true }
     this.draw(dt)
     if (this.t > (this.uiT ?? 0)) { this.uiT = this.t + 0.2; this.status(); this.panel(); this.miniMap() }
   }
@@ -243,13 +262,14 @@ export class Hud {
     const time = mmss(op.time - sim.t)
     const zs = sim.zones.map((z, i) => `<i class="z${z.own}${z.contested ? ' hot' : ''}">${LETTER[i]}</i>`).join('')
     let h
-    if (op.kind === 'conquest') h = `<b class="us">${Math.floor(sim.sides[0].score)}</b><span class="bar"><i style="width:${Math.min(100, sim.sides[0].score / op.goal * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span><span class="bar foe"><i style="width:${Math.min(100, sim.sides[1].score / op.goal * 100)}%"></i></span><b class="them">${Math.floor(sim.sides[1].score)}</b>`
+    if (sim.scored) h = `<b class="us">${Math.floor(sim.sides[0].score)}</b><span class="bar"><i style="width:${Math.min(100, sim.sides[0].score / op.goal * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span><span class="bar foe"><i style="width:${Math.min(100, sim.sides[1].score / op.goal * 100)}%"></i></span><b class="them">${Math.floor(sim.sides[1].score)}</b>`
     else if (op.kind === 'strike') h = `<b class="them">방공 진지 ${sim.sitesLeft ?? op.sites}/${op.sites}</b><span class="mid"><time>${time}</time></span>`
+    else if (op.kind === 'landing') h = `<b class="us">남은 땅 ${sim.sitesLeft ?? 4}</b><span class="mid">${zs}<time>${time}</time></span>`
     else h = `<b class="us">사령부</b><span class="bar"><i style="width:${Math.max(0, sim.hq.hp / sim.hq.max * 100)}%"></i></span><span class="mid">${zs}<time>${time}</time></span>`
     if (h !== this.sh) this.$('.score').innerHTML = this.sh = h
     this.$('.pts b').textContent = Math.floor(s.points)
     for (const c of this.cards) {
-      const id = c.dataset.id, d = UNITS[id], cd = Math.max(0, (s.cool[id] ?? 0) - sim.t) / (d.dom === 'air' ? 22 : 7)
+      const id = c.dataset.id, d = UNITS[id], cd = Math.max(0, (s.cool[id] ?? 0) - sim.t) / (d.dom === 'air' ? 22 : d.dom === 'sea' ? 30 : d.cls === 'tbm' ? 40 : 7)
       c.classList.toggle('no', s.points < d.cost); c.lastElementChild.style.height = `${Math.max(cd * 100, s.points < d.cost ? (1 - s.points / d.cost) * 100 : 0)}%`
     }
   }
@@ -261,7 +281,7 @@ export class Hud {
     const u = us[0], one = us.length === 1
     const air = us.some((q) => q.air), fol = this.world.follow
     const count = {}; us.forEach((q) => { count[q.d.name] = (count[q.d.name] ?? 0) + 1 })
-    const head = one ? `<b>${u.d.name}</b><span>${CLASSES[u.cls].name} · 내구 ${Math.ceil(u.hp / u.max * 100)}%</span><ul>${u.w.map((w) => `<li>${w.q.name}<em>${w.ammo}</em></li>`).join('')}${u.air ? `<li>연료<em>${mmss(u.fuel)}</em></li>` : ''}</ul>` : `<b>부대 ${us.length}개</b><ul>${Object.entries(count).slice(0, 5).map(([k, n]) => `<li>${k}<em>${n}</em></li>`).join('')}</ul>`
+    const head = one ? `<b>${u.d.name}</b><span>${CLASSES[u.cls].name} · 내구 ${Math.ceil(u.hp / u.max * 100)}%</span><ul>${u.w.map((w) => `<li>${w.q.name}<em>${w.ammo}</em></li>`).join('')}${u.air ? `<li>연료<em>${mmss(u.fuel)}</em></li>` : ''}${u.cls === 'lhd' ? `<li>${u.far ? '해변에 더 가까이' : '상륙 부대'}<em>${u.waves}/${u.d.waves}</em></li>` : ''}</ul>` : `<b>부대 ${us.length}개</b><ul>${Object.entries(count).slice(0, 5).map(([k, n]) => `<li>${k}<em>${n}</em></li>`).join('')}</ul>`
     const btn = `<div><button data-a="stop">정지</button>${air ? '<button data-a="home">귀환</button>' : ''}<button data-a="follow">${fol ? '전체 보기' : '따라가기'}</button><button data-a="none">해제</button></div>`
     const h = head + btn
     if (h === this.ph && !force) return
@@ -278,7 +298,7 @@ export class Hud {
     g.textAlign = 'center'; g.textBaseline = 'middle'
     // 거점
     sim.zones.forEach((z, i) => {
-      const p = world.project(z.x, sim.map.height(z.x, z.z) + 34, z.z)
+      const p = world.project(z.x, sim.map.surf(z.x, z.z) + 34, z.z)
       if (!p.ok || p.x < -40 || p.x > this.w + 40 || close) return
       const col = z.own < 0 ? '#ece6d2' : SIDE_COL[z.own], R = 15
       g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fillStyle = 'rgba(17,20,14,.78)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(236,230,210,.28)'; g.stroke()
@@ -287,13 +307,13 @@ export class Hud {
       g.fillStyle = col; g.font = '700 15px "IBM Plex Sans KR",sans-serif'; g.fillText(LETTER[i], p.x, p.y + 1)
     })
     // 경로
-    for (const u of this.picked()) if (u.path.length) { const e = u.path[u.path.length - 1], a = world.units.get(u.id)?.scr, b = world.project(e[0], sim.map.height(e[0], e[1]) + 1, e[1]); if (a?.ok && b.ok) { g.setLineDash([5, 6]); g.lineWidth = 1.4; g.strokeStyle = 'rgba(140,208,255,.6)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]) } }
+    for (const u of this.picked()) if (u.path.length) { const e = u.path[u.path.length - 1], a = world.units.get(u.id)?.scr, b = world.project(e[0], sim.map.surf(e[0], e[1]) + 1, e[1]); if (a?.ok && b.ok) { g.setLineDash([5, 6]); g.lineWidth = 1.4; g.strokeStyle = 'rgba(140,208,255,.6)'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]) } }
     // 부대 표지
     const small = this.w < 700, S = small ? 11 : 12.5
     const vs = [...world.units.values()].filter((v) => v.u.alive && v.x !== undefined)
     const placed = []
     for (const v of vs) {
-      const u = v.u, up = (u.air ? 9 : 8) * 1.5
+      const u = v.u, up = u.sub ? 14 : u.sea ? (u.cls === 'craft' ? 14 : 38) : (u.air ? 9 : 8) * 1.5
       const q = world.project(v.x, v.y + 1.5, v.z); v.scr = q
       const t = world.project(v.x, v.y + up, v.z); q.bx = t.x; q.by = t.y - S - 5
       q.ok = q.ok && t.x > -30 && t.x < this.w + 30 && t.y > -30 && t.y < this.h + 30
@@ -321,8 +341,8 @@ export class Hud {
     const { mg: g, sim, world } = this, N = 320, X = (v) => (v + HALF) / SIZE * N
     g.drawImage(this.base, 0, 0, N, N)
     sim.zones.forEach((z, i) => { const c = z.own < 0 ? '#ece6d2' : SIDE_COL[z.own]; g.beginPath(); g.arc(X(z.x), X(z.z), z.r / SIZE * N, 0, 7); g.globalAlpha = 0.35; g.fillStyle = c; g.fill(); g.globalAlpha = 1; g.lineWidth = 2.5; g.strokeStyle = c; g.stroke(); g.fillStyle = '#fff'; g.font = '700 20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(LETTER[i], X(z.x), X(z.z)) })
-    sim.map.bases.forEach((b, s) => { g.fillStyle = SIDE_COL[s]; g.fillRect(X(b.x) - 6, X(b.z) - 6, 12, 12); g.strokeStyle = '#11140e'; g.lineWidth = 2; g.strokeRect(X(b.x) - 6, X(b.z) - 6, 12, 12) })
-    for (const u of sim.units) { if (!u.alive || !u.vis) continue; const x = clamp(X(u.x), 5, N - 5), z = clamp(X(u.z), 5, N - 5); g.fillStyle = this.sel.has(u.id) ? '#fff' : SIDE_COL[u.side]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5; if (u.air) { g.save(); g.translate(x, z); g.rotate(u.h); g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, 6); g.lineTo(-3, 0); g.lineTo(-6, -6); g.closePath(); g.fill(); g.stroke(); g.restore() } else { g.beginPath(); g.arc(x, z, 4.8, 0, 7); g.fill(); g.stroke() } }
+    sim.map.bases.forEach((b, s) => { if (b.sea) return; g.fillStyle = SIDE_COL[s]; g.fillRect(X(b.x) - 6, X(b.z) - 6, 12, 12); g.strokeStyle = '#11140e'; g.lineWidth = 2; g.strokeRect(X(b.x) - 6, X(b.z) - 6, 12, 12) })
+    for (const u of sim.units) { if (!u.alive || !u.vis) continue; const x = clamp(X(u.x), 5, N - 5), z = clamp(X(u.z), 5, N - 5); g.fillStyle = this.sel.has(u.id) ? '#fff' : SIDE_COL[u.side]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5; if (u.air) { g.save(); g.translate(x, z); g.rotate(u.h); g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, 6); g.lineTo(-3, 0); g.lineTo(-6, -6); g.closePath(); g.fill(); g.stroke(); g.restore() } else if (u.sea && u.cls !== 'craft') { g.save(); g.translate(x, z); g.rotate(u.h); g.beginPath(); g.moveTo(11, 0); g.lineTo(3, 4); g.lineTo(-9, 4); g.lineTo(-9, -4); g.lineTo(3, -4); g.closePath(); g.fill(); g.stroke(); g.restore() } else { g.beginPath(); g.arc(x, z, 4.8, 0, 7); g.fill(); g.stroke() } }
     for (const p of this.pings) { g.beginPath(); g.arc(X(p.x), X(p.z), 6 + (p.t % 1) * 16, 0, 7); g.strokeStyle = '#ff5a46'; g.lineWidth = 2.5; g.stroke() }
     const c = world.cur, l = clamp(c.d * 0.62, 60, 900) / SIZE * N; g.save(); g.translate(X(c.x), X(c.z)); g.rotate(c.yaw); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-l * 0.55, -l * 0.42); g.lineTo(l * 0.8, -l * 0.85); g.lineTo(l * 0.8, l * 0.85); g.lineTo(-l * 0.55, l * 0.42); g.closePath(); g.stroke(); g.restore()
   }

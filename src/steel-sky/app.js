@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { Studio } from './studio.js'
 import { World } from './world.js'
 import { Sim, TICK, report } from './sim.js'
-import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX } from './data.js'
+import { UNITS, IDS, NATIONS, CLASSES, OPS, PRESETS, FOE_DECKS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Hud } from './hud.js'
 import { classIcon } from './icons.js'
 import { thumbs, makeThumbs } from './thumbs.js'
@@ -16,10 +16,12 @@ const touch = matchMedia('(pointer:coarse)').matches
 
 // ---- 저장 ----
 const KEY = 'steel-sky-v1'
-const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', high: !touch, seen: false }
+const save = { deck: [...PRESETS.kor.ids], stars: {}, best: {}, foe: 'east', easy: false, op: 'first', mine: 'kr', rival: 'ru', high: !touch, seen: false }
 try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s) Object.assign(save, s) } catch { /* 저장소 없음 */ }
 save.deck = save.deck.filter((id) => UNITS[id]).slice(0, DECK_MAX)
 if (!OPS[save.op]) save.op = 'first'
+if (!ARMIES[save.mine]) save.mine = 'kr'
+if (!ARMIES[save.rival]) save.rival = 'ru'
 if (!FOE_DECKS[save.foe]) save.foe = 'east'
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* 저장소 없음 */ } }
 
@@ -132,10 +134,10 @@ const screens = {
     const n = Object.values(save.stars).reduce((a, b) => a + b, 0)
     ui.innerHTML = `<section class="title">
       <h1>강철과 하늘</h1>
-      <p>전차와 자주포, 전투기와 헬기를 직접 골라 합동작전을 지휘하세요. 아홉 나라의 실제 무기 ${IDS.length}종이 실사 전장에서 움직입니다.</p>
+      <p>육해공 합동작전을 지휘하세요. 전차와 전투기부터 이지스함과 잠수함까지 실제 무기 ${IDS.length}종이 육지, 바다, 하늘에서 함께 싸웁니다.</p>
       <div class="go"><button class="main" id="play">${n ? '작전 이어 가기' : '작전 시작'}</button><button id="arm">무기 도감</button></div>
       ${settings()}
-      <small>모은 별 ${n}/15 · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
+      <small>모은 별 ${n}/${Object.keys(OPS).length * 3} · 제원은 공개 자료 기준이고, 전투 수치는 게임용으로 줄인 값이에요.</small>
     </section>`
     $('#play').onclick = () => { sfx('ui'); go('plan') }
     $('#arm').onclick = () => { sfx('ui'); go('armory') }
@@ -157,7 +159,7 @@ const screens = {
     }
     const drawSheet = () => {
       const u = UNITS[current], c = CLASSES[u.cls]
-      const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom === 'land' ? '방어' : '은밀성', u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom === 'land' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
+      const bars = [['화력', Math.min(1, Math.max(...u.weapons.map((w) => w.dmg * w.salvo ** 0.6)) / 420)], ['사거리', Math.min(1, Math.max(...u.weapons.map((w) => w.range)) / 1300)], [u.dom !== 'air' ? '방어' : '은밀성', u.dom === 'sea' ? u.hp / 1600 : u.dom === 'land' ? u.armor[0] / 105 : 1 - (u.stealth ?? 1) * 0.92], ['속도', u.dom !== 'air' ? u.speed / 22 : u.speed / 140], ['탐지', Math.min(1, Math.max(u.view, u.radar ?? 0) / 1300)]]
       sheet.innerHTML = `<h3>${u.name}</h3><p class="kind">${NATIONS[u.nation].name} · ${c.name}</p><p>${u.note}</p>
         <dl>${u.spec.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <h4>게임에서의 성격</h4><p>${c.tip}</p><ul class="bars">${bars.map(([k, v]) => `<li><span>${k}</span><i><b style="width:${Math.max(4, v * 100)}%"></b></i></li>`).join('')}</ul>
@@ -180,20 +182,24 @@ const screens = {
     const miss = [['tank', 'ifv'], ['sam', 'fighter']].map((k) => save.deck.some((id) => k.includes(UNITS[id].cls)))
     const land = save.deck.some((id) => UNITS[id].dom === 'land')
     const tip = !land ? '거점은 땅 위 부대만 점령할 수 있어요. 지상 무기를 하나 이상 넣으세요.' : !miss[0] ? '앞을 막아 줄 전차나 보병전투차가 없어요.' : !miss[1] ? '적 항공기를 막을 방공이나 전투기가 없어요.' : `평균 보급 ${(cost.reduce((a, b) => a + b, 0) / cost.length).toFixed(1)} · 지상 ${save.deck.filter((id) => UNITS[id].dom === 'land').length}종, 공중 ${save.deck.filter((id) => UNITS[id].dom === 'air').length}종`
-    const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어' }
+    const kinds = { conquest: '거점 점령전', strike: '방공망 파괴', defend: '사령부 방어', landing: '상륙전', war: '육해공 전면전' }
+    const army = op.nations ? armyDeck(save.mine) : null
+    const pick = (v) => Object.entries(ARMIES).map(([k, a]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${a.name}</option>`).join('')
     ui.innerHTML = `<section class="plan">
       <header><button id="back">처음으로</button><h2>작전 준비</h2></header>
       <div class="ops">${Object.entries(OPS).map(([k, o]) => `<button data-op="${k}" aria-pressed="${k === save.op}" class="${o.sky}"><b>${o.name}</b><span>${kinds[o.kind]} · 난도 ${o.difficulty}</span>${starRow(save.stars[k] ?? 0)}</button>`).join('')}</div>
       <div class="brief"><div><h3>${op.name}</h3><p>${op.text}</p><p>${op.tip}</p></div>
-        <div class="set"><label>상대<select id="foe">${Object.entries(FOE_DECKS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></label>
+        <div class="set">${op.nations ? `<label>우리 나라<select id="mine">${pick(save.mine)}</select></label><label>상대 나라<select id="rival">${pick(save.rival)}</select></label>` : ''}<label ${op.nations ? 'hidden' : ''}>상대<select id="foe">${Object.entries(FOE_DECKS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('')}</select></label>
         <label class="tick"><input type="checkbox" id="easy" ${save.easy ? 'checked' : ''}>쉬운 난도 (적 증원과 명중률이 줄어요)</label></div>
-        <button class="main" id="start" ${land ? '' : 'disabled'}>출격</button></div>
-      <div class="deck"><h3>내 부대 <em>${save.deck.length}/${DECK_MAX}</em></h3><p>${tip}</p>
+        <button class="main" id="start" ${land || op.nations ? '' : 'disabled'}>출격</button></div>
+      ${op.nations ? `<div class="deck"><h3>${ARMIES[save.mine].name} 전력</h3><p>실제로 쓰거나 도입 계약을 맺은 장비 가운데 이 게임에 있는 것들이에요. 빈 병종은 연합이 빌려줘요.</p><div class="group solo"><div>${army.ids.map((id) => `<div class="card"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(UNITS[id].cls)}"><b>${UNITS[id].name}${army.ally.includes(id) ? '<small>연합 지원</small>' : ''}</b><em>${UNITS[id].cost}</em></div>`).join('')}</div></div></div>` : ''}
+      <div class="deck" ${op.nations ? 'hidden' : ''}><h3>내 부대 <em>${save.deck.length}/${DECK_MAX}</em></h3><p>${tip}</p>
         <div class="pre">${Object.entries(PRESETS).map(([k, p]) => `<button data-pre="${k}" aria-pressed="${p.ids.join() === save.deck.join()}">${p.name}</button>`).join('')}</div>
-        ${Object.entries(CLASSES).map(([k, c]) => `<div class="group"><h4><img alt="" src="${classIcon(k)}">${c.name}</h4><div>${IDS.filter((id) => UNITS[id].cls === k).map((id) => `<button class="card" data-id="${id}" aria-pressed="${save.deck.includes(id)}" title="${c.tip}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(k)}"><b>${UNITS[id].name}</b><em>${UNITS[id].cost}</em></button>`).join('')}</div></div>`).join('')}
+        ${Object.entries(CLASSES).filter(([, c]) => c.dom !== 'sea').map(([k, c]) => `<div class="group"><h4><img alt="" src="${classIcon(k)}">${c.name}</h4><div>${IDS.filter((id) => UNITS[id].cls === k).map((id) => `<button class="card" data-id="${id}" aria-pressed="${save.deck.includes(id)}" title="${c.tip}"><img alt="" data-th="${id}" src="${thumbs.get(id) ?? classIcon(k)}"><b>${UNITS[id].name}</b><em>${UNITS[id].cost}</em></button>`).join('')}</div></div>`).join('')}
       </div></section>`
     $('#back').onclick = () => { sfx('ui'); go('title') }
     $('#foe').value = save.foe; $('#foe').onchange = (e) => { save.foe = e.target.value; keep() }
+    if (op.nations) for (const k of ['mine', 'rival']) $(`#${k}`).onchange = (e) => { save[k] = e.target.value; again() }
     $('#easy').onchange = (e) => { save.easy = e.target.checked; keep() }
     const again = () => { const y = ui.scrollTop; keep(); screens.plan(); ui.scrollTop = y }
     $('.ops').onclick = (e) => { const b = e.target.closest('button'); if (b) { sfx('ui'); save.op = b.dataset.op; again() } }
@@ -239,7 +245,7 @@ async function battle(seed = Math.floor(Math.random() * 9999)) {
   await new Promise((ok) => setTimeout(ok, 60))
   hud?.dispose(); hud = null
   if (!world || world.high !== save.high) { world?.clear(); world = new World(renderer, { high: save.high }) }
-  sim = new Sim({ op: save.op, deck: save.deck, foeDeck: FOE_DECKS[save.foe].ids, seed, easy: save.easy })
+  sim = new Sim({ op: save.op, deck: op.nations ? armyDeck(save.mine).ids : save.deck.filter((id) => UNITS[id].dom !== 'sea'), foeDeck: op.nations ? armyDeck(save.rival).ids : FOE_DECKS[save.foe].ids, seed, easy: save.easy })
   ended = false; paused = false; speed = 1; acc = 0
   try { await world.start(sim) } catch (e) { console.error(e); loadBox.hidden = true; loadBox.classList.remove('on'); toast('전장을 불러오지 못했어요. 그래픽을 가볍게로 바꾸고 다시 해 보세요.'); return go('plan') }
   mode = 'battle'; go('battle')
@@ -259,10 +265,10 @@ function finish() {
   const mvp = r.best ? UNITS[r.best].name : '없음'
   setTimeout(() => {
     if (mode !== 'battle' || !hud) return
-    const why = r.win ? { conquest: '거점을 지켜 점수에서 앞섰어요.', strike: '방공 진지를 모두 부쉈어요.', defend: '사령부를 끝까지 지켰어요.' }[sim.op.kind] : { conquest: '거점 점수에서 밀렸어요. 보병전투차로 빈 거점부터 빠르게 차지해 보세요.', strike: '시간 안에 방공 진지를 다 부수지 못했어요. 무인기로 찾고 로켓과 자주포로 먼저 두드려 보세요.', defend: '사령부가 무너졌어요. 길목에 전차를 세우고 뒤에서 자주포로 받쳐 보세요.' }[sim.op.kind]
+    const why = r.win ? { conquest: '거점을 지켜 점수에서 앞섰어요.', strike: '방공 진지를 모두 부쉈어요.', defend: '사령부를 끝까지 지켰어요.', landing: '해안 거점을 모두 차지했어요.', war: '전면전에서 이겼어요.' }[sim.op.kind] : { conquest: '거점 점수에서 밀렸어요. 보병전투차로 빈 거점부터 빠르게 차지해 보세요.', strike: '시간 안에 방공 진지를 다 부수지 못했어요. 무인기로 찾고 로켓과 자주포로 먼저 두드려 보세요.', defend: '사령부가 무너졌어요. 길목에 전차를 세우고 뒤에서 자주포로 받쳐 보세요.', landing: '시간 안에 거점을 다 차지하지 못했어요. 함포와 순항미사일로 해안을 먼저 두드리고, 상륙함을 해변 가까이 대 보세요.', war: '점수에서 밀리거나 사령부를 잃었어요. 방공을 사령부 곁에 두고 바다 거점도 함께 노려 보세요.' }[sim.op.kind]
     const el = document.createElement('section'); el.className = 'result'; el.role = 'dialog'
     el.innerHTML = `<div><h2>${r.win ? '작전 성공' : '작전 실패'}</h2>${starRow(r.stars)}<p>${why}</p>
-      <dl><div><dt>부순 적</dt><dd>${r.kills}</dd></div><div><dt>잃은 부대</dt><dd>${r.lost}</dd></div><div><dt>걸린 시간</dt><dd>${Math.floor(r.time / 60)}분 ${Math.floor(r.time % 60)}초</dd></div><div><dt>가장 많이 부른 무기</dt><dd>${mvp}</dd></div></dl>
+      <dl><div><dt>부순 적</dt><dd>${r.kills}</dd></div><div><dt>잃은 부대</dt><dd>${r.lost}</dd></div>${sim.sides[0].stopped ? `<div><dt>요격한 미사일</dt><dd>${sim.sides[0].stopped}</dd></div>` : ""}<div><dt>걸린 시간</dt><dd>${Math.floor(r.time / 60)}분 ${Math.floor(r.time % 60)}초</dd></div><div><dt>가장 많이 부른 무기</dt><dd>${mvp}</dd></div></dl>
       <div class="go">${r.win && next ? '<button class="main" id="next">다음 작전</button><button id="again">다시 하기</button>' : '<button class="main" id="again">다시 하기</button>'}<button id="plan">부대 고치기</button></div></div>`
     ui.append(el)
     $('#again').onclick = () => battle()

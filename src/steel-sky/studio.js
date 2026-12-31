@@ -11,7 +11,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js'
 import fieldHdr from './assets/field.hdr?inline'
 import fieldPano from './assets/field-pano.webp?inline'
+import fieldSky from './assets/field-sky.webp?inline'
 import { assemble } from './models.js'
+import { buildOcean, skyDome, swell } from './ocean.js'
 
 /** 파노라마 u(0~1)·고도각에서 태양 방향 (three.js 등장방형 규칙) */
 export function sunFrom(u, el, rot = 0) {
@@ -46,6 +48,7 @@ export class Studio {
     shadow.position.y = 0.004
     shadow.receiveShadow = true
     this.scene.add(shadow)
+    this.shadow = shadow
     this.holder = new THREE.Group()
     this.scene.add(this.holder)
     this.ready = this.load()
@@ -67,6 +70,27 @@ export class Studio {
     this.scene.add(sky)
   }
 
+  /** 함정은 바다 위에 띄워 보여 준다 */
+  async atSea(on) {
+    this.wet = on
+    if (on && !this.sea) {
+      const S = { sun: sunFrom(0.59985, 33.8), sunCol: 0xfff0d8, sunI: 4.3, gain: 1.25, fog: 0xa9bccb, dens: 0.00019 }
+      const tex = await (this.seaTex ??= loadTex(fieldSky))
+      if (!this.sea) {
+        tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter
+        const none = { value: Array.from({ length: 5 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) }
+        const map = { ext: 10, n: 8, h: new Float32Array(64).fill(-30) }
+        this.sea = buildOcean({ renderer: this.renderer, scene: this.scene, map, sky: S, skyTex: tex, high: this.high, zoneU: none, zoneC: { value: Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1)) }, zoneA: { value: 0 }, sea: 0.55 })
+        this.dome = skyDome(S, tex); this.scene.add(this.dome)
+      }
+    }
+    const w = Boolean(this.wet && this.sea)
+    if (this.sea) this.sea.mesh.visible = this.dome.visible = w
+    if (this.sky) this.sky.visible = !w
+    this.shadow.visible = !w
+    this.camera.far = w ? 12000 : 400; this.camera.near = w ? 1 : 0.1; this.camera.updateProjectionMatrix()
+  }
+
   resize(w, h, pr) {
     this.w = w; this.h = h
     this.camera.aspect = w / h
@@ -82,7 +106,7 @@ export class Studio {
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 12 })
     ao.blendIntensity = 0.95
     const draw = ao.render.bind(ao)
-    ao.render = (...a) => { if (this.sky) this.sky.visible = false; draw(...a); if (this.sky) this.sky.visible = true }
+    ao.render = (...a) => { const l = [this.sky, this.sea?.mesh, this.dome].filter((o) => o?.visible); for (const o of l) o.visible = false; draw(...a); for (const o of l) o.visible = true }
     c.addPass(ao)
     c.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.13, 0.5, 1.4))
     c.addPass(new OutputPass())
@@ -95,10 +119,11 @@ export class Studio {
     this.holder.clear()
     const u = assemble(def, { hi: true, quality: 2, studio: true })
     this.unit = u
+    this.atSea(Boolean(u.ship))
     this.holder.add(u.root)
     const r = u.radius
     const k = Math.max(1, r / 13) // 큰 폭격기는 배경도 넓힌다
-    if (this.sky) { this.sky.scale.setScalar(k); this.sky.position.y = 6 * k - 0.01 }
+    if (this.sky && !u.ship) { this.sky.scale.setScalar(k); this.sky.position.y = 6 * k - 0.01 }
     const s = this.sun.shadow.camera
     Object.assign(s, { left: -r * 1.4, right: r * 1.4, top: r * 1.4, bottom: -r * 1.4, near: 5, far: 60 + r * 3 })
     s.updateProjectionMatrix()
@@ -122,6 +147,14 @@ export class Studio {
   frame(dt, t) {
     this.controls.update()
     this.unit?.tick?.(dt, t)
+    if (this.wet && this.sea && this.unit?.ship) {
+      const u = this.unit, L = u.length * 0.3
+      if (this.camera.position.y < 3) this.camera.position.y = 3
+      if (!u.sub) { const a = swell(L, 0, t, 0.55), b = swell(-L, 0, t, 0.55); u.root.position.y = (a + b) * 0.2; u.root.rotation.z = Math.atan2(a - b, L * 2) * 0.5; u.root.rotation.x = swell(0, 9, t, 0.55) * 0.012 }
+      this.sea.ships([{ x: 0, z: 0, h: 0, v: 1.6, len: u.length, beam: u.beam }])
+      this.dome.position.copy(this.camera.position)
+      this.sea.frame(this.camera, t); this.sea.mirror(this.camera, [this.dome], this.w, this.h)
+    }
     if (this.composer) this.composer.render(dt)
     else this.renderer.render(this.scene, this.camera)
   }

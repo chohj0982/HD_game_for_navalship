@@ -961,6 +961,7 @@ export function railPoly(group, poly, y, h = 1.0, skip = []) {
 export function navalGun(grey, scale = 1) {
   // 127mm급 스텔스 포탑 일반형(공개 사진): 낮은 원형 받침 → 앞이 쐐기처럼 깎인 다면 차폐판 → 포구 쪽 고무 덮개(부트) → 긴 포신(62구경)
   const g = new THREE.Group()
+  g.name = 'gun' // 다른 게임(강철과 하늘)이 포탑을 돌리고 발사 위치를 찾는 표식
   const p = paint(grey)
   const s = scale
   put(g, cyl(2.55 * s, 2.75 * s, 0.55 * s, 28), p, 0, 0.27 * s, 0)
@@ -989,6 +990,8 @@ export function navalGun(grey, scale = 1) {
   put(barrel, cyl(0.1 * s, 0.1 * s, 0.05 * s, 12), M.black(), 0, 8.86 * s, 0)
   barrel.rotation.z = -Math.PI / 2 + 0.07
   barrel.position.set(2.9 * s, 1.52 * s, 0)
+  barrel.name = 'barrel'
+  barrel.userData.len = 8.9 * s
   g.add(barrel)
   return g
 }
@@ -996,6 +999,9 @@ export function navalGun(grey, scale = 1) {
 /** 수직발사관 묶음(갑판에 묻힘): cols × rows 셀 */
 export function vls(cols, rows, cell = 1.0) {
   const g = new THREE.Group()
+  // 전투 지도에서 발사 덮개를 열 수 있게 위치·크기를 남긴다(world.js가 병합 전에 읽음)
+  g.name = 'vls'
+  g.userData.vls = { cols, rows, cell }
   const w = cols * cell
   const d = rows * cell
   put(g, box(w + 0.6, 0.35, d + 0.6), solid('#4a5157', { roughness: 0.7 }), 0, 0.17, 0)
@@ -1011,6 +1017,7 @@ export function vls(cols, rows, cell = 1.0) {
 export function ramLauncher() {
   // RAM 21셀형(공개 사진 일반형): 원통 받침 → 고각 받침대 → 앞이 둥근 21관 발사기 상자(앞면 3줄×7) + 양옆 유도 안테나
   const g = new THREE.Group()
+  g.name = 'ram' // 다른 게임(강철과 하늘)이 포탑을 돌리고 발사 위치를 찾는 표식
   const w = M.white()
   put(g, cyl(1.4, 1.7, 0.9, 24), w, 0, 0.45, 0)
   put(g, cyl(1.2, 1.3, 0.5, 24), w, 0, 1.15, 0)
@@ -1040,6 +1047,7 @@ export function ramLauncher() {
 export function ciwsGun() {
   // 팰렁스형(공개 사진 일반형): 원통 받침 → 양옆 고각 받침대(요크) → 위 흰 원통 레이더 돔(둥근 머리) → 앞 6연장 포신 덮개 + 아래 탄창 원통 + 옆 광학 센서
   const g = new THREE.Group()
+  g.name = 'ciws' // 다른 게임(강철과 하늘)이 포탑을 돌리고 발사 위치를 찾는 표식
   const w = M.white()
   put(g, cyl(1.05, 1.2, 0.9, 24), w, 0, 0.45, 0)
   put(g, cyl(0.95, 1.0, 0.5, 24), w, 0, 1.15, 0)
@@ -1072,6 +1080,7 @@ export function ciwsGun() {
 export function ciwsHeavy() {
   // 골키퍼형(공개 사진 일반형): 넓고 낮은 포탑 + 앞 7연장 포신 + 위 앞쪽 추적 레이더(원통 접시) + 뒤 기둥 위 회전 탐색 레이더
   const g = new THREE.Group()
+  g.name = 'ciws' // 다른 게임(강철과 하늘)이 포탑을 돌리고 발사 위치를 찾는 표식
   const w = M.white()
   put(g, cyl(1.9, 2.05, 0.9, 28), w, 0, 0.45, 0)
   put(g, frustum(chamferRect(-2.0, 1.5, 1.45, 0.7, 0.4), chamferRect(-1.8, 1.1, 1.15, 0.5, 0.3), 0.9, 2.5, { ao: false }), w)
@@ -1182,6 +1191,7 @@ export function decoy() {
 export function ssmQuad(len = 5.2) {
   // 4연장 경사 발사관(원통 캐니스터 2×2 + 띠 + 받침 틀) — 공개 사진의 일반형
   const g = new THREE.Group()
+  g.name = 'ssm' // 다른 게임(강철과 하늘)이 포탑을 돌리고 발사 위치를 찾는 표식
   const c = solid('#8a949a', { roughness: 0.5 })
   const frame = solid('#6c757b', { roughness: 0.6 })
   for (const sx of [-1, 1]) {

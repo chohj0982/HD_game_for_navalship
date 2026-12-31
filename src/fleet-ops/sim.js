@@ -1,6 +1,6 @@
 // 함대 작전 규칙(순수 함수). 화면·3D와 분리해 node --test와 밸런스 봇으로 검증한다.
 // 규칙은 게임용 추상화다: 탐지 거리, 피해, 사거리는 칸 단위 정수이고 실제 무기 체계를 흉내 내지 않는다.
-import { BASE_STATS, CONVOY_STATS, HULLS, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
+import { BASE_STATS, CONVOY_STATS, FACTIONS, HARBOR_REPAIR, HULLS, factionRed, MPA_TYPES, RED_TYPES, shipStats, sysOf } from './data.js'
 import { distance, fromAxial, key, neighbors, same, toAxial } from './hex.js'
 import { RED_DEFENSE, defenseProfile } from './systems.js'
 
@@ -44,20 +44,31 @@ function surfaceKit(ship) {
   return { defense: copyDefense(prof), fuel: prof.fuel, dashMove: prof.dash }
 }
 
-function redUnit(typeId, id, n, pos) {
+function redUnit(typeId, id, n, pos, faction = null) {
   const type = RED_TYPES[typeId]
+  const f = faction && faction !== 'black' ? FACTIONS[faction] : null
+  const cls = f ? type.name.replace('대항', f.short) : type.name
   return {
-    id, side: 'red', hull: type.hull, kind: HULLS[type.hull].kind, name: `${type.name} ${n}`, cls: type.name,
+    id, type: typeId, side: 'red', hull: type.hull, kind: HULLS[type.hull].kind, name: `${cls} ${n}`, cls, lookLen: type.lookLen, faction: faction ?? 'black',
     stats: { ...type.stats }, base: { ...type.stats }, hp: type.stats.hp, pos: { ...pos },
     moved: false, acted: false, revealed: 0, disabled: false,
     defense: copyDefense(RED_DEFENSE[typeId]), fuel: 0, dashMove: 0,
   }
 }
 
-export function newBattle(mission, fleet) {
+export function newBattle(mission, fleet, { faction = 'black' } = {}) {
   const units = []
   fleet.forEach((ship, i) => units.push(blueUnit(ship, `b${i}`, mission.spawns[i])))
-  mission.red.forEach((entry, i) => units.push(redUnit(entry.type, `r${i}`, i + 1, entry.at)))
+  for (const u of units) if (u.kind === 'sub') {
+    u.depth = 'shallow'
+    if (usesBattery(u) && u.side === 'blue') u.battery = 100
+  }
+  const isFree = (c) => !isLand(mission, c) && !units.some((u) => u.pos.c === c.c && u.pos.r === c.r)
+  factionRed(mission, faction).forEach((entry, i) => {
+    let at = entry.at
+    if (!isFree(at)) at = [...neighbors(at), ...neighbors(at).flatMap((n) => neighbors(n))].find(isFree) ?? null
+    if (at) units.push(redUnit(entry.type, `r${i}`, i + 1, at, faction))
+  })
   for (const [i, ship] of (mission.convoy ?? []).entries()) {
     units.push({
       id: `c${i}`, side: 'blue', convoy: true, hull: 'cargo', kind: 'surface', name: ship.name, cls: '화물선',
@@ -73,7 +84,7 @@ export function newBattle(mission, fleet) {
     })
   }
   const state = {
-    mission, round: 1, phase: 'blue', units, score: { blue: 0, red: 0 }, over: false, result: null,
+    mission, faction, round: 1, phase: 'blue', units, score: { blue: 0, red: 0 }, over: false, result: null,
     owner: Object.fromEntries((mission.buoys ?? []).map((b) => [b.label, null])),
     rescued: {}, storm: null,
     reverts: [], skillsUsed: {}, ult: ULT_START, sonobuoys: [],
@@ -112,7 +123,8 @@ export function runEvents(state) {
       const spot = freeNear(state, ev.at)
       if (spot) {
         const n = state.units.length
-        const unit = ev.side === 'blue' ? blueUnit(ev.ship, `b${n}`, spot) : redUnit(ev.type2, `r${n}`, n, spot)
+        const t2 = ev.side === 'blue' ? null : (FACTIONS[state.faction]?.map[ev.type2] ?? ev.type2)
+        const unit = ev.side === 'blue' ? blueUnit(ev.ship, `b${n}`, spot) : redUnit(t2, `r${n}`, n, spot, state.faction)
         state.units.push(unit)
         out.push({ type: 'spawn', id: unit.id })
       }
@@ -175,7 +187,10 @@ export function unitAt(state, cell) {
 /** viewer 함이 target을 찾는 거리. 잠수함은 소나로만, 수상함은 레이더·소나 중 긴 쪽. 상대 정숙만큼 줄고 최소 1. */
 export function senseRange(viewerStats, target, targetStats = target.stats, extraStealth = 0) {
   // 수상 표적을 소나로 들을 때는 추진 방식의 소음(quiet)이 거리를 바꾼다
-  const range = target.kind === 'sub' ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
+  // 부상한 잠수함은 수상함처럼 레이더에도 잡힌다
+  // 잠망경 심도의 잠수함은 마스트가 물 위로 나와 가까운 레이더(절반 거리)에도 잡힌다
+  if (target.kind === 'sub' && target.depth === 'periscope') return Math.max(1, Math.max(viewerStats.sonar, Math.floor(viewerStats.radar / 2)) - targetStats.stealth)
+  const range = target.kind === 'sub' && !target.surfaced ? viewerStats.sonar : Math.max(viewerStats.radar, viewerStats.sonar - (targetStats.quiet ?? 0))
   if (range <= 0) return 0
   return Math.max(1, range - targetStats.stealth - extraStealth)
 }
@@ -190,6 +205,7 @@ export function visibleTo(state, side, target, { baseSensors = false, baseStealt
 }
 
 export function canHit(attacker, target, stats = attacker.stats) {
+  if (attacker.kind === 'sub' && attacker.depth === 'deep' && target.kind !== 'sub') return 0
   if (target.kind === 'sub') return stats.atkU > 0 ? stats.rangeU : 0
   return stats.atkS > 0 ? stats.range : 0
 }
@@ -672,6 +688,8 @@ export function endTurn(state) {
   state.reverts = []
   if (!state.over) events.push(...scoreBuoys(state))
   if (!state.over) events.push(...scoreRescue(state))
+  if (!state.over) events.push(...harborRepair(state))
+  if (!state.over) events.push(...batteryTick(state))
   state.round += 1
   chargeUlt(state, ULT_PER_ROUND)
   for (const u of alive(state)) {
@@ -679,6 +697,7 @@ export function endTurn(state) {
     u.moved = false
     u.acted = false
     u.dashed = false
+    u.dived = false
     u.undo = null
   }
   if (!state.over && state.round > state.mission.rounds) finish(state, 'time')
@@ -742,7 +761,7 @@ export function canUseSkill(state, unit) {
   const skill = skillOf(unit)
   const used = state.skillsUsed[unit.id]
   const spent = skill?.repeat ? used === state.round : Boolean(used)
-  return Boolean(skill) && !spent && !unit.disabled && !state.over && state.phase === unit.side
+  return Boolean(skill) && !spent && !unit.disabled && !state.over && state.phase === unit.side && !(skill.id === 'silent' && unit.surfaced)
 }
 
 function buff(state, unit, stat, amount) {
@@ -1137,4 +1156,113 @@ export function usePatrolPlane(state, cell, side = 'blue') {
   state.log.push({ round: state.round, side, text: `${mpa.name} 출동: 소노부이 ${buoys.length}개 · 발견 ${revealed.length}척${strikes.length ? ` · 경어뢰 ${strikes.length}발 명중${strikes.some((x) => x.killed) ? ' · 무력화 판정' : ''}` : ''}` })
   checkEnd(state)
   return { type: 'ult', side, mpa: mpa.id, cell: { ...cell }, buoys, revealed, strikes }
+}
+
+// ── 잠수함 잠항·부상 ───────────────────────────────────
+// 부상: 디젤로 빨리 달림(기동 +1), 대신 정숙이 0이 되고 레이더에도 잡힌다. 잠항: 원래 은밀성으로.
+// 한 턴에 한 번, 행동을 쓰지 않는다. 게임용 단순화.
+// ── 잠수함 심도와 배터리 ───────────────────────────────
+// 게임용 단순화: 부상(수상 항해·충전 빠름) / 잠망경 심도(스노클 충전) / 얕은 심도(기본) / 깊은 심도(변온층 아래).
+// 디젤-전기 잠수함은 잠항 중 배터리를 쓰고, 부상·스노클로 충전한다. 원자력 잠수함은 배터리 걱정이 없다.
+export const DEPTHS = {
+  surface: { name: '부상', short: '수면', mod: { move: 1 }, stealth0: true, charge: 50, note: '기동 +1 · 레이더에 노출 · 빠른 충전' },
+  periscope: { name: '잠망경 심도', short: '잠망경', mod: { stealth: -1, radar: 3 }, charge: 30, note: '스노클 충전 · 잠망경 레이더 3 · 은밀 -1' },
+  shallow: { name: '얕은 심도', short: '얕은', mod: {}, charge: -15, note: '기본 잠항 · 배터리 -15/턴' },
+  deep: { name: '깊은 심도', short: '깊은', mod: { stealth: 1, sonar: 1 }, charge: -25, noSurfaceFire: true, note: '변온층 아래 은밀 +1 · 소나 +1 · 수상함 공격 불가 · 배터리 -25/턴' },
+}
+export const DEPTH_ORDER = ['surface', 'periscope', 'shallow', 'deep']
+export const usesBattery = (unit) => unit.kind === 'sub' && HULLS[unit.hull]?.subClass !== 'n' && unit.hull !== 'ssn'
+
+function applyDepthMod(unit, sign) {
+  const mod = unit.depthMod ?? {}
+  for (const [k, v] of Object.entries(mod)) unit.stats[k] += sign * v
+  if (sign < 0) unit.depthMod = null
+}
+
+/** 심도를 바꿀 수 있는지(한 턴 한 번) */
+export function canDive(state, unit, depth = null) {
+  if (!unit || unit.kind !== 'sub' || unit.disabled || unit.dived || state.over || state.phase !== unit.side) return false
+  if (depth && (!DEPTHS[depth] || depth === (unit.depth ?? 'shallow'))) return false
+  // 무음 항주 중에는 부상·잠망경 심도로 올라가지 않는다
+  const silent = state.reverts.some((r) => r.id === unit.id && r.stat === 'stealth')
+  if (silent && depth && DEPTH_ORDER.indexOf(depth) < 2) return false
+  if (silent && !depth && !unit.surfaced) return false
+  return true
+}
+
+export function setDepth(state, unitId, depth) {
+  const unit = unitById(state, unitId)
+  if (!canDive(state, unit, depth)) return null
+  if (unit.battery !== undefined && unit.battery <= 0 && DEPTH_ORDER.indexOf(depth) > 1) return null
+  applyDepthMod(unit, -1)
+  const d = DEPTHS[depth]
+  const mod = { ...d.mod }
+  if (d.stealth0) mod.stealth = -unit.stats.stealth
+  unit.depthMod = mod
+  applyDepthMod(unit, 1)
+  unit.depth = depth
+  unit.surfaced = depth === 'surface'
+  unit.dived = true
+  state.log.push({ round: state.round, side: unit.side, text: `${unit.name} ${d.name}(${d.note})` })
+  return { type: 'dive', id: unit.id, surfaced: unit.surfaced, depth }
+}
+
+/** 예전 조작(D키): 부상 ↔ 얕은 심도 */
+export function toggleDive(state, unitId) {
+  const unit = unitById(state, unitId)
+  if (!unit) return null
+  return setDepth(state, unitId, unit.surfaced ? 'shallow' : 'surface')
+}
+
+/** 턴 끝: 배터리 충전·소모. 방전되면 잠망경 심도로 강제 상승 */
+function batteryTick(state) {
+  const events = []
+  for (const u of alive(state)) {
+    if (u.battery === undefined || u.disabled) continue
+    const d = DEPTHS[u.depth ?? 'shallow']
+    const before = u.battery
+    u.battery = Math.max(0, Math.min(100, u.battery + d.charge - (u.dashed && d.charge < 0 ? 10 : 0)))
+    if (u.battery <= 0 && DEPTH_ORDER.indexOf(u.depth ?? 'shallow') > 1) {
+      u.dived = false
+      const ev = setDepth({ ...state, phase: u.side, over: false }, u.id, 'periscope')
+      u.dived = false
+      if (ev) events.push({ ...ev, forced: true })
+      if (u.side === 'blue') state.log.push({ round: state.round, side: 'blue', text: `${u.name} 배터리 방전! 잠망경 심도로 올라와 스노클 충전` })
+    }
+    if (u.side === 'blue' && before > 25 && u.battery <= 25 && u.battery > 0) state.log.push({ round: state.round, side: 'blue', text: `${u.name} 배터리 ${u.battery}% · 충전이 필요해요` })
+  }
+  return events
+}
+
+// ── 실시간 모드: 시간이 다 되면 손 안 댄 함은 사거리 안 적을 스스로 공격 ─────
+export function autoEngage(state, side = 'blue') {
+  const events = []
+  for (const unit of combatants(state, side)) {
+    if (unit.acted || unit.disabled || unit.convoy || state.over) continue
+    const targets = targetsFrom(state, unit)
+    if (!targets.length) continue
+    // 격침할 수 있는 적 → 가장 약한 적 순
+    const pick = targets.map((t) => ({ t, dmg: damage(unit.stats, unit, t) }))
+      .sort((a, b) => (b.dmg >= b.t.hp) - (a.dmg >= a.t.hp) || a.t.hp - b.t.hp)[0].t
+    const ev = attack(state, unit.id, pick.id)
+    if (ev) events.push({ ...ev, auto: true })
+  }
+  return events
+}
+
+// ── 해군기지: 정박지에서 턴을 마친 우리 함은 기지 정비로 내구 회복 ─────
+export function inHarbor(state, cell) {
+  return Boolean(state.mission.harbor?.berths.some((b) => same(b, cell)))
+}
+
+function harborRepair(state) {
+  const events = []
+  for (const u of alive(state, 'blue')) {
+    if (u.convoy || u.static || !inHarbor(state, u.pos) || u.hp >= u.stats.hp) continue
+    const heal = Math.min(HARBOR_REPAIR, u.stats.hp - u.hp)
+    u.hp += heal
+    state.log.push({ round: state.round, side: 'blue', text: `${u.name} 기지 정비 +${heal}` })
+    events.push({ type: 'repair', id: u.id, heal, harbor: true })
+  }
+  return events
 }

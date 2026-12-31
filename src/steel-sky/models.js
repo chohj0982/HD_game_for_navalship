@@ -5,6 +5,7 @@ import { GROUND as G1 } from './ground.js'
 import { GROUND2 } from './ground2.js'
 import { AIR } from './air.js'
 import { UNITS } from './data.js'
+import { assembleShip, isShip } from './ships.js'
 
 const GROUND = { ...G1, ...GROUND2 }
 
@@ -51,6 +52,7 @@ const flameGeo = (() => { const g = new THREE.CylinderGeometry(0.04, 1, 1, 24, 1
 
 /** def id로 한 대를 조립. 반환: { root, turret, gun, setTravel, setFlame, tick, radius, midY } */
 export function assemble(id, { hi = true, quality = 1, studio = false } = {}) {
+  if (isShip(id)) return assembleShip(id, { hi, studio })
   const m = modelOf(id, hi)
   const mat = matOf(id, quality)
   const root = new THREE.Group()

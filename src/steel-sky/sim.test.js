@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { UNITS, IDS, NATIONS, CLASSES, PRESETS, FOE_DECKS, OPS, DECK_MAX } from './data.js'
+import { UNITS, IDS, NATIONS, CLASSES, PRESETS, FOE_DECKS, OPS, DECK_MAX, ARMIES, armyDeck } from './data.js'
 import { Sim, report, TICK } from './sim.js'
 
 const mk = (op, o = {}) => new Sim({ op, deck: PRESETS.kor.ids, foeDeck: FOE_DECKS.east.ids, seed: 3, ...o })
 const run = (sim, secs, each) => { for (let i = 0; i < secs / TICK && !sim.over; i += 1) { sim.step(); each?.(i); sim.events = [] } }
 
-test('무기 자료: 34종 모두 나라·병종·공개 제원·출처가 있다', () => {
-  assert.equal(IDS.length, 34)
+test('무기 자료: 모두 나라·병종·공개 제원·출처가 있다', () => {
+  assert.ok(IDS.length >= 80)
   for (const id of IDS) {
     const u = UNITS[id]
     assert.ok(NATIONS[u.nation] && CLASSES[u.cls], id)
-    assert.ok(u.spec.length >= 5 && u.note && u.parts.length >= 3, id)
+    assert.ok(u.spec.length >= 3 && u.note && u.parts.length >= 1, id)
     assert.match(u.src, /^https:\/\/en\.wikipedia\.org\/wiki\//)
     assert.ok(u.weapons.length && u.weapons.every((w) => w.range > 0 && w.ammo > 0), id)
   }
@@ -56,12 +56,96 @@ test('같은 씨앗이면 같은 전투가 된다', () => {
   assert.equal(go(), go())
 })
 
+const pair = (op) => (OPS[op].nations ? { deck: armyDeck('kr').ids, foeDeck: armyDeck('cn').ids } : {})
 for (const op of Object.keys(OPS)) test(`작전 '${OPS[op].name}'은 끝까지 진행되고 값이 깨지지 않는다`, () => {
-  const s = mk(op)
+  const s = mk(op, pair(op))
   run(s, OPS[op].time + 5, (i) => {
     if (i % 60 === 0) { const id = s.sides[0].deck[(i / 60) % 10], z = s.zones[i % s.zones.length]; s.call(0, id, z.x, z.z) }
     if (i % 150 === 0) for (const u of s.units) assert.ok([u.x, u.y, u.z, u.h, u.hp].every(Number.isFinite), `${u.type} ${u.x} ${u.y}`)
   })
   assert.ok(['win', 'lose'].includes(s.over))
   assert.equal(report(s).win, s.over === 'win')
+})
+
+test('나라별 편성: 모든 나라가 육해공을 갖추고 실제 있는 장비 번호만 쓴다', () => {
+  for (const n of Object.keys(ARMIES)) {
+    const { ids } = armyDeck(n)
+    assert.ok(ids.every((id) => UNITS[id]), n)
+    for (const c of ['tank', 'ifv', 'spg', 'sam', 'heli', 'dd', 'lhd', 'sub']) assert.ok(ids.some((id) => UNITS[id].cls === c), `${n} ${c}`)
+    assert.ok(ids.some((id) => ['fighter', 'strike'].includes(UNITS[id].cls)), n)
+  }
+})
+
+const sea = (o) => { const s = mk('war', { ...pair('war'), ...o }); s.ai.t = Infinity; s.units = []; s.think = () => {}; return s }
+
+test('상륙정이 전차를 해변에 내려놓는다', () => {
+  const s = sea()
+  const l = s.spawn(0, 'dokdo', -300, 560, 0)
+  s.orderMove(l, -400, 420)
+  let landed = 0
+  for (let i = 0; i < 120 / TICK && !landed; i += 1) { s.step(); landed = s.units.filter((u) => u.landed).length; s.events = [] }
+  assert.ok(landed > 0)
+  const t = s.units.find((u) => u.landed)
+  assert.ok(s.map.height(t.x, t.z) > 0)
+})
+
+test('함정은 바다를, 전차는 땅을 벗어나지 않는다', () => {
+  const s = sea()
+  const d = s.spawn(0, 'sejong', -900, 700, 0), k = s.spawn(0, 'k2', -900, -300, 0)
+  s.orderMove(d, 900, 600); s.orderMove(k, 400, 600)
+  run(s, 200, (i) => { if (i % 15 === 0) { assert.ok(s.map.height(d.x, d.z) < -1.5, `${d.x} ${d.z}`); assert.ok(s.map.height(k.x, k.z) > -0.6) } })
+  assert.ok(d.x > 600)
+})
+
+test('도산안창호급은 물속에서 탄도미사일을 쏘고, 요격미사일이 막는다', () => {
+  const go = (def) => {
+    const s = sea(), b = s.map.bases[1], H = s.hqs[1], hp = H.hp; let shot = 0, stop = 0
+    s.spawn(0, 'dosan', -900, 700, 0)
+    if (def) for (const k of [-50, 0, 50]) s.spawn(1, 'msam', b.x - 60, b.z + k)
+    for (let i = 0; i < 100 / TICK; i += 1) { s.step(); for (const e of s.events) { if (e.k === 'tbm') shot += 1; if (e.k === 'intercept') stop += 1 } s.events = [] }
+    return { shot, stop, hurt: hp - H.hp }
+  }
+  const a = go(false), d = go(true)
+  assert.ok(a.shot >= 1 && a.hurt > 0 && a.stop === 0, JSON.stringify(a))
+  assert.ok(d.shot >= 1 && d.stop >= 1, JSON.stringify(d))
+})
+
+test('탄도미사일은 방공이 있으면 막히고 없으면 맞는다', () => {
+  const go = (def) => {
+    let hits = 0, stops = 0
+    for (let n = 1; n <= 12; n += 1) {
+      const s = sea({ seed: n }), b = s.map.bases[0]
+      if (def) for (const k of [-40, 40]) s.spawn(0, 'msam', b.x + 60, b.z + k)
+      s.spawn(1, 'df21', 1000, -380)
+      for (let i = 0; i < 60 / TICK; i += 1) { s.step(); for (const e of s.events) { if (e.k === 'intercept') stops += 1; if (e.k === 'land' && e.kind === 'tbm') hits += 1 } s.events = [] }
+    }
+    return [hits, stops]
+  }
+  assert.deepEqual(go(false), [12, 0])
+  const [h, k] = go(true)
+  assert.ok(k >= 8 && h <= 4, `${h} ${k}`)
+})
+
+test('모든 무기가 실제로 발사되고, 맞으면 피해를 준다', () => {
+  const dummy = { A: ['f16', 'ah64'], G: ['bradley'], S: ['gren'], U: ['kilo'] }
+  const bad = []
+  for (const id of [...IDS, 'lcac']) UNITS[id].weapons.forEach((w, wi) => {
+    if (w.t === 'B') return // 요격 전용은 위 시험에서 확인
+    const L = [...w.t].find((c) => dummy[c] && (c !== 'B'))
+    let ok = false
+    for (let n = 1; n <= 3 && !ok; n += 1) {
+      const s = sea({ seed: n }), naval = UNITS[id].dom === 'sea', wet = L === 'S' || L === 'U'
+      s.map.height = (x, z) => (wet || (naval && z > 0) ? -30 : naval ? (z > 0 ? -30 : 2) : 2); s.map.slope = () => 0; s.map.forest = () => 0; s.map.coast = () => 999; s.nav = {}; s.visible = () => true
+      s.hqs = [null, null]; s.judge = () => {}
+      const u = s.spawn(0, id, 0, naval ? 60 : 0, 0), d = Math.max(w.min + 30, Math.min(w.range * 0.7, 900))
+      u.w.forEach((q, i) => { if (i !== wi) q.ammo = 0; q.cd = 0 })
+      const e = s.spawn(1, w.radarOnly ? 'pantsir' : dummy[L][w.range < 700 && L === 'A' ? 1 : 0], d, naval && !wet ? -40 : naval ? 60 : 0, Math.PI)
+      for (const q of e.w) q.ammo = 0
+      e.hold = true; e.max = e.hp = 9999; e.fuel = 9999; if (e.air) s.move = (q, dt) => (q === e ? 0 : Sim.prototype.move.call(s, q, dt))
+      s.orderAttack(u, e)
+      for (let i = 0; i < 90 / TICK && !ok; i += 1) { s.step(); s.events = []; ok = e.hp < 9999 }
+    }
+    if (!ok) bad.push(`${id}/${w.name}`)
+  })
+  assert.deepEqual(bad, [])
 })

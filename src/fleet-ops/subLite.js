@@ -19,8 +19,8 @@ export function buildSubLite(cls, { tail = cls.tail, team = 'blue' } = {}) {
     else r = R * (1 - ((s - 0.68) / 0.32) ** 1.6 * 0.88)
     pts.push(new THREE.Vector2(Math.max(0.05, r), (0.5 - s) * L))
   }
-  const hull = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), hullMat)
-  hull.rotation.z = -Math.PI / 2
+  const hull = new THREE.Mesh(new THREE.LatheGeometry(pts.reverse(), 28), hullMat)
+  hull.rotation.z = -Math.PI / 2 // 아래에서 위로 돌려야 면이 바깥을 본다
   g.add(hull)
   // 갑판 트렁크(낮은 등)
   if (cls.hull?.form !== 'stealth') {

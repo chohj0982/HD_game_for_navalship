@@ -17,7 +17,11 @@ import { cachedModel, counterpart, disposeTree, mergeStatic } from './optimize.j
 import { depthCharges, heloSortie } from './asw.js'
 import { patrolPlaneRun } from './mpa.js'
 import { buildAircraft } from './aircraft.js'
-import { breakApart, damageFx, debris, fireball, jolt, plume, shockRing, sinkBurning, sinkSub } from './wreck.js'
+import { breakApart, damageFx, debris, fireball, jolt, plume, puffs, shockRing, sinkBurning, sinkSub } from './wreck.js'
+import { asmPath, bmPath, flyMissile, samPath } from './missile.js'
+import { buildNavalBase, waveFlag } from './navalbase.js'
+import { SEABED_Y, buildSeabed, makeWreck } from './underwater.js'
+import { launchTorpedo } from './torpedo.js'
 
 export const HEX = 10
 
@@ -73,6 +77,12 @@ void main() {
   // 해안 포말
   float foam = smoothstep(0.62, 0.9, shore) * (0.55 + 0.45 * sin(uTime * 1.6 + p.x * 0.4 + p.y * 0.3));
   col = mix(col, vec3(0.92, 0.97, 1.0), foam * 0.55);
+  if (cameraPosition.y < 0.0) {
+    // 물속에서 올려다본 수면: 출렁이는 밝은 천장
+    float rip = 0.5 + 0.5 * sin(g.x * 9.0 + uTime * 1.3) * cos(g.y * 9.0 - uTime);
+    float up = pow(max(dot(normalize(cameraPosition - vWorld), vec3(0.0, -1.0, 0.0)), 0.0), 2.0);
+    col = mix(vec3(0.10, 0.42, 0.55), vec3(0.78, 0.95, 1.0), clamp(up * 0.9 + rip * 0.25, 0.0, 1.0));
+  }
   float d = length(cameraPosition - vWorld);
   float fog = smoothstep(uFogNear, uFogFar, d);
   gl_FragColor = vec4(mix(col, uFogColor, fog), 1.0);
@@ -138,7 +148,7 @@ export function makeOcean(size = 1600) {
     uFogFar: { value: 900 },
   }
   uniforms.uShore.value.needsUpdate = true
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms, vertexShader: oceanVert, fragmentShader: oceanFrag }))
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.ShaderMaterial({ uniforms, vertexShader: oceanVert, fragmentShader: oceanFrag, side: THREE.DoubleSide }))
   mesh.rotation.x = -Math.PI / 2
   mesh.receiveShadow = false
   return { mesh, uniforms }
@@ -218,6 +228,44 @@ function realTerrain(mission) {
 }
 
 // ── 부표·항구 ──────────────────────────────────────────
+/** 함정 모델 안 수직발사관 묶음의 위치(모델 좌표)와 셀 배치 */
+function vlsSpotsOf(model) {
+  model.updateMatrixWorld(true)
+  const inv = new THREE.Matrix4().copy(model.matrixWorld).invert()
+  const out = []
+  model.traverse((n) => {
+    if (n.name !== 'vls' || !n.userData.vls) return
+    const p = new THREE.Vector3(0, 0.37, 0).applyMatrix4(n.matrixWorld).applyMatrix4(inv)
+    out.push({ x: p.x, y: p.y, z: p.z, ...n.userData.vls })
+  })
+  return out
+}
+
+function textTag(text, color) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 96
+  const g = canvas.getContext('2d')
+  g.fillStyle = 'rgba(8,24,38,.78)'
+  g.beginPath()
+  g.roundRect(4, 8, 504, 80, 40)
+  g.fill()
+  g.lineWidth = 5
+  g.strokeStyle = color
+  g.stroke()
+  g.fillStyle = color
+  g.font = 'bold 44px sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text, 256, 50)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
+  sprite.renderOrder = 20
+  sprite.scale.set(28, 5.25, 1)
+  return sprite
+}
+
 function labelSprite(text, color = '#ffffff', bg = 'rgba(8,24,38,.75)') {
   const canvas = document.createElement('canvas')
   canvas.width = 128
@@ -307,13 +355,14 @@ export class World {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     this.scene.environmentIntensity = 0.4
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 4000)
-    this.scene.add(skyDome())
+    this.sky = skyDome()
+    this.scene.add(this.sky)
     const hemi = new THREE.HemisphereLight('#dff1ff', '#1b4a63', 0.65)
     this.scene.add(hemi)
     this.sun = new THREE.DirectionalLight('#fff2dc', 3.0)
     this.sun.position.set(160, 260, 120)
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.mapSize.set(this.mobile ? 1024 : 4096, this.mobile ? 1024 : 4096) // PC는 선체 그림자를 더 또렷하게
     Object.assign(this.sun.shadow.camera, { left: -180, right: 180, top: 140, bottom: -140, near: 50, far: 700 })
     this.sun.shadow.bias = -0.0006
     this.scene.add(this.sun)
@@ -385,6 +434,8 @@ export class World {
   // ── 지도 ──
   setMission(mission) {
     this.mission = mission
+    this.camMode = 'normal'
+    this.follow = null
     if (this.mineGroup) this.setMines([])
     if (this.buoyFieldGroup) this.setSonobuoys([])
     disposeTree(this.mapGroup)
@@ -400,9 +451,24 @@ export class World {
       const tiny = new Set((mission.islands ?? []).filter((i) => i.unresolved).map((i) => `${i.c},${i.r}`))
       this.terrain = buildTerrain({ ...mission, land: mission.land.filter((k) => tiny.has(k)) }, HEX, this.mobile ? 'low' : 'high')
     } else {
-      this.terrain = buildTerrain(mission, HEX, this.mobile ? 'low' : 'high')
+      // 해군기지 안벽·방파제 칸은 섬이 아니라 항만 시설로 그린다
+      const built = mission.harbor ? new Set([...mission.harbor.quay, ...mission.harbor.breakwater]) : new Set()
+      this.terrain = buildTerrain({ ...mission, land: mission.land.filter((k) => !built.has(k)) }, HEX, this.mobile ? 'low' : 'high')
     }
     this.mapGroup.add(this.terrain)
+    this.seabed = buildSeabed(mission, HEX, this.mobile ? 'low' : 'high')
+    this.mapGroup.add(this.seabed)
+    this.wrecks = new THREE.Group()
+    this.mapGroup.add(this.wrecks)
+    this.navalBase = null
+    if (mission.harbor) {
+      this.navalBase = buildNavalBase(mission.harbor, HEX)
+      this.mapGroup.add(this.navalBase)
+      const q = cellCenter({ c: 0, r: 5 }, HEX)
+      const tag = textTag(`⚓ ${mission.harbor.name}`, '#9fe2ff')
+      tag.position.set(q.x, 18, q.z)
+      this.mapGroup.add(tag)
+    }
     // 격자선
     const pts = []
     const landSet = new Set(mission.land)
@@ -423,6 +489,13 @@ export class World {
     const max = cellCenter({ c: mission.cols - 1, r: mission.rows - 1 }, HEX)
     this.bounds = { minX: -HEX, maxX: max.x + HEX * 1.8, minZ: -HEX, maxZ: max.z + HEX }
     this.center = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
+    // 넓은 지도 전체에 그림자가 닿게 해 그림자 범위를 지도 크기에 맞춘다
+    const hw = (this.bounds.maxX - this.bounds.minX) / 2 + 30
+    const hh = (this.bounds.maxZ - this.bounds.minZ) / 2 + 30
+    Object.assign(this.sun.shadow.camera, { left: -hw, right: hw, top: hh, bottom: -hh })
+    this.sun.shadow.camera.updateProjectionMatrix()
+    this.sun.target.position.copy(this.center)
+    this.sun.position.copy(this.center).add(new THREE.Vector3(160, 260, 120))
     this.target.copy(this.center)
     this.target.z += HEX * 1.4
     this.sun.target.position.copy(this.center)
@@ -481,7 +554,7 @@ export class World {
     }
     // 하이라이트 계층
     this.layers = {}
-    const makeLayer = (name, geo, opacity, max = 140) => {
+    const makeLayer = (name, geo, opacity, max = Math.max(140, mission.cols * mission.rows)) => {
       const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false }), max)
       mesh.count = 0
       mesh.renderOrder = 5
@@ -489,8 +562,8 @@ export class World {
       this.mapGroup.add(mesh)
       this.layers[name] = mesh
     }
-    makeLayer('fog', new THREE.CircleGeometry(HEX * 0.995, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.26, 200)
-    makeLayer('threat', new THREE.CircleGeometry(HEX * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.2, 200)
+    makeLayer('fog', new THREE.CircleGeometry(HEX * 0.995, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.26, mission.cols * mission.rows)
+    makeLayer('threat', new THREE.CircleGeometry(HEX * 0.97, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.2, mission.cols * mission.rows)
     makeLayer('fill', new THREE.CircleGeometry(HEX * 0.9, 6, Math.PI / 6).rotateX(-Math.PI / 2), 0.3)
     makeLayer('ring', hexRing(0.8, 0.96), 0.95)
     this.fit()
@@ -654,6 +727,7 @@ export class World {
     let model
     let scale
     let y = 0
+    let subY = null
     if (unit.static) {
       model = cachedModel('base', () => mergeStatic(buildBase()))
       scale = 1
@@ -689,18 +763,20 @@ export class World {
         return mergeStatic(built.group, [built.spinner, built.bubbles])
       }, (clone, t) => { clone.userData.spinner = counterpart(clone, t, t.userData.spinner) })
       scale = ({ n: 12.2, x: 11.8, k3000: 10.6, k1800: 8.6 }[cls.id] ?? 10.6) / cls.length
-      y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
+      y = this.showcase ? -cls.beam * 0.2 * scale : -cls.beam * 0.36 * scale
+      subY = { surface: -cls.beam * 0.16 * scale, periscope: -cls.beam * 0.55 * scale, shallow: -cls.beam * 0.95 * scale, deep: -cls.beam * 2.6 * scale, dive: -cls.beam * 0.95 * scale, surf: -cls.beam * 0.16 * scale } // 설계실: 부상 상태로 선체를 보여 줌 · 전투 지도: 세일과 등이 물 위로 살짝
     } else {
       const look = HULLS[unit.hull].look
       const up = visualUp(unit)
       model = cachedModel(`ship|${unit.hull}|${unit.side}|${JSON.stringify(up)}`, () => {
         const m = AUX_TYPES.includes(unit.hull) ? buildAuxShip({ type: unit.hull, up, team: unit.side }) : buildWarship({ type: unit.hull, up, team: unit.side })
+        m.userData.vlsSpots = vlsSpotsOf(m)
         return mergeStatic(m, [m.userData.rotor, m.userData.spin])
       }, (clone, t) => {
         clone.userData.rotor = counterpart(clone, t, t.userData.rotor)
         clone.userData.spin = counterpart(clone, t, t.userData.spin)
       })
-      scale = look.length / model.userData.length
+      scale = (unit.lookLen ?? look.length) / model.userData.length
     }
     model.scale.setScalar(scale)
     model.position.y = y
@@ -710,6 +786,16 @@ export class World {
       }
     })
     holder.add(model)
+    // 함미 깃대와 펄럭이는 깃발(가상 함대기: 우리 파랑·대항군 적갈색)
+    if (!unit.static && !unit.convoy && HULLS[unit.hull]?.kind !== 'sub') {
+      const len = HULLS[unit.hull]?.look?.length ?? 12
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.8, 5), new THREE.MeshStandardMaterial({ color: '#e8e8e4' }))
+      pole.position.set(-len * 0.45, 1.15, 0)
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.28, 6, 1).translate(-0.23, 0, 0), new THREE.MeshStandardMaterial({ color: unit.side === 'blue' ? '#2a6fb0' : '#8a2f26', side: THREE.DoubleSide, roughness: 0.8 }))
+      flag.position.set(-len * 0.45, 1.42, 0)
+      holder.add(pole, flag)
+      holder.userData.flag = flag
+    }
     // 소속 표시 고리
     const ringColor = unit.convoy ? '#7fe3c7' : unit.side === 'blue' ? '#5fc3ff' : '#ff6b5e'
     const ring = new THREE.Mesh(new THREE.RingGeometry(HEX * 0.62, HEX * 0.7, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.85, depthWrite: false }))
@@ -727,8 +813,20 @@ export class World {
       shadow.scale.set(HEX * 1.25, 1, HEX * 0.32)
       shadow.position.y = 0.12
       holder.add(shadow)
+    } else {
+      // 수면 접촉 그림자 + 선체를 감싸는 흰 물결(그림자 지도가 없는 휴대폰에서도 배가 물에 떠 보이게)
+      const len = HULLS[unit.hull]?.look?.length ?? 12
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: dotTex(), color: '#021a2a', transparent: true, opacity: 0.5, depthWrite: false }))
+      shadow.scale.set(len * 1.25, 1, len * 0.32)
+      shadow.position.y = 0.1
+      holder.add(shadow)
+      const hug = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#eefaff', transparent: true, opacity: 0.22, depthWrite: false }))
+      hug.scale.set(len * 1.05, 1, len * 0.24)
+      hug.position.y = 0.16
+      holder.add(hug)
     }
-    holder.userData = { model, ring, wake, baseY: y, unit: unit.id }
+    holder.userData = { model, ring, wake, len: HULLS[unit.hull]?.look?.length ?? 12, baseY: subY && !this.showcase ? subY.dive : y, unit: unit.id, subY: this.showcase ? null : subY }
+    if (subY && !this.showcase) model.position.y = subY.dive
     return holder
   }
 
@@ -815,6 +913,7 @@ export class World {
             entry.holder.rotation.y += diff * Math.min(1, dt * 9)
           }
           entry.holder.userData.wake.material.opacity = 0.75 * Math.sin(Math.PI * t) + 0.2
+          this.shipSpray(entry, Math.sin(Math.PI * t))
           if (t >= 1) {
             entry.anim = false
             resolve()
@@ -824,6 +923,28 @@ export class World {
         },
       })
     })
+  }
+
+  /** 항해 중 물보라: 선수 양옆 물결(선수파)·선미 흰 거품 항적. 지도 전체가 한 입자 묶음을 같이 쓴다. */
+  shipSpray(entry, power = 1) {
+    if (!this.foam?.alive) this.foam = this.particles(this.mobile ? 500 : 1100, '#f4fbff', 5.5, 2.8)
+    if (!this.spray?.alive) this.spray = this.particles(this.mobile ? 200 : 400, '#ffffff', 2.6, 0.7, false, -14)
+    const h = entry.holder
+    const sub = HULLS[entry.unit?.hull]?.kind === 'sub'
+    if (sub && !entry.unit?.surfaced) return
+    const L = (h.userData.len ?? 12) * (sub ? 0.7 : 1)
+    const fwd = new THREE.Vector3(Math.cos(h.rotation.y), 0, -Math.sin(h.rotation.y))
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    const at = (f, s, y = 0.3) => h.position.clone().addScaledVector(fwd, L * f).addScaledVector(side, s).setY(y)
+    const beam = L * 0.09
+    if (Math.random() < power + 0.2) {
+      for (const sgn of [-1, 1]) {
+        this.foam.emit(at(0.42, sgn * beam), 1, 0.4)
+        this.foam.emit(at(0.1, sgn * beam * 1.6), 1, 0.6)
+        this.spray.emit(at(0.46, sgn * beam * 0.9, 0.8), 1, 0.6 * power + 0.2)
+      }
+      this.foam.emit(at(-0.52, 0), 2, beam * 0.8)
+    }
   }
 
   worldPos(id, lift = 2) {
@@ -849,58 +970,28 @@ export class World {
     a.holder.rotation.y += diff * 0.3
   }
 
-  /** 점 하나가 직선(또는 약한 호)으로 날아간다. 요격탄·탄도탄 공용. */
-  fly(from, to, len, color, arc = 0, size = 2.4) {
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-    head.scale.set(size, size, 1)
-    this.fxGroup.add(head)
-    const trail = this.particles(50, '#e9eef2', 1.8, 0.45)
-    const mid = from.clone().lerp(to, 0.5)
-    mid.y += arc
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-    return new Promise((resolve) => {
-      let t = 0
-      this.effects.push({
-        update: (dt) => {
-          t = Math.min(1, t + dt / len)
-          const p = curve.getPoint(t)
-          head.position.copy(p)
-          trail.emit(p, 1)
-          if (t >= 1) {
-            this.fxGroup.remove(head)
-            resolve(p)
-            return true
-          }
-          return false
-        },
-      })
-    })
-  }
-
   /** 대함미사일 일제 발사와 층층 요격 연출. salvo가 없으면 예전 연출. */
   async animateSalvo(event, from, to) {
     const targetEntry = this.units.get(event.target)
     const runs = event.salvo.map(async (m, i) => {
       await wait(i * 260)
-      const mid = from.clone().lerp(to, 0.5)
-      mid.y += 14 + from.distanceTo(to) * 0.18
-      const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-      const stops = { area: 0.5, point: 0.78, gun: 0.92 }
-      const len = 0.75 + from.distanceTo(to) / 260
-      this.flash(from, '#ffd38a', 4)
-      const incoming = this.fly(from, curve.getPoint(stops[m.shots.find((x) => x.hit)?.role] ?? 1), len * (stops[m.shots.find((x) => x.hit)?.role] ?? 1), '#fff1b8', 0, 3)
+      const start = await this.vlsHatch(event.id)
+      const curve = asmPath(start, to)
+      const stops = { area: 0.5, point: 0.8, gun: 0.92 }
+      const len = 1.1 + from.distanceTo(to) / 200
+      const end = stops[m.shots.find((x) => x.hit)?.role] ?? 1
+      const incoming = flyMissile(this, curve, { kind: 'asm', len, upto: end })
       for (const shot of m.shots) {
-        const meet = curve.getPoint(stops[shot.role])
-        const src = this.worldPos(shot.by, 4)
-        const delay = Math.max(0, len * stops[shot.role] - (shot.role === 'gun' ? 0.25 : 0.55)) * 1000
-        wait(delay).then(() => {
+        const meet = curve.getPointAt(stops[shot.role])
+        const delay = Math.max(0, len * stops[shot.role] - (shot.role === 'gun' ? 0.25 : 0.9)) * 1000
+        wait(delay).then(async () => {
           if (shot.role === 'gun') {
-            const tracer = this.particles(40, '#ffd27a', 0.8, 0.25)
-            for (let k = 0; k < 8; k += 1) tracer.emit(src.clone().lerp(meet, k / 8), 1, 0.4)
-            if (shot.hit) this.flash(meet, '#ffe2a0', 6)
+            this.gunBurst(this.worldPos(shot.by, 4), meet, shot.hit)
           } else {
-            this.fly(src, meet, shot.role === 'area' ? 0.55 : 0.4, '#bfe9ff', 6, 1.8).then(() => {
-              this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 10 : 4)
+            const src = shot.role === 'area' ? await this.vlsHatch(shot.by) : this.worldPos(shot.by, 4)
+            const fly = shot.role === 'area' ? 0.55 : 0.4
+            flyMissile(this, samPath(src, meet, shot.role === 'area' ? 8 : 4), { kind: 'sam', len: fly }).then(() => {
+              this.interceptFx(meet, shot.hit)
               this.floatText(meet, `${shot.name} ${shot.hit ? '요격' : '빗나감'}`, shot.hit ? 'spot' : 'info')
             })
           }
@@ -926,15 +1017,15 @@ export class World {
     const hitShot = ev.shots.find((x) => x.hit)
     const end = hitShot ? stops[hitShot.role] : 1
     const len = 2.2
-    const meetAt = (f) => from.clone().lerp(to, f)
-    const incoming = this.fly(from, meetAt(end), len * end, '#ffb08a', 0, 4)
+    const path = bmPath(from, to)
+    const meetAt = (f) => path.getPointAt(f)
+    const incoming = flyMissile(this, path, { kind: 'bm', len, upto: end })
     for (const shot of ev.shots) {
       const meet = meetAt(stops[shot.role])
-      const src = this.worldPos(shot.by, 4)
-      wait(Math.max(0, len * stops[shot.role] - 0.9) * 1000).then(() => {
-        this.flash(src, '#ffd38a', 4)
-        this.fly(src, meet, 0.9, '#bfe9ff', 10, 2.2).then(() => {
-          this.flash(meet, shot.hit ? '#ffffff' : '#7fa7c0', shot.hit ? 18 : 5)
+      wait(Math.max(0, len * stops[shot.role] - 1.25) * 1000).then(async () => {
+        const src = await this.vlsHatch(shot.by)
+        flyMissile(this, samPath(src, meet, 14), { kind: 'sam', len: 0.9 }).then(() => {
+          this.interceptFx(meet, shot.hit, 1.8)
           this.floatText(meet, `${shot.name} ${shot.hit ? '요격!' : '빗나감'}`, shot.hit ? 'spot' : 'info')
         })
       })
@@ -963,7 +1054,10 @@ export class World {
     this.faceTo(event.id, event.target)
     const targetEntry = this.units.get(event.target)
     if (targetEntry) targetEntry.holder.visible = true
-    const done = event.weapon === 'torpedo' ? this.torpedo(from, to) : event.weapon === 'depth' ? depthCharges(this, event.id, event.target) : event.weapon === 'asw' ? this.aswStrike(from, to) : this.missile(from, to)
+    const done = event.weapon === 'torpedo' ? this.torpedoFrom(event.id, to)
+      : event.weapon === 'depth' ? depthCharges(this, event.id, event.target)
+        : event.weapon === 'asw' ? this.torpedoFrom(event.id, to, true)
+          : this.vlsHatch(event.id).then((start) => this.missile(start, to))
     return done.then(() => {
       if (event.weapon === 'depth') this.floatText(to.clone().setY(4), '폭뢰 명중!', 'spot')
       else this.impact(to, event.weapon, event.killed, targetEntry)
@@ -1085,6 +1179,17 @@ export class World {
     }))
   }
 
+  /** 잠항(물거품이 끓어오름)·부상(물이 갈라지며 솟음) 연출. */
+  diveFx(id, surfaced) {
+    const e = this.units.get(id)
+    if (!e) return
+    const p = e.holder.position.clone().setY(0.3)
+    const foam = this.particles(80, '#eaf7fc', 1.6, 1.3, !surfaced, surfaced ? -10 : 0)
+    if (surfaced) foam.emitColumn(p, 40, 6)
+    else foam.emit(p, 40, 3)
+    shockRing(this, p, 8, '#dff6ff', 1)
+  }
+
   /** 대잠헬기 출격 연출(탐지와 경어뢰). */
   async animateHelo(ev) {
     const te = ev.strike && this.units.get(ev.strike.target)
@@ -1098,33 +1203,131 @@ export class World {
     }
   }
 
-  missile(from, to) {
-    const mid = from.clone().lerp(to, 0.5)
-    mid.y += 14 + from.distanceTo(to) * 0.18
-    const curve = new THREE.QuadraticBezierCurve3(from, mid, to)
-    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: '#fff1b8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-    head.scale.set(3.4, 3.4, 1)
-    this.fxGroup.add(head)
-    const trail = this.particles(60, '#e9eef2', 2.6, 0.5)
-    this.flash(from, '#ffd38a', 5)
+  /** 수직발사관 덮개를 열고, 열린 셀 위치(월드)를 돌려준다. 발사관이 없는 함은 함 위쪽에서. */
+  vlsHatch(id) {
+    const entry = this.units.get(id)
+    const model = entry?.holder.userData.model
+    const spots = model?.userData.vlsSpots
+    if (!spots?.length || !entry.holder.visible) return Promise.resolve(this.worldPos(id, 5))
+    const sp = spots[Math.floor(Math.random() * spots.length)]
+    // 화면에서 보이도록 2×2 셀 덮개를 함께 연다(가운데에서 발사)
+    const n = Math.min(2, sp.cols, sp.rows)
+    const c0 = Math.floor(Math.random() * (sp.cols - n + 1))
+    const r0 = Math.floor(Math.random() * (sp.rows - n + 1))
+    const cell = sp.cell
+    const cellPos = (c, r) => new THREE.Vector3(sp.x + (c - (sp.cols - 1) / 2) * cell, sp.y, sp.z + (r - (sp.rows - 1) / 2) * cell)
+    const local = cellPos(c0 + (n - 1) / 2, r0 + (n - 1) / 2)
+    const parts = []
+    const doorGeo = new THREE.BoxGeometry(cell * 0.9, 0.12, cell * 0.9)
+    const doorMat = new THREE.MeshStandardMaterial({ color: '#7a858c', roughness: 0.45, metalness: 0.35 })
+    const holeGeo = new THREE.PlaneGeometry(cell * 0.86, cell * 0.86).rotateX(-Math.PI / 2)
+    const holeMat = new THREE.MeshBasicMaterial({ color: '#1a0d05' })
+    const pivots = []
+    for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) {
+      const at = cellPos(c0 + i, r0 + j)
+      const hole = new THREE.Mesh(holeGeo, holeMat)
+      hole.position.copy(at).setY(at.y + 0.015)
+      const pivot = new THREE.Group()
+      pivot.position.set(at.x - cell * 0.46, at.y + 0.05, at.z)
+      const door = new THREE.Mesh(doorGeo, doorMat)
+      door.position.x = cell * 0.45
+      pivot.add(door)
+      model.add(hole, pivot)
+      parts.push(hole, pivot)
+      pivots.push(pivot)
+    }
+    // 열린 발사관 안쪽 불빛(점화 직전)
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex(), color: '#ffb35a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))
+    glow.position.copy(model.localToWorld(local.clone()))
+    glow.scale.setScalar(0.9)
+    this.fxGroup.add(glow)
+    let t = 0
+    let fired = false
     return new Promise((resolve) => {
-      let t = 0
-      const len = 0.75 + from.distanceTo(to) / 260
       this.effects.push({
         update: (dt) => {
-          t = Math.min(1, t + dt / len)
-          const p = curve.getPoint(t * t * (1.6 - 0.6 * t))
-          head.position.copy(p)
-          trail.emit(p, 2)
-          if (t >= 1) {
-            this.fxGroup.remove(head)
-            resolve()
+          t += dt
+          // 0~0.35초 열림(불빛이 차오름), 1.6초까지 열린 채, 0.3초 동안 닫힘
+          const open = t < 0.35 ? t / 0.35 : t < 1.6 ? 1 : Math.max(0, 1 - (t - 1.6) / 0.3)
+          for (const pv of pivots) pv.rotation.z = open * 1.95
+          glow.material.opacity = t < 0.35 ? t / 0.35 : Math.max(0, 1 - (t - 0.35) / 0.5)
+          if (!fired && t >= 0.35) {
+            fired = true
+            resolve(model.localToWorld(local.clone().setY(local.y + 0.2)))
+          }
+          if (t >= 1.9) {
+            model.remove(...parts)
+            this.fxGroup.remove(glow)
+            glow.material.dispose()
+            doorGeo.dispose()
+            doorMat.dispose()
+            holeGeo.dispose()
+            holeMat.dispose()
             return true
           }
           return false
         },
       })
     })
+  }
+
+  /** 어뢰 발사: 잠수함은 함수 발사관, 수상함은 표적 쪽 현측 발사관 */
+  torpedoFrom(id, to, light = false) {
+    const entry = this.units.get(id)
+    if (!entry) return this.torpedo(this.worldPos(id, 0.3), to)
+    const h = entry.holder
+    const len = h.userData.len ?? 12
+    const fwd = new THREE.Vector3(Math.cos(h.rotation.y), 0, -Math.sin(h.rotation.y))
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    const toT = to.clone().sub(h.position).setY(0)
+    const sub = entry.unit?.kind === 'sub'
+    if (sub) {
+      const L = (HULLS[entry.unit.hull]?.look?.length ?? 11) * 0.5
+      const from = h.position.clone().addScaledVector(fwd, L * 0.85).setY(Math.min(-1, h.userData.model.position.y))
+      return launchTorpedo(this, { from, dir: fwd, to, mode: 'sub' })
+    }
+    const s = Math.sign(side.dot(toT)) || 1
+    const from = h.position.clone().addScaledVector(side, s * len * 0.07).addScaledVector(fwd, -len * 0.08).setY(1.6)
+    return launchTorpedo(this, { from, dir: side.clone().multiplyScalar(s).add(toT.normalize()).normalize(), to, mode: 'ship', light })
+  }
+
+  missile(from, to) {
+    return flyMissile(this, asmPath(from, to), { kind: 'asm', len: 1.1 + from.distanceTo(to) / 200 })
+  }
+
+  /** 요격 성공: 흰 섬광·파편 불꽃·작은 연기 / 실패: 작은 섬광만 */
+  interceptFx(at, hit, scale = 1) {
+    if (!hit) return this.flash(at, '#7fa7c0', 4 * scale)
+    this.flash(at, '#ffffff', 10 * scale)
+    this.flash(at, '#ffb35a', 6 * scale)
+    shockRing(this, at.clone(), 6 * scale, '#fff4dc', 0.45)
+    const sparks = this.particles(40, '#ffd08a', 1.1, 0.9, false, -10, true)
+    sparks.emit(at, Math.round(28 * scale), 5 * scale)
+    const smoke = puffs(this, '#5b5f63', { life: 2.4, grow: 2, rise: 1, max: 8, opacity: 0.5, wind: 1 })
+    smoke.emit(at, 5, 1.6 * scale, 2.4 * scale)
+  }
+
+  /** 근접 방어포: 빠른 예광탄 줄기가 여러 번 */
+  gunBurst(src, meet, hit) {
+    const tracer = this.particles(90, '#ffd27a', 0.7, 0.18, false, 0, true)
+    let n = 0
+    let t = 0
+    this.effects.push({
+      update: (dt) => {
+        t += dt
+        while (n < Math.min(14, Math.floor(t / 0.03))) {
+          const jitter = new THREE.Vector3((Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.6)
+          for (let k = 1; k <= 6; k += 1) tracer.emit(src.clone().lerp(meet.clone().add(jitter), k / 6), 1, 0.08)
+          n += 1
+        }
+        if (n >= 14) {
+          if (hit) this.interceptFx(meet, true, 0.7)
+          return true
+        }
+        return false
+      },
+    })
+    this.flash(src, '#ffcf7a', 2.5)
   }
 
   torpedo(from, to) {
@@ -1196,6 +1399,7 @@ export class World {
   /** 격침 연출: 어뢰·대잠 무기는 선체 절단, 미사일은 화재·기울며 침몰, 잠수함은 기포와 함께 가라앉음. */
   sinkUnit(entry, cause = 'missile') {
     entry.label.hidden = true
+    entry.sinkCause = cause
     const unit = entry.unit
     const hull = unit && HULLS[unit.hull]
     const length = hull?.look?.length ?? 12
@@ -1243,11 +1447,22 @@ export class World {
     const parts = []
     let next = 0
     let idle = 0
+    // 방금 뿌린 입자를 이번 프레임에 바로 그린다(빠른 미사일 뒤에 틈이 생기지 않게)
+    const show = (i) => {
+      const q = parts[i]
+      pos[i * 3] = q.p.x
+      pos[i * 3 + 1] = q.p.y
+      pos[i * 3 + 2] = q.p.z
+      alpha[i] = rise ? 0.55 : 0.9
+      geo.attributes.position.needsUpdate = true
+      geo.attributes.alpha.needsUpdate = true
+    }
     const sys = {
       alive: true,
       emit: (at, n, spread = 1) => {
         for (let i = 0; i < n; i += 1) {
           parts[next] = { p: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.3) * spread, (Math.random() - 0.5) * spread)), v: new THREE.Vector3((Math.random() - 0.5) * spread * 2, rise ? 2 + Math.random() * 3 : (Math.random() - 0.2) * spread * 2, (Math.random() - 0.5) * spread * 2), age: 0 }
+          show(next)
           next = (next + 1) % max
         }
         idle = 0
@@ -1257,6 +1472,7 @@ export class World {
           const a = Math.random() * Math.PI * 2
           const r = Math.random() * 2.2
           parts[next] = { p: at.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)), v: new THREE.Vector3(Math.cos(a) * r * 1.2, height * (0.5 + Math.random() * 0.6), Math.sin(a) * r * 1.2), age: 0 }
+          show(next)
           next = (next + 1) % max
         }
         idle = 0
@@ -1330,13 +1546,96 @@ export class World {
     const aspect = this.camera.aspect
     const fov = (this.camera.fov * Math.PI) / 180
     const portrait = aspect < 1
-    this.view.tilt = portrait ? 1.12 : 1.02
+    const fitTilt = portrait ? 1.12 : 1.02
+    this.view.fitTilt = fitTilt
     const needW = (w * 0.5) / Math.tan(fov / 2) / aspect
-    const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(this.view.tilt)
+    const needH = (h * 0.62) / Math.tan(fov / 2) / Math.sin(fitTilt)
     this.view.fitDist = Math.max(needW, needH) * (portrait ? 0.5 : 1.02)
-    this.view.minDist = 70
-    this.view.maxDist = Math.max(needW, needH) * 1.15
+    this.view.fullDist = Math.max(needW, needH) * (portrait ? 0.8 : 1.02)
+    this.view.minDist = 36
+    this.view.maxDist = Math.max(needW, needH) * 1.3
+    // 사용자가 시점을 바꿔 둔 상태면 기울기·거리는 그대로
+    if (this.camMode && this.camMode !== 'normal') return
+    this.view.tilt = fitTilt
     if (!this.userZoomed) this.view.dist = this.view.fitDist
+  }
+
+  /**
+   * 시점 바꾸기: tactical(위에서 내려다봄·지도 전체), normal(기본 비스듬히), close(고른 함 뒤 낮게 따라감).
+   * 부드럽게 옮겨 간다.
+   */
+  setCamMode(mode, followId = null) {
+    this.camMode = mode
+    const from = { ...this.view }
+    const fitTilt = this.view.fitTilt ?? 1.02
+    const to = mode === 'tactical' ? { tilt: 1.42, dist: (this.view.fullDist ?? this.view.fitDist ?? this.view.dist) * 1.08, yaw: 0 }
+      : mode === 'close' ? { tilt: 0.36, dist: 62, yaw: this.view.yaw }
+      : mode === 'under' ? { tilt: -0.08, dist: 40, yaw: this.view.yaw + 0.9 }
+        : { tilt: fitTilt, dist: this.view.fitDist ?? this.view.dist, yaw: 0 }
+    this.follow = mode === 'close' || mode === 'under' ? followId : null
+    if (mode !== 'close' && mode !== 'under' && this.bounds) {
+      const c = new THREE.Vector3((this.bounds.minX + this.bounds.maxX) / 2, 0, (this.bounds.minZ + this.bounds.maxZ) / 2)
+      const t0 = this.target.clone()
+      let t = 0
+      this.camAnim = (dt) => {
+        t = Math.min(1, t + dt / 0.7)
+        const e = 1 - (1 - t) ** 3
+        this.view.tilt = from.tilt + (to.tilt - from.tilt) * e
+        this.view.dist = from.dist + (to.dist - from.dist) * e
+        this.view.yaw = from.yaw + (Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))) * e
+        this.target.lerpVectors(t0, c, e)
+        if (t >= 1) this.camAnim = null
+      }
+      return
+    }
+    let t = 0
+    this.camAnim = (dt) => {
+      t = Math.min(1, t + dt / 0.7)
+      const e = 1 - (1 - t) ** 3
+      this.view.tilt = from.tilt + (to.tilt - from.tilt) * e
+      this.view.dist = from.dist + (to.dist - from.dist) * e
+      if (t >= 1) this.camAnim = null
+    }
+  }
+
+  /** 카메라가 수면 아래면 물속 안개·해저를 켜고 하늘을 끈다. */
+  updateUnderwater(time) {
+    const under = this.camera.position.y < -0.5
+    if (this.seabed) {
+      this.seabed.visible = under
+      const snow = this.seabed.userData.snow
+      if (under && snow) snow.position.y = Math.sin(time * 0.2) * 1.5
+    }
+    if (this.wrecks) this.wrecks.visible = under
+    if (under === this.isUnder) return
+    this.isUnder = under
+    this.sky.visible = !under
+    const u = this.ocean.uniforms
+    if (under) {
+      this.airFog = { color: u.uFogColor.value.clone(), near: u.uFogNear.value, far: u.uFogFar.value }
+      u.uFogColor.value.set('#0b5f80')
+      u.uFogNear.value = 8
+      u.uFogFar.value = 260
+      this.scene.background = new THREE.Color('#0b5f80')
+    } else if (this.airFog) {
+      u.uFogColor.value.copy(this.airFog.color)
+      u.uFogNear.value = this.airFog.near
+      u.uFogFar.value = this.airFog.far
+      this.scene.background = null
+    }
+    this.scene.fog.color.copy(u.uFogColor.value)
+    this.scene.fog.near = u.uFogNear.value
+    this.scene.fog.far = u.uFogFar.value
+  }
+
+  rotateView(delta) {
+    const y0 = this.view.yaw
+    let t = 0
+    this.camAnim = (dt) => {
+      t = Math.min(1, t + dt / 0.35)
+      this.view.yaw = y0 + delta * (1 - (1 - t) ** 3)
+      if (t >= 1) this.camAnim = null
+    }
   }
 
   focusOn(cell, dist) {
@@ -1373,7 +1672,7 @@ export class World {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointers.size === 1) {
         // 오른쪽 버튼 = 명령(이동·공격), Shift+왼쪽 끌기 = 박스 선택, 터치 길게 누르기 = 명령
-        drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone(), right: e.button === 2, box: e.button === 0 && e.shiftKey && !this.showcase }
+        drag = { x: e.clientX, y: e.clientY, moved: 0, target: this.target.clone(), right: e.button === 2, box: e.button === 0 && e.shiftKey && !this.showcase, spin: e.button === 1 || (e.button === 0 && e.altKey), yaw: this.view.yaw }
         if (e.pointerType === 'touch' && !this.showcase) {
           const d = drag
           d.timer = setTimeout(() => {
@@ -1393,7 +1692,7 @@ export class World {
     })
     el.addEventListener('pointermove', (e) => {
       if (!pointers.has(e.pointerId)) {
-        if (e.pointerType === 'mouse') this.onHover?.(this.cellAt(e.clientX, e.clientY))
+        if (e.pointerType === 'mouse') this.onHover?.(this.cellAt(e.clientX, e.clientY), e.clientX, e.clientY)
         return
       }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -1410,6 +1709,12 @@ export class World {
         this.dragging = true
         this.view.yaw -= (e.clientX - (drag.lx ?? drag.x)) * 0.008
         drag.lx = e.clientX
+        return
+      }
+      if (drag?.spin && !this.showcase) {
+        // 가운데 버튼(또는 Alt+끌기): 시점 회전
+        drag.moved = Math.max(drag.moved, Math.abs(e.clientX - drag.x))
+        this.view.yaw = drag.yaw - (e.clientX - drag.x) * 0.006
         return
       }
       if (drag && (drag.box || drag.right) && !this.showcase) {
@@ -1432,8 +1737,13 @@ export class World {
         drag.moved = Math.max(drag.moved, Math.hypot(dx, dy))
         if (drag.moved > 6) {
           const k = (this.view.dist / el.clientHeight) * 0.9
-          this.target.x = drag.target.x - dx * k
-          this.target.z = drag.target.z - dy * k / Math.sin(this.view.tilt)
+          // 시점이 돌아가 있어도 끄는 방향대로 움직이게
+          const cy = Math.cos(this.view.yaw)
+          const sy = Math.sin(this.view.yaw)
+          const fz = dy * k / Math.sin(this.view.tilt)
+          this.target.x = drag.target.x - dx * k * cy - fz * sy
+          this.target.z = drag.target.z + dx * k * sy - fz * cy
+          this.follow = null
           this.clampTarget()
           this.camAnim = null
         }
@@ -1505,6 +1815,14 @@ export class World {
     this.ocean.uniforms.uTime.value = time
     subUniforms.uTime.value = time
     if (this.camAnim) this.camAnim(dt)
+    if (this.navalBase) waveFlag(this.navalBase.userData.flag, time)
+    if (this.follow && !this.showcase) {
+      const fe = this.units.get(this.follow)
+      if (fe && fe.holder.visible) {
+        const y = this.camMode === 'under' ? Math.min(-5, (fe.holder.userData.model?.position.y ?? 0) - 1) : 0
+        this.target.lerp(fe.holder.position.clone().setY(y), Math.min(1, dt * 4))
+      }
+    }
     if (this.showcase === 'spin') {
       if (!this.dragging) this.view.yaw += dt * 0.18
     } else if (this.showcase && this.showcase !== 'hold') {
@@ -1518,6 +1836,7 @@ export class World {
       this.shakeAmt *= 0.88
     }
     this.camera.lookAt(this.target)
+    this.updateUnderwater(time)
     // 효과 안에서 새 효과를 만들 수 있으므로(격침 중 연쇄 폭발 등) 도는 동안 추가된 것도 잃지 않게 한다
     const running = this.effects
     this.effects = []
@@ -1530,6 +1849,13 @@ export class World {
     for (const entry of this.units.values()) {
       const { model, wake } = entry.holder.userData
       const phase = entry.holder.position.x * 0.07 + entry.holder.position.z * 0.05
+      const sy = entry.holder.userData.subY
+      if (sy && !entry.unit?.disabled) {
+        // 잠항·부상: 목표 심도로 천천히
+        const want = sy[entry.unit?.surfaced ? 'surface' : entry.unit?.depth ?? 'shallow'] ?? sy.dive
+        model.position.y += (want - model.position.y) * Math.min(1, dt * 1.2)
+        entry.holder.userData.baseY = model.position.y
+      }
       if (!entry.unit?.disabled) {
         model.rotation.x = Math.sin(time * 1.1 + phase) * 0.025
         model.rotation.z = Math.sin(time * 0.8 + phase) * 0.012
@@ -1538,11 +1864,24 @@ export class World {
       if (this.showcase) wake.material.opacity = 0.8
       for (const m of this.rescueMarks?.values() ?? []) m.raft.position.y = 0.3 + Math.sin(time * 1.7 + m.raft.position.x) * 0.25
       model.userData.rotor && (model.userData.rotor.rotation.y += dt * 30)
+      if (entry.holder.userData.flag && entry.holder.visible) waveFlag(entry.holder.userData.flag, time + phase * 3)
       if (model.userData.spin) model.userData.spin.rotation.y += dt * 2
       if (model.userData.spinner) model.userData.spinner.rotation.x += dt * 2
       damageFx(this, entry, dt, entry.unit ? HULLS[entry.unit.hull]?.look?.length : 12)
+      if (entry.unit?.disabled && !entry.unit.static && !entry.holder.visible && !entry.wreck && this.wrecks) {
+        // 가라앉은 함정은 해저에 잔해로 남는다(수중 시점에서 보임)
+        entry.wreck = makeWreck(entry.holder, model, entry.sinkCause ?? 'missile', entry.holder.userData.len ?? 12)
+        this.wrecks.add(entry.wreck)
+        entry.sink = Math.max(entry.sink ?? 0, 1)
+        // 위에서도 침몰 위치를 알 수 있게 수면에 작은 표지(수중 시점에서 잔해를 볼 수 있어요)
+        const mark = labelSprite('✕', '#c9d6e0', 'rgba(20,30,40,.6)')
+        mark.scale.set(4.5, 4.5, 1)
+        mark.position.set(entry.holder.position.x, 2.5, entry.holder.position.z)
+        mark.material.opacity = 0.75
+        this.mapGroup.add(mark)
+      }
       if (!entry.label.hidden) {
-        const p = entry.holder.position.clone().add(new THREE.Vector3(0, 9, 0)).project(this.camera)
+        const p = entry.holder.position.clone().add(new THREE.Vector3(0, this.camMode === 'close' ? 5 : 9, 0)).project(this.camera)
         entry.label.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -100%)`
       }
     }

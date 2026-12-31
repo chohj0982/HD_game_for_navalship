@@ -1,5 +1,7 @@
 // 무기 자료. spec은 공개 제원(위키백과 영문판 각 항목의 정보상자·Specifications, 2026-12-31 확인), game은 게임용으로 줄인 값.
 // 게임 거리·속도·명중률은 전장 크기(2.4km)에 맞춘 단순화이며 실제 성능이 아니다.
+import { SHIPS } from './ships-data.js'
+
 const W = 'https://en.wikipedia.org/wiki/'
 
 export const NATIONS = {
@@ -19,10 +21,15 @@ export const CLASSES = {
   ifv: { name: '보병전투차', dom: 'land', tip: '거점을 두 배 빠르게 점령하고, 헬기도 쏠 수 있어요. 장갑은 얇아요.' },
   spg: { name: '자주포', dom: 'land', tip: '산 너머로 쏘는 곡사포. 아군이 적을 발견해 주어야 정확해요.' },
   mlrs: { name: '다연장로켓', dom: 'land', tip: '한 번에 넓은 곳을 쓸어 버려요. 재장전이 길고 쏘면 위치가 드러나요.' },
+  tbm: { name: '탄도미사일', dom: 'land', tip: '전장 끝까지 닿는 한 방. 적 요격미사일이 막을 수 있으니 방공부터 지치게 하세요.' },
   sam: { name: '방공', dom: 'land', tip: '비행기와 헬기를 막아요. 지상 공격에는 무력하니 전차 뒤에 두세요.' },
   fighter: { name: '전투기', dom: 'air', tip: '하늘을 잡는 기체. 적기를 먼저 떨어뜨리면 공습과 헬기가 자유로워져요.' },
   strike: { name: '공격기·폭격기', dom: 'air', tip: '지상 목표를 부수고 돌아가요. 적 방공이 살아 있으면 위험해요.' },
   heli: { name: '공격헬기', dom: 'air', tip: '언덕 뒤에 숨었다 대전차미사일을 쏴요. 기관포와 방공을 조심하세요.' },
+  dd: { name: '구축함·호위함', dom: 'sea', tip: '함대함미사일로 배를, 함포로 해안을 두드리고 넓은 하늘까지 지켜요. 잠수함을 조심하세요.' },
+  lhd: { name: '상륙함', dom: 'sea', tip: '해안 가까이 멈추면 상륙정이 전차와 장갑차를 싣고 해변으로 달려가요. 호위함과 함께 움직이세요.' },
+  sub: { name: '잠수함', dom: 'sea', tip: '적 소나 가까이 가기 전에는 보이지 않아요. 어뢰 두 발이면 큰 배도 흔들려요.' },
+  craft: { name: '상륙정', dom: 'sea', tip: '상륙함이 내보내는 배. 부대를 내려놓고 돌아가요.' },
   uav: { name: '무인기', dom: 'air', tip: '높이 떠서 넓게 보여 주는 눈. 자주포의 표적을 찾아 줘요.' },
 }
 
@@ -113,17 +120,109 @@ export const UNITS = {
     note: '포드만 바꾸면 여러 크기의 로켓을 쏠 수 있어요. 해외 수출도 활발해요.', parts: [['p', '교체식 로켓 포드 2개', [-1.0, 3.2, 0.6]], ['c', '장갑 운전실', [3.4, 2.3, 1.1]], ['j', '자세 고정 받침', [-4.1, 0.6, 1.05]]] }),
   // ---- 방공 ----
   msam: land({ name: '천궁-II', nation: 'kr', cls: 'sam', camo: camo.kr, cost: 13, hp: 90, armor: [10, 8, 8], speed: 13, view: 330, radar: 1150,
-    weapons: [w('중거리 지대공미사일', 'sam', 'A', 1050, 120, 60, 7, { acc: 0.82, ammo: 16, speed: 420, min: 60 })], src: `${W}KM-SAM`,
+    weapons: [w('중거리 지대공미사일', 'sam', 'A', 1050, 120, 60, 5, { acc: 0.82, ammo: 32, speed: 480, min: 60, t: 'AB', pkB: 0.96, ref: '실전 요격률 약 96%로 보도(뉴시스 2026-03-05)' })], src: `${W}KM-SAM`,
     spec: [['구성', '발사대·다기능 레이더·교전통제소'], ['발사관', '8연장 수직발사'], ['미사일 길이', '4.61 m'], ['미사일 무게', '400 kg'], ['속도', '마하 5 (블록 2)'], ['사거리 / 고도', '50 km / 20 km (블록 2)']],
     note: '차가운 가스로 미사일을 튕겨 올린 뒤 공중에서 불을 붙이는 콜드론치 방식이에요.', parts: [['v', '8연장 수직발사관', [-4.6, 5.0, 0]], ['j', '유압 받침다리', [0.9, 0.5, 1.4]], ['c', '운전실', [3.5, 2.3, 1.0]]] }),
   patriot: land({ name: '패트리엇 PAC-3', nation: 'us', cls: 'sam', camo: camo.usgreen, cost: 15, hp: 95, armor: [10, 8, 8], speed: 11, view: 330, radar: 1250,
-    weapons: [w('PAC-3 요격미사일', 'sam', 'A', 1150, 125, 60, 6.5, { acc: 0.84, ammo: 16, speed: 460, min: 80 })], src: `${W}MIM-104_Patriot`,
+    weapons: [w('PAC-3 요격미사일', 'sam', 'A', 1150, 125, 60, 5, { acc: 0.84, ammo: 32, speed: 500, min: 80, t: 'AB', pkB: 0.82, ref: '직접충돌 요격시험 107회 중 88회 성공(MDAA)' })], src: `${W}MIM-104_Patriot`,
     spec: [['구성', '발사대·레이더·교전통제소'], ['발사기', '4각 상자형 발사관'], ['유효 사거리', '최대 160 km (PAC-2 계열)'], ['미사일 속도', 'PAC-3 약 6,170 km/h'], ['운용', '비행기와 탄도탄 모두 요격']],
     note: '비스듬히 세운 상자형 발사관이 특징. PAC-3는 표적에 직접 부딪쳐 부숴요.', parts: [['b', '상자형 발사관', [0.5, 4.6, 0]], ['g', '발전기', [1.6, 2.6, 0]], ['j', '받침다리', [-4.6, 0.6, 1.5]]] }),
   pantsir: land({ name: '판치르-S1', nation: 'ru', cls: 'sam', camo: camo.ru, cost: 10, hp: 110, armor: [12, 10, 8], speed: 15, view: 360, radar: 850,
     weapons: [w('57E6 지대공미사일', 'sam', 'A', 700, 85, 50, 5, { acc: 0.72, ammo: 12, speed: 400, min: 40 }), w('30mm 기관포 2문', 'gun', 'GA', 330, 8, 24, 1.4, { salvo: 9, gap: 0.05, acc: 0.5, ammo: 900, speed: 800 })], src: `${W}Pantsir_missile_system`,
     spec: [['승무원', '3명'], ['미사일', '57E6 12발'], ['기관포', '30mm 2A38M 2문'], ['미사일 사거리', '약 20 km'], ['교전 고도', '약 15 km'], ['특징', '탐지·추적 레이더 일체형']],
     note: '미사일과 기관포를 한 차에 모아 가까운 하늘을 지키는 방공차량이에요.', parts: [['r', '탐색 레이더', [-2.9, 4.0, 0]], ['m', '미사일 발사관', [-2.0, 2.7, 1.8]], ['g', '30mm 기관포', [-0.5, 2.25, 1.4]]] }),
+  // ---- 보병전투차·상륙장갑차 (2차) ----
+  puma: land({ name: '푸마', nation: 'de', cls: 'ifv', camo: camo.nato, cost: 8, hp: 185, armor: [42, 26, 14], speed: 15.5, view: 490, capture: 2,
+    weapons: [w('30mm 기관포', 'gun', 'GA', 430, 10, 40, 1.9, { salvo: 5, gap: 0.12, acc: 0.64, ammo: 400, speed: 850, splash: 1 }), w('스파이크 대전차미사일', 'atgm', 'G', 560, 135, 112, 14, { acc: 0.86, ammo: 2, speed: 190 })], src: `${W}Puma_(German_infantry_fighting_vehicle)`,
+    spec: [['전투중량', '31.4~43 t (장갑 단계별)'], ['전장', '7.4 m'], ['폭 × 높이', '3.7 × 3.1 m'], ['주무장', '30mm MK30-2/ABM'], ['최고속도', '70 km/h'], ['탑승', '승무원 3 + 보병 6명']],
+    note: '포탑에 사람이 타지 않는 무인포탑이에요. 승무원은 두꺼운 차체 안에 모여 앉아요.', parts: [['t', '무인포탑', [-0.4, 2.75, 0]], ['g', '30mm 기관포', [2.2, 2.6, 0]], ['a', '부가장갑', [1.0, 1.3, 1.85]]] }),
+  bmp3: land({ name: 'BMP-3', nation: 'ru', cls: 'ifv', camo: camo.ru, cost: 7, hp: 145, armor: [30, 18, 11], speed: 16, view: 450, capture: 2, swim: 4,
+    weapons: [w('100mm 저압포', 'shell', 'G', 440, 58, 44, 6.5, { acc: 0.7, splash: 9, ammo: 40, speed: 420 }), w('30mm 기관포', 'gun', 'GA', 390, 9, 34, 2, { salvo: 5, gap: 0.12, acc: 0.56, ammo: 400, speed: 820, splash: 1 })], src: `${W}BMP-3`,
+    spec: [['전투중량', '18.7 t'], ['전장', '7.14 m'], ['폭 × 높이', '3.2 × 2.4 m'], ['주무장', '100mm 저압포 + 30mm 기관포'], ['최고속도', '72 km/h'], ['탑승', '승무원 3 + 보병 7명']],
+    note: '100mm 포와 30mm 기관포를 한 포가에 나란히 묶었어요. 물에도 떠서 건너요.', parts: [['g', '100mm 포와 30mm 기관포', [3.2, 2.0, 0]], ['t', '둥근 주조 포탑', [0.1, 2.2, 0.8]]] }),
+  zbd04: land({ name: 'ZBD-04A', nation: 'cn', cls: 'ifv', camo: camo.cn, cost: 7, hp: 160, armor: [34, 20, 12], speed: 16, view: 460, capture: 2,
+    weapons: [w('100mm 저압포', 'shell', 'G', 440, 58, 44, 6.5, { acc: 0.7, splash: 9, ammo: 30, speed: 420 }), w('30mm 기관포', 'gun', 'GA', 390, 9, 34, 2, { salvo: 5, gap: 0.12, acc: 0.56, ammo: 400, speed: 820, splash: 1 })], src: `${W}ZBD-04`,
+    spec: [['전투중량', '24 t'], ['전장', '7.2 m'], ['폭 × 높이', '3.2 × 2.5 m'], ['주무장', '100mm 저압포 + 30mm 기관포'], ['탑승', '승무원 3 + 보병 7명']],
+    note: '장갑을 두껍게 하면서 99A식 전차와 함께 움직이도록 다듬은 개량형이에요.', parts: [['g', '100mm 포와 30mm 기관포', [3.2, 2.1, 0]], ['a', '덧댄 장갑', [0.8, 1.2, 1.6]]] }),
+  type89: land({ name: '89식 장갑전투차', nation: 'jp', cls: 'ifv', camo: camo.jp, cost: 7, hp: 155, armor: [32, 20, 12], speed: 16, view: 460, capture: 2,
+    weapons: [w('35mm 기관포', 'gun', 'GA', 420, 12, 40, 2.2, { salvo: 4, gap: 0.24, acc: 0.62, ammo: 260, speed: 850, splash: 2 }), w('79식 대전차미사일', 'atgm', 'G', 520, 135, 112, 14, { acc: 0.82, ammo: 4, speed: 180 })], src: `${W}Mitsubishi_Type_89_IFV`,
+    spec: [['전투중량', '26.5 t'], ['전장', '6.8 m'], ['폭 × 높이', '3.2 × 2.5 m'], ['주무장', '35mm 기관포'], ['최고속도', '70 km/h'], ['탑승', '승무원 3 + 보병 7명']],
+    note: '포탑 양옆에 대전차미사일을 한 발씩 달고 다녀요.', parts: [['g', '35mm 기관포', [2.6, 2.1, 0]], ['m', '대전차미사일 상자', [0, 2.2, 1.3]]] }),
+  vbci: land({ name: 'VBCI', nation: 'fr', cls: 'ifv', camo: camo.nato, cost: 6, hp: 150, armor: [30, 18, 12], speed: 20, view: 480, capture: 2,
+    weapons: [w('25mm 기관포', 'gun', 'GA', 400, 9, 36, 1.9, { salvo: 5, gap: 0.15, acc: 0.6, ammo: 300, speed: 800, splash: 1 }), mg], src: `${W}V%C3%A9hicule_blind%C3%A9_de_combat_d%27infanterie`,
+    spec: [['전투중량', '25.6~32 t'], ['전장', '7.6 m'], ['폭 × 높이', '2.98 × 3.0 m'], ['주무장', '25mm 기관포'], ['최고속도', '100 km/h'], ['탑승', '승무원 3 + 보병 8명']],
+    note: '여덟 바퀴로 도로를 빠르게 달리는 보병전투차. 먼저 달려가 거점을 잡기 좋아요.', parts: [['w', '8×8 바퀴', [1.2, 0.6, 1.5]], ['g', '25mm 기관포', [1.6, 2.75, 0]]] }),
+  kaav: land({ name: 'KAAV 상륙돌격장갑차', nation: 'kr', cls: 'ifv', camo: camo.kr, cost: 6, hp: 165, armor: [24, 18, 12], speed: 15, view: 430, capture: 3, swim: 6, marine: true,
+    weapons: [w('40mm 고속유탄기관총', 'gun', 'G', 330, 13, 26, 2.6, { salvo: 4, gap: 0.2, acc: 0.5, ammo: 240, speed: 240, splash: 6 }), mg], src: `${W}Assault_Amphibious_Vehicle`,
+    spec: [['전투중량', '29.1 t'], ['전장', '7.94 m'], ['폭 × 높이', '3.27 × 3.26 m'], ['최고속도', '육상 72 / 해상 13.2 km/h'], ['탑승', '승무원 3 + 해병 21명']],
+    note: '바다 위 상륙함에서 나와 스스로 헤엄쳐 해변에 오르는 해병대의 발이에요.', parts: [['b', '뱃머리처럼 솟은 앞판', [3.6, 1.6, 0]], ['t', '유탄기관총 포탑', [1.0, 3.0, -0.8]]] }),
+  // ---- 자주포·방사포 (2차) ----
+  msta: land({ name: '2S19 므스타-S', nation: 'ru', cls: 'spg', camo: camo.ru, cost: 10, hp: 145, armor: [24, 19, 13], speed: 12.5, view: 300,
+    weapons: [w('152mm 곡사포', 'arc', 'G', 1400, 84, 58, 9, { salvo: 3, gap: 1.0, acc: 0.64, splash: 27, ammo: 50, min: 260 }), mg], src: `${W}2S19_Msta-S`,
+    spec: [['전투중량', '42 t'], ['차체 길이', '7.15 m'], ['폭 × 높이', '3.38 × 2.99 m'], ['주포', '152mm 2A64'], ['최고속도', '60 km/h']],
+    note: 'T-80 계열 차체에 커다란 포탑을 얹은 러시아군의 주력 자주포예요.', parts: [['g', '152mm 포신', [4.4, 2.4, 0]], ['t', '큰 상자형 포탑', [-1.2, 2.5, 1.0]]] }),
+  plz05: land({ name: 'PLZ-05', nation: 'cn', cls: 'spg', camo: camo.cn, cost: 11, hp: 150, armor: [25, 20, 13], speed: 13, view: 300,
+    weapons: [w('155mm 52구경장 곡사포', 'arc', 'G', 1500, 85, 60, 9, { salvo: 3, gap: 0.9, acc: 0.68, splash: 26, ammo: 48, min: 260 }), mg], src: `${W}PLZ-05`,
+    spec: [['전장(포 포함)', '11.6 m'], ['폭 × 높이', '3.38 × 3.55 m'], ['주포', '155mm 52구경장']],
+    note: '155mm 긴 포신을 얹은 중국 육군의 궤도 자주포예요.', parts: [['g', '155mm 포신', [4.6, 2.4, 0]]] }),
+  type99spg: land({ name: '99식 자주포', nation: 'jp', cls: 'spg', camo: camo.jp, cost: 11, hp: 148, armor: [25, 20, 13], speed: 12, view: 300,
+    weapons: [w('155mm 52구경장 곡사포', 'arc', 'G', 1500, 85, 60, 9, { salvo: 3, gap: 0.9, acc: 0.72, splash: 26, ammo: 48, min: 260 }), mg], src: `${W}Type_99_155_mm_self-propelled_howitzer`,
+    spec: [['전투중량', '40 t'], ['전장(포 포함)', '11.3 m'], ['폭 × 높이', '3.2 × 4.3 m'], ['주포', '155mm 52구경장']],
+    note: '포탄을 자동으로 넣는 장치를 갖춘 일본 육상자위대의 자주포예요.', parts: [['g', '155mm 포신', [4.6, 2.4, 0]]] }),
+  caesar: land({ name: '세자르', nation: 'fr', cls: 'spg', camo: camo.nato, cost: 9, hp: 90, armor: [11, 8, 8], speed: 18, view: 300,
+    weapons: [w('155mm 52구경장 곡사포', 'arc', 'G', 1500, 85, 60, 8.5, { salvo: 3, gap: 1.0, acc: 0.74, splash: 26, ammo: 18, min: 260 })], src: `${W}CAESAR_self-propelled_howitzer`,
+    spec: [['전투중량', '약 17.7 t (6×6)'], ['전장', '10 m'], ['주포', '155mm 52구경장'], ['최고속도', '100 km/h'], ['승무원', '5명']],
+    note: '트럭 뒤에 곡사포를 얹었어요. 장갑은 얇지만 쏘고 재빨리 사라져요.', parts: [['g', '155mm 포신', [1.6, 2.8, 0]], ['s', '땅에 박는 가래', [-4.4, 0.6, 0]]] }),
+  m270: land({ name: 'M270 MLRS', nation: 'us', cls: 'mlrs', camo: camo.usgreen, cost: 16, hp: 115, armor: [14, 10, 9], speed: 13.5, view: 300,
+    weapons: [w('227mm 유도로켓 12발', 'rocket', 'G', 1900, 92, 65, 44, { salvo: 12, gap: 0.45, acc: 0.86, splash: 24, ammo: 36, min: 320, speed: 330 })], src: `${W}M270_Multiple_Launch_Rocket_System`,
+    spec: [['전투중량', '약 25 t'], ['전장', '6.85 m'], ['폭', '2.97 m'], ['로켓', '포드 2개 (227mm 12발)'], ['최고속도', '64 km/h']],
+    note: '하이마스의 형뻘. 궤도 차체에 로켓 포드 두 개를 실어요.', parts: [['p', '로켓 포드 2개', [-1.2, 2.5, 0]]] }),
+  smerch: land({ name: 'BM-30 스메르치', nation: 'ru', cls: 'mlrs', camo: camo.ru, cost: 16, hp: 100, armor: [10, 8, 8], speed: 14, view: 300,
+    weapons: [w('300mm 로켓 12발', 'rocket', 'G', 1900, 112, 62, 52, { salvo: 12, gap: 0.5, acc: 0.6, splash: 34, ammo: 24, min: 380, speed: 330 })], src: `${W}BM-30_Smerch`,
+    spec: [['전투중량', '43.7 t'], ['전장', '12 m'], ['폭 × 높이', '3.05 × 3.05 m'], ['로켓', '300mm 12발'], ['최고속도', '60 km/h']],
+    note: '지름 300mm의 굵은 로켓을 한꺼번에 쏟아부어요. 넓게 흩어지지만 위력이 커요.', parts: [['p', '300mm 발사관 12개', [-2.6, 3.0, 0]]] }),
+  phl03: land({ name: 'PHL-03', nation: 'cn', cls: 'mlrs', camo: camo.cn, cost: 16, hp: 100, armor: [10, 8, 8], speed: 14, view: 300,
+    weapons: [w('300mm 로켓 12발', 'rocket', 'G', 1900, 112, 62, 52, { salvo: 12, gap: 0.5, acc: 0.66, splash: 34, ammo: 24, min: 380, speed: 330 })], src: `${W}PHL-03`,
+    spec: [['로켓', '300mm 12발'], ['차체', '8×8 트럭'], ['전투중량', '약 43 t']],
+    note: '스메르치 계열의 300mm 방사포. 위성항법 유도로켓도 쏴요.', parts: [['p', '300mm 발사관 12개', [-2.6, 3.0, 0]]] }),
+  // ---- 방공 (2차). bmd: 탄도미사일도 요격 ----
+  s400: land({ name: 'S-400 트리움프', nation: 'ru', cls: 'sam', camo: camo.ru, cost: 16, hp: 92, armor: [9, 8, 8], speed: 11, view: 330, radar: 1350,
+    weapons: [w('48N6 지대공미사일', 'sam', 'A', 1250, 130, 60, 8, { acc: 0.74, ammo: 24, speed: 480, min: 120, t: 'AB', pkB: 0.55, est: true })], src: `${W}S-400_missile_system`,
+    spec: [['발사관', '4연장 수직발사'], ['사거리', '최대 약 250 km (48N6E3)'], ['구성', '발사대·레이더·지휘소']],
+    note: '커다란 원통 네 개를 하늘로 세워 쏘는 장거리 방공체계예요.', parts: [['v', '4연장 수직발사관', [-4.0, 5.5, 0]]] }),
+  hq9: land({ name: 'HQ-9', nation: 'cn', cls: 'sam', camo: camo.cn, cost: 15, hp: 92, armor: [9, 8, 8], speed: 11.5, view: 330, radar: 1250,
+    weapons: [w('HQ-9 지대공미사일', 'sam', 'A', 1150, 125, 60, 7.5, { acc: 0.72, ammo: 24, speed: 470, min: 100, t: 'AB', pkB: 0.5, est: true })], src: `${W}HQ-9`,
+    spec: [['미사일 길이', '6.8 m'], ['사거리', '120~260 km (형식별)'], ['발사관', '4연장 수직발사']],
+    note: '중국 방공망의 뼈대가 되는 장거리 지대공미사일이에요.', parts: [['v', '4연장 수직발사관', [-3.8, 5.3, 0]]] }),
+  sampt: land({ name: 'SAMP/T', nation: 'fr', cls: 'sam', camo: camo.nato, cost: 14, hp: 88, armor: [9, 8, 8], speed: 13, view: 330, radar: 1200,
+    weapons: [w('아스터 30 지대공미사일', 'sam', 'A', 1100, 120, 60, 6.5, { acc: 0.8, ammo: 32, speed: 480, min: 70, t: 'AB', pkB: 0.65, est: true })], src: `${W}Aster_(missile_family)`,
+    spec: [['미사일', '아스터 30 (8발)'], ['사거리', '120 km 이상'], ['발사관', '8연장 수직발사']],
+    note: '프랑스와 이탈리아가 함께 만든 이동식 방공체계. 함정에서도 같은 미사일을 써요.', parts: [['v', '8연장 수직발사관', [-2.8, 5.0, 0]]] }),
+  thaad: land({ name: '사드 (THAAD)', nation: 'us', cls: 'sam', camo: camo.tan, cost: 18, hp: 90, armor: [9, 8, 8], speed: 11, view: 330, radar: 1500, bmd: 'only',
+    weapons: [w('사드 요격미사일', 'sam', 'B', 2200, 150, 60, 8, { acc: 0.95, ammo: 16, speed: 620, min: 120, ref: '요격시험 16회 모두 성공(CSIS), 게임은 95%로 제한' })], src: `${W}Terminal_High_Altitude_Area_Defense`,
+    spec: [['미사일 길이', '6.17 m'], ['사거리', '200 km'], ['속도', '마하 8.2'], ['발사기', '8발'], ['시험 기록', '요격시험 16회 중 16회 성공']],
+    note: '탄도미사일만 잡는 요격체계. 폭약 없이 직접 부딪쳐 부숴요. 비행기는 쏘지 못해요.', parts: [['b', '요격미사일 8발 포드', [-2.4, 4.4, 0]]] }),
+  arrow3: land({ name: '애로우 3', nation: 'il', cls: 'sam', camo: camo.il, cost: 18, hp: 90, armor: [9, 8, 8], speed: 10.5, view: 330, radar: 1500, bmd: 'only',
+    weapons: [w('애로우 3 요격미사일', 'sam', 'B', 2200, 150, 60, 9, { acc: 0.86, ammo: 12, speed: 640, min: 160, ref: '이스라엘 전체 탄도탄 요격률 86%(이스라엘 국방부)' })], src: `${W}Arrow_3`,
+    spec: [['임무', '대기권 밖 탄도탄 요격'], ['방식', '직접 충돌'], ['발사관', '6연장'], ['운용 시작', '2017년']],
+    note: '우주에 가까운 높이에서 탄도미사일을 맞히는 이스라엘의 가장 높은 방패예요.', parts: [['b', '발사관 묶음', [-3.0, 5.2, 0]]] }),
+  // ---- 탄도미사일 ----
+  hyunmoo: land({ name: '현무-2', nation: 'kr', cls: 'tbm', camo: camo.kr, cost: 20, hp: 85, armor: [9, 8, 8], speed: 11, view: 280,
+    weapons: [w('현무-2 탄도미사일', 'tbm', 'G', 3600, 420, 110, 60, { salvo: 1, acc: 0.9, splash: 60, ammo: 4, min: 500, speed: 520, evade: 1 })], src: `${W}Hyunmoo`,
+    spec: [['사거리', '300~800 km (2A·2B·2C 공개치)'], ['발사차량', '바퀴형 이동식'], ['발사 방식', '수직 발사']],
+    note: '차량에 싣고 다니다 세워서 쏘는 한국의 탄도미사일이에요.', parts: [['v', '발사관', [-2.0, 3.4, 0]]] }),
+  iskander: land({ name: '이스칸데르-M', nation: 'ru', cls: 'tbm', camo: camo.ru, cost: 20, hp: 85, armor: [9, 8, 8], speed: 12, view: 280,
+    weapons: [w('9M723 탄도미사일', 'tbm', 'G', 3400, 380, 110, 46, { salvo: 2, gap: 2.5, acc: 0.88, splash: 55, ammo: 6, min: 450, speed: 520, evade: 0.45 })], src: `${W}9K720_Iskander`,
+    spec: [['미사일 길이', '7.3 m'], ['발사중량', '3.8 t'], ['사거리', '400~500 km'], ['발사차량', '8×8, 2발']],
+    note: '떨어지면서 몸을 틀어 요격이 어려워요. 우크라이나에서 요격률이 크게 떨어진 적이 있어요.', parts: [['v', '지붕이 열리는 미사일 칸', [-1.8, 3.0, 0]]] }),
+  df21: land({ name: 'DF-21', nation: 'cn', cls: 'tbm', camo: camo.cn, cost: 24, hp: 90, armor: [9, 8, 8], speed: 10, view: 280,
+    weapons: [w('DF-21 탄도미사일', 'tbm', 'G', 4200, 460, 110, 70, { salvo: 1, acc: 0.84, splash: 66, ammo: 3, min: 700, speed: 640, evade: 0.8 })], src: `${W}DF-21`,
+    spec: [['미사일 길이', '10.7 m'], ['발사중량', '14.7 t'], ['단수', '2단 고체연료'], ['사거리', '1,500 km 이상 (형식별)']],
+    note: '원통형 발사관을 통째로 세워 쏘는 중거리 탄도미사일이에요.', parts: [['v', '세워 쏘는 발사관', [-2.0, 3.4, 0]]] }),
+  lora: land({ name: 'LORA', nation: 'il', cls: 'tbm', camo: camo.il, cost: 18, hp: 85, armor: [9, 8, 8], speed: 12, view: 280,
+    weapons: [w('LORA 탄도미사일', 'tbm', 'G', 3000, 330, 105, 46, { salvo: 2, gap: 2.2, acc: 0.9, splash: 48, ammo: 8, min: 400, speed: 480, evade: 0.8 })], src: `${W}LORA_(missile)`,
+    spec: [['미사일 길이', '5.2 m'], ['사거리', '90~430 km'], ['발사관', '4연장 상자형']],
+    note: '트럭과 배 어디서나 쏠 수 있는 짧은 사거리 탄도미사일이에요.', parts: [['v', '4연장 발사관', [-2.2, 3.6, 0]]] }),
   // ---- 전투기 ----
   kf21: air({ name: 'KF-21 보라매', nation: 'kr', cls: 'fighter', camo: jetCamo(0x6d757c, 0x5b6369, 0x99a1a7), cost: 17, hp: 110, speed: 125, alt: 230, turn: 0.5, view: 560, radar: 1000, stealth: 0.75,
     weapons: [w('미티어 공대공미사일', 'aam', 'A', 950, 115, 50, 7, { acc: 0.84, ammo: 4, speed: 420 }), w('IRIS-T 공대공미사일', 'aam', 'A', 420, 95, 50, 4, { acc: 0.86, ammo: 2, speed: 380 }), w('GPS 유도폭탄', 'bomb', 'G', 260, 150, 90, 6, { acc: 0.86, ammo: 2, splash: 28 })], src: `${W}KAI_KF-21_Boramae`,
@@ -195,9 +294,10 @@ export const UNITS = {
     weapons: [w('헬파이어 미사일', 'agm', 'G', 560, 130, 112, 9, { acc: 0.9, ammo: 4, speed: 230, splash: 6 })], src: `${W}General_Atomics_MQ-9_Reaper`,
     spec: [['전장', '11 m'], ['날개폭', '20 m'], ['높이', '3.81 m'], ['최대이륙중량', '4.76 t'], ['엔진', 'TPE331 터보프롭 1기'], ['최고속도', '482 km/h'], ['체공시간', '27시간']],
     note: '사람이 타지 않고 하루 넘게 떠 있는 무인기. 지상 조종실에서 두 명이 다뤄요.', parts: [['c', '광학·적외선 카메라', [4.4, 1.0, 0]], ['s', '위성 안테나 덮개', [4.0, 2.2, 0]], ['p', '뒤쪽 프로펠러', [-5.1, 1.55, 0]], ['w', '길고 가는 날개', [0, 1.9, 6]]] }),
+  ...SHIPS,
 }
 for (const [id, u] of Object.entries(UNITS)) u.id = id
-export const IDS = Object.keys(UNITS)
+export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
 export const DECK_MAX = 10
 export const PRESETS = {
@@ -211,6 +311,36 @@ export const FOE_DECKS = {
   west: { name: '대항군 B형 (레오파르트·르클레르·타이푼)', ids: ['leo2', 'leclerc', 'bradley', 'pzh', 'himars', 'pantsir', 'typhoon', 'rafale', 'ah64', 'f16'] },
 }
 
+// ---- 나라별 전력 ----
+// 실제로 운용(또는 도입 계약)하는 장비 가운데 이 게임에 있는 것만 넣었다. 없는 병종은 battle()에서 '연합 지원'으로 채운다.
+const FULL = {
+  kr: ['k2', 'k21', 'kaav', 'k9', 'chunmoo', 'msam', 'patriot', 'hyunmoo', 'kf21', 'f15', 'f35', 'ah64', 'sejong', 'jeongjo', 'dokdo', 'cheonwangbong', 'dosan'],
+  us: ['m1', 'bradley', 'himars', 'm270', 'patriot', 'thaad', 'f22', 'f35', 'f15ex', 'a10', 'b2', 'ah64', 'mq9', 'burke', 'wasp', 'virginia'],
+  de: ['leo2', 'puma', 'pzh', 'm270', 'patriot', 'arrow3', 'typhoon', 'f125', 't212'],
+  fr: ['leclerc', 'vbci', 'caesar', 'm270', 'sampt', 'rafale', 'mq9', 'fremm', 'mistral', 'suffren'],
+  il: ['merkava', 'm270', 'patriot', 'arrow3', 'lora', 'f35', 'f15', 'f16', 'ah64', 'saar6', 'dolphin'],
+  jp: ['type10', 'type89', 'type99spg', 'm270', 'patriot', 'f35', 'f15', 'ah64', 'maya', 'osumi', 'taigei'],
+  ru: ['t90m', 'bmp3', 'msta', 'smerch', 'pantsir', 's400', 'iskander', 'su35', 'su57', 'ka52', 'gorshkov', 'gren', 'kilo'],
+  cn: ['t99a', 'zbd04', 'plz05', 'phl03', 'hq9', 'df21', 'j20', 'su35', 't055', 'type075', 'yuan'],
+}
+export const ARMIES = {
+  kr: { name: '대한민국', ids: FULL.kr }, us: { name: '미국', ids: FULL.us }, jp: { name: '일본', ids: FULL.jp }, cn: { name: '중국', ids: FULL.cn }, ru: { name: '러시아', ids: FULL.ru },
+  de: { name: '독일', ids: FULL.de }, fr: { name: '프랑스', ids: FULL.fr }, il: { name: '이스라엘', ids: FULL.il },
+  gb: { name: '영국', ids: ['m270', 'typhoon', 'f35', 'ah64', 'mq9'] }, it: { name: '이탈리아', ids: ['pzh', 'm270', 'sampt', 'typhoon', 'f35', 'mq9', 'fremm', 't212'] },
+  pl: { name: '폴란드', ids: ['k2', 'leo2', 'm1', 'k9', 'chunmoo', 'himars', 'patriot', 'f16', 'f35', 'ah64'] }, ua: { name: '우크라이나', ids: ['leo2', 'm1', 'bradley', 'caesar', 'pzh', 'himars', 'm270', 'patriot', 'sampt', 'f16'] },
+  no: { name: '노르웨이', ids: ['leo2', 'k9', 'chunmoo', 'f35'] }, fi: { name: '핀란드', ids: ['leo2', 'k9', 'm270', 'f35'] }, ro: { name: '루마니아', ids: ['m1', 'k9', 'himars', 'patriot', 'f16'] }, gr: { name: '그리스', ids: ['leo2', 'pzh', 'm270', 'patriot', 'f16', 'rafale', 'ah64', 'sonwonil'] },
+  tr: { name: '튀르키예', ids: ['leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['m1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['t90m', 'k9', 'smerch', 's400', 'rafale', 'ah64', 'mq9', 'kilo'] },
+  sa: { name: '사우디아라비아', ids: ['m1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['m1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
+}
+/** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
+export function armyDeck(n, sea = true) {
+  const ids = [...ARMIES[n].ids], ally = []
+  const east = ['ru', 'cn', 'in'].includes(n)
+  const need = { tank: 'm1', ifv: east ? 'bmp3' : 'bradley', spg: east ? 'msta' : 'k9', sam: east ? 'pantsir' : 'patriot', fighter: east ? 'su35' : 'f16', heli: east ? 'ka52' : 'ah64', uav: 'mq9', tbm: null, ...(sea ? { dd: east ? 'gorshkov' : 'burke', lhd: east ? 'gren' : 'wasp', sub: east ? 'kilo' : 't212' } : {}) }
+  for (const [c, id] of Object.entries(need)) if (id && !ids.some((q) => UNITS[q].cls === c)) { ids.push(id); ally.push(id) }
+  return { ids: ids.filter((id) => sea || UNITS[id].dom !== 'sea').sort((a, b) => IDS.indexOf(a) - IDS.indexOf(b)), ally }
+}
+
 export const OPS = {
   first: { name: '첫 출동', kind: 'conquest', sky: 'field', seed: 11, time: 420, goal: 220, start: 45, income: 1.0, foe: 0.5, zones: 3, difficulty: 1,
     text: '계곡의 거점 세 곳을 먼저 차지하세요. 이동, 공격, 증원을 배우는 작전이에요.', tip: '전차로 앞을 막고 보병전투차로 거점을 빠르게 점령해 보세요.' },
@@ -220,6 +350,10 @@ export const OPS = {
     text: '적 방공 진지 네 곳을 모두 부수면 승리. 비행기만 보내면 격추돼요.', tip: 'F-16의 대레이더미사일이나 로켓포로 방공부터 부수고 폭격하세요.' },
   hold: { name: '최후 방어선', kind: 'defend', sky: 'fire', seed: 61, time: 480, start: 80, income: 1.1, foe: 1.45, zones: 3, difficulty: 3,
     text: '노을 속 사령부로 몰려오는 기갑 파도를 8분 동안 막아 내세요.', tip: '언덕 뒤 헬기와 자주포로 뭉친 적을 먼저 깎아 내세요.' },
-  total: { name: '총력전', kind: 'conquest', sky: 'winter', seed: 88, time: 900, goal: 800, start: 100, income: 1.7, foe: 1.35, zones: 5, difficulty: 4,
+  total: { name: '설원 결전', kind: 'conquest', sky: 'winter', seed: 88, time: 900, goal: 800, start: 100, income: 1.7, foe: 1.35, zones: 5, difficulty: 4,
     text: '모든 전력을 쏟아붓는 합동작전. 하늘과 땅을 함께 잡아야 이겨요.', tip: '전투기로 제공권을 먼저 잡으면 공격기와 헬기가 살아나요.' },
+  landing: { name: '상륙작전', kind: 'landing', sky: 'fire', seed: 72, time: 900, start: 80, income: 1.75, foe: 0.8, zones: 4, sea: 'west', nations: true, difficulty: 3,
+    text: '함대가 해안을 두드리는 사이 상륙정과 상륙장갑차가 해변으로 달려요. 뭍의 거점 네 곳을 모두 차지하면 승리.', tip: '구축함으로 해안 방공과 포를 먼저 부수고, 상륙함을 해변 700m 앞에 세우세요.' },
+  war: { name: '총력전', kind: 'war', sky: 'field', seed: 95, time: 1200, goal: 1000, start: 130, income: 2.4, foe: 1, zones: 5, sea: 'south', nations: true, difficulty: 4,
+    text: '육군, 해군, 공군, 미사일 부대가 모두 나서는 전면전. 거점 점수로 앞서거나 적 사령부를 무너뜨리면 이겨요.', tip: '탄도미사일이 날아오면 천궁, 패트리엇, 사드, 이지스함이 막아요. 요격 부대를 사령부 곁에 두세요.' },
 }
