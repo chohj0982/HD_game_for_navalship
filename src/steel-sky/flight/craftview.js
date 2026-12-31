@@ -4,6 +4,7 @@ import { assemble } from '../models.js'
 import { UNITS } from '../data.js'
 import { cutSurfaces, poseSurfaces } from './surfaces.js'
 import { buildLiner } from './airliners.js'
+import { HELIS, assembleHeli } from './helis.js'
 import { Airflow } from './airflow.js'
 
 export const nameOf = (c) => c.name ?? UNITS[c.id]?.name ?? c.id
@@ -19,7 +20,7 @@ export class CraftView {
     this.c = craft
     this.root = new THREE.Group(); this.inner = new THREE.Group(); this.root.add(this.inner)
     if (craft.ext) {
-      const a = this.a = assemble(craft.id, { hi: true, quality: high ? 1 : 0, nation: KR.has(craft.id) ? 'kr' : undefined }), m = a.model
+      const a = this.a = HELIS[craft.id] ? assembleHeli(craft.id, { hi: true, quality: high ? 1 : 0 }) : assemble(craft.id, { hi: true, quality: high ? 1 : 0, nation: KR.has(craft.id) ? 'kr' : undefined }), m = a.model
       this.inner.add(a.root); this.inner.position.set(-craft.cg, (m.stand ?? craft.h) - craft.h, 0)
       this.radius = Math.max(craft.L, craft.span) / 2
       const cut = cutSurfaces(craft.id, craft.L, m.hull)
@@ -27,10 +28,11 @@ export class CraftView {
       if (m.legs) { this.legs = new THREE.Mesh(m.legs, a.mat); this.legs.castShadow = true; m.legs.computeBoundingBox(); this.legTop = m.legs.boundingBox.max.y; a.body.add(this.legs) }
       let e = [craft.L * 0.28, 0.95, 0]
       if (m.glass) { m.glass.computeBoundingBox(); const b = m.glass.boundingBox, l = b.max.x - b.min.x; e = [b.max.x - Math.min(l * 0.46, 1.55), b.max.y - 0.2, 0] }
-      this.eye = new THREE.Vector3(e[0] - craft.cg, e[1] + this.inner.position.y, craft.id === 'b2' ? -0.45 : 0)
+      if (m.eye) e = m.eye
+      this.eye = new THREE.Vector3(e[0] - craft.cg, e[1] + this.inner.position.y, m.eye?.[2] ?? (craft.id === 'b2' ? -0.45 : 0))
       const X = -craft.L / 2 - craft.cg, y = this.inner.position.y
       this.lightDef = { nav: [[-craft.L * 0.2 - craft.cg, y, -craft.span / 2, 0xff2a1a], [-craft.L * 0.2 - craft.cg, y, craft.span / 2, 0x22ff55], [X, y + 0.3, 0, 0xffffff]], beacon: [[-craft.cg - craft.L * 0.1, y + 1.1, 0]], land: [[craft.L * 0.2, -craft.h * 0.6, 0]] }
-      if (craft.heli) this.lightDef.nav.forEach((n, i) => { if (i < 2) n[2] = (i ? 1 : -1) * 2.4 })
+      if (craft.heli) this.lightDef.nav.forEach((n, i) => { if (i < 2) { n[2] = (i ? 1 : -1) * ({ ch47: 1.95, uh60: 1.28, kuh: 1.4 }[craft.id] ?? 2.4); if (m.eye) n[0] = craft.L * 0.2 - craft.cg } })
     } else {
       const l = this.l = buildLiner(craft, livery, { hi: true, real })
       this.inner.add(l.root); this.inner.position.x = -craft.cg; this.radius = l.radius

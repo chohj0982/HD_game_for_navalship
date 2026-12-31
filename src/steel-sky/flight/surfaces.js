@@ -47,7 +47,7 @@ export function cutSurfaces(id, L, src) {
     }
     for (const [kind, Q] of [['stab', D.tail], ['canard', D.canard]]) if (Q) {
       const [a, b, y] = at(Q.p, Q.z), zt = Q.p.at(-1)[0], yt = Q.p.at(-1)[3], x = X(lerp(a, b, 0.58)), A = V(x, y, s * Q.z), B = V(x, yt, s * zt)
-      defs.push({ kind, s, A, B, N: UP, span: V(0, 0, s), pf: Q.p, all: true, x0: X(Math.max(...Q.p.map((p) => p[2]))) - 0.3, x1: X(Math.min(...Q.p.map((p) => p[1]))) + 0.3, band: 0.36 })
+      defs.push({ kind, s, A, B, N: UP, span: V(0, 0, s), pf: Q.p, all: true, x0: X(Math.max(...Q.p.map((p) => p[2]))) - 0.6, x1: X(Math.min(...Q.p.map((p) => p[1]))) + 0.3, band: 0.36 })
     }
     const F = D.fin
     if (F && !(F.one && s < 0)) {
@@ -76,7 +76,7 @@ export function cutSurfaces(id, L, src) {
       const rel = C.clone().sub(f.A), th = Math.abs(rel.dot(f.N)), sp = rel.dot(f.span)
       const slope = f.B.clone().sub(f.A), lt = slope.dot(f.span) || 1, thA = f.N === UP ? Math.abs(rel.y - slope.y * Math.max(0, Math.min(1, sp / lt))) : th
       if (thA > f.band || sp < -6) continue
-      if (f.pf) { const z = C.z * f.s, d = L / 2 - C.x; if (z < f.pf[0][0] - 0.05) continue; const [a, b] = at(f.pf, z); if (d < a - 0.1 || d > b + 0.1) continue }
+      if (f.pf) { const z = C.z * f.s, d = L / 2 - C.x; if (z < f.pf[0][0] - 0.05) continue; const [a, b] = at(f.pf, z); if (d < a - 0.1 || d > b + (f.all ? 0.4 : 0.1)) continue }
       if (f.all) { if (C.x < f.x0 || C.x > f.x1) continue } else { const h = (C.x - lerp(f.A.x, f.B.x, Math.max(0, Math.min(1, sp / lt)))) * f.aft; if (h < -3.5 || h > f.reach) continue }
       L0 = L0 ?? [[vert(i), vert(i + 1), vert(i + 2)]]
       const next = []

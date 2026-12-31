@@ -25,7 +25,7 @@ import { CSS } from './style.js'
 export { FLIGHT_SETTINGS, FLIGHT_KEYS, flightSettings, keyName } from './settings.js'
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), D = 180 / Math.PI
-const FIGHTERS = ['kf21', 'f15k', 'f15ex', 'f15', 'f15j', 'f15se', 'f16', 'f35', 'f22', 'rafale', 'typhoon', 'su57', 'su35', 'j20', 'a10', 'b2', 'mq9'], HELI = ['ah64', 'ka52']
+const FIGHTERS = ['kf21', 'f15k', 'f15ex', 'f15', 'f15j', 'f15se', 'f16', 'f35', 'f22', 'rafale', 'typhoon', 'su57', 'su35', 'j20', 'a10', 'b2', 'mq9'], HELI = ['ch47', 'uh60', 'kuh', 'ah64', 'ka52']
 const GROUPS = [['보잉', LINER_IDS.filter((i) => CRAFT[i].maker === 'boeing')], ['에어버스', LINER_IDS.filter((i) => CRAFT[i].maker === 'airbus')], ['전투기·폭격기', FIGHTERS], ['수송·초계', SUPPORT_IDS], ['헬리콥터', HELI]]
 const STARTS = { rwy: '활주로에서 이륙', air: '순항 중', final: '착륙 직전' }
 const VIEWS = ['chase', 'cockpit', 'wing', 'tower', 'fly'], VNAME = { chase: '뒤에서 보기', cockpit: '조종석', wing: '날개 창가', tower: '관제탑', fly: '지나가는 모습' }
