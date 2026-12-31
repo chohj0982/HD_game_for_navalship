@@ -352,8 +352,8 @@ export const OPS = {
     text: '노을 속 사령부로 몰려오는 기갑 파도를 8분 동안 막아 내세요.', tip: '언덕 뒤 헬기와 자주포로 뭉친 적을 먼저 깎아 내세요.' },
   total: { name: '설원 결전', kind: 'conquest', sky: 'winter', seed: 88, time: 900, goal: 800, start: 100, income: 1.7, foe: 1.35, zones: 5, difficulty: 4,
     text: '모든 전력을 쏟아붓는 합동작전. 하늘과 땅을 함께 잡아야 이겨요.', tip: '전투기로 제공권을 먼저 잡으면 공격기와 헬기가 살아나요.' },
-  landing: { name: '상륙작전', kind: 'landing', sky: 'field', seed: 72, time: 900, start: 80, income: 1.75, foe: 0.8, zones: 4, sea: 'west', nations: true, difficulty: 3,
+  landing: { name: '상륙작전', kind: 'landing', sky: 'fire', seed: 72, time: 900, start: 80, income: 1.75, foe: 0.8, zones: 4, sea: 'west', nations: true, difficulty: 3,
     text: '함대가 해안을 두드리는 사이 상륙정과 상륙장갑차가 해변으로 달려요. 뭍의 거점 네 곳을 모두 차지하면 승리.', tip: '구축함으로 해안 방공과 포를 먼저 부수고, 상륙함을 해변 700m 앞에 세우세요.' },
-  war: { name: '총력전', kind: 'war', sky: 'fire', seed: 95, time: 1200, goal: 1000, start: 130, income: 2.4, foe: 1.05, zones: 5, sea: 'south', nations: true, difficulty: 4,
+  war: { name: '총력전', kind: 'war', sky: 'field', seed: 95, time: 1200, goal: 1000, start: 130, income: 2.4, foe: 1, zones: 5, sea: 'south', nations: true, difficulty: 4,
     text: '육군, 해군, 공군, 미사일 부대가 모두 나서는 전면전. 거점 점수로 앞서거나 적 사령부를 무너뜨리면 이겨요.', tip: '탄도미사일이 날아오면 천궁, 패트리엇, 사드, 이지스함이 막아요. 요격 부대를 사령부 곁에 두세요.' },
 }

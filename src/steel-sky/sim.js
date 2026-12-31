@@ -1,6 +1,7 @@
 // 합동작전 시뮬레이션(화면과 무관, 고정 간격·씨앗 난수). side 0 = 아군(서), 1 = 대항군(동)
 import { UNITS, CLASSES, OPS } from './data.js'
 import { Terrain, HALF, rng } from './terrain.js'
+import { costGrid, route, nearest, beaches, flightTime, shotAt, BALLISTIC, INDIRECT, GUIDED } from './naval.js'
 
 export const TICK = 1 / 15
 const D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -10,7 +11,10 @@ const turnTo = (a, b, m) => { const d = wrap(b - a); return a + Math.max(-m, Mat
 export class Sim {
   constructor({ op, deck, foeDeck, seed = 1, easy = false }) {
     this.op = { ...OPS[op], id: op }
-    this.map = new Terrain(this.op.seed, this.op.zones)
+    this.map = new Terrain(this.op.seed, this.op.zones, this.op.sea ?? null)
+    this.nav = {}
+    this.beach = beaches(this.map)
+    this.hqs = [null, null]
     this.rand = rng(seed * 7919 + this.op.seed)
     this.t = 0
     this.nextId = 1
@@ -46,13 +50,38 @@ export class Sim {
     }
     if (op.kind === 'defend') {
       this.zones.forEach((z) => { z.own = 0; z.prog = 1 })
-      this.hq = this.spawnHQ(0)
+      this.hqs[0] = this.spawnHQ(0)
+    }
+    if (op.kind === 'war') {
+      for (const s of [0, 1]) {
+        this.hqs[s] = this.spawnHQ(s, 3200)
+        const p = map.ports[s], dir = s ? Math.PI : 0, x = s ? -1 : 1
+        this.spawn(s, this.pick(s, ['dd']), p.x + x * 90, p.z - 40, dir)
+        this.spawn(s, this.pick(s, ['lhd']), p.x + x * 10, p.z + 170, dir)
+        this.spawn(s, this.pick(s, ['sam']), map.bases[s].x + x * 40, map.bases[s].z + 90, dir)
+        this.spawn(s, this.pick(s, ['tank']), map.bases[s].x + x * 110, map.bases[s].z - 30, dir)
+      }
+    }
+    if (op.kind === 'landing') {
+      const p = map.ports[0]
+      for (const [c, dx, dz] of [['dd', 170, -190], ['dd', 170, 230], ['lhd', 40, 20], ['sub', 330, 40]]) this.spawn(0, this.pick(0, [c]), p.x + dx, p.z + dz, 0)
+      this.zones.forEach((z) => { z.own = z.sea ? -1 : 1; z.prog = z.sea ? 0 : 1 })
+      this.zones.filter((z) => !z.sea).forEach((z, i) => {
+        for (const [c, dx, dz] of [['tank', -60, 30], [i % 2 ? 'ifv' : 'tank', -50, -45], [i === 0 ? 'sam' : i === 1 ? 'spg' : 'ifv', 60, 10]]) { const [x, y] = this.freeSpot(z.x + dx, z.z + dz); this.spawn(1, this.pick(1, [c]), x, y, Math.PI).guard = z.name }
+      })
+      const q = map.ports[1]; this.spawn(1, this.pick(1, ['dd']), q.x, q.z, 1.2)
     }
   }
 
-  spawnHQ(side) {
+  get hq() { return this.hqs[0] }
+  /** 부대나 사령부를 번호로 찾는다 */
+  obj(id) { return this.byId?.get(id) ?? this.units.find((u) => u.id === id) ?? this.hqs.find((h) => h?.id === id) ?? null }
+  gridOf(u) { const k = u.sea && u.cls !== 'craft' ? 'sea' : u.d.swim ? 'amph' : 'land'; return this.nav[k] ??= costGrid(this.map, k) }
+  path(u, x, z) { return route(this.gridOf(u), u.x, u.z, x, z, u.sea) }
+
+  spawnHQ(side, hp = 1500) {
     const b = this.map.bases[side]
-    const h = { id: this.nextId++, hq: true, side, x: b.x, z: b.z, y: this.map.height(b.x, b.z), hp: 1500, max: 1500, alive: true }
+    const h = { id: this.nextId++, hq: true, side, x: b.x, z: b.z, y: this.map.height(b.x, b.z), hp, max: hp, alive: true }
     return h
   }
 
@@ -64,21 +93,30 @@ export class Sim {
 
   pick(side, classes) {
     const ids = this.sides[side].deck.filter((id) => classes.includes(UNITS[id].cls))
-    return ids.length ? ids[Math.floor(this.rand() * ids.length)] : { tank: 't90m', ifv: 'bradley', sam: 'pantsir', spg: 'k9', mlrs: 'himars', fighter: 'su35', strike: 'f16', heli: 'ka52', uav: 'mq9' }[classes[0]]
+    return ids.length ? ids[Math.floor(this.rand() * ids.length)] : { tank: 't90m', ifv: 'bradley', sam: 'pantsir', spg: 'k9', mlrs: 'himars', dd: side ? 'gorshkov' : 'burke', lhd: side ? 'gren' : 'wasp', sub: side ? 'kilo' : 't212', fighter: 'su35', strike: 'f16', heli: 'ka52', uav: 'mq9' }[classes[0]]
   }
 
   spawn(side, type, x, z, h) {
     const d = UNITS[type]
     const u = {
-      id: this.nextId++, side, type, d, cls: d.cls, air: d.dom === 'air', jet: d.dom === 'air' && d.cls !== 'heli', heli: d.cls === 'heli',
+      id: this.nextId++, side, type, d, cls: d.cls, air: d.dom === 'air', jet: d.dom === 'air' && d.cls !== 'heli', heli: d.cls === 'heli', sea: d.dom === 'sea', sub: d.cls === 'sub',
       x, z, y: 0, h: h ?? (side ? Math.PI : 0), hp: d.hp, max: d.hp, v: 0, tur: 0, elev: 0, roll: 0, pitch: 0,
       path: [], order: null, target: null, forced: false, hold: false, alive: true, moving: false,
-      w: d.weapons.map((q) => ({ q, ammo: q.ammo, cd: this.rand() * 1.5, burst: 0, gap: 0 })), fuel: d.dom === 'air' ? (d.fuel ?? (d.cls === 'heli' ? 240 : 110)) : Infinity,
+      w: d.weapons.map((q) => ({ q, ammo: q.ammo, cd: this.rand() * 1.5, burst: 0, gap: 0 })), waves: d.waves ?? 0, launch: 6, fuel: d.dom === 'air' ? (d.fuel ?? (d.cls === 'heli' ? 240 : 110)) : Infinity,
       fired: 0, hit: 0, kills: 0, vis: side === 0, flare: 3, deploy: 0, exit: false,
     }
-    u.y = this.map.height(x, z) + (u.air ? d.alt : 0)
+    if (u.sea && u.cls !== 'craft') [u.x, u.z] = nearest(this.gridOf(u), x, z)
+    u.y = this.level(u) + (u.air ? d.alt : 0)
     this.units.push(u)
     return u
+  }
+
+  /** 부대가 놓이는 높이: 함정은 수면, 잠수함은 물속, 수륙양용은 물에 반쯤 잠긴다 */
+  level(u) {
+    if (u.sub) return -(u.d.len * 0.028 + 4.2)
+    if (u.sea && u.cls !== 'craft') return 0
+    const h = this.map.height(u.x, u.z)
+    return this.map.sea && h < 0 && !u.air ? Math.max(h, u.cls === 'craft' ? 0.2 : -1.9) : u.air ? Math.max(h, 0) : h
   }
 
   // ---- 명령 ----
@@ -86,7 +124,9 @@ export class Sim {
     const s = this.sides[side], d = UNITS[type]
     if (s.points < d.cost) return 'points'
     if ((s.cool[type] ?? 0) > this.t) return 'cool'
-    if (this.units.filter((u) => u.alive && u.side === side).length >= 28) return 'cap'
+    if (this.units.filter((u) => u.alive && u.side === side && u.cls !== 'craft').length >= (this.op.sea ? 32 : 28)) return 'cap'
+    if (d.dom === 'sea' && !this.map.sea) return 'sea'
+    if (d.dom === 'sea' && this.units.filter((u) => u.alive && u.side === side && u.sea && u.cls !== 'craft').length >= 7) return 'cap'
     return null
   }
 
@@ -94,10 +134,25 @@ export class Sim {
     if (this.canCall(side, type)) return null
     const s = this.sides[side], d = UNITS[type]
     s.points -= d.cost
-    s.cool[type] = this.t + (d.dom === 'air' ? 22 : 7)
+    s.cool[type] = this.t + (d.dom === 'air' ? 22 : d.dom === 'sea' ? 30 : d.cls === 'tbm' ? 40 : 7)
     s.used[type] = (s.used[type] ?? 0) + 1
     const b = this.map.bases[side]
     const n = s.count = (s.count ?? 0) + 1
+    if (d.dom === 'sea') {
+      const p = this.map.ports[side], k = (n * 5) % 7 - 3
+      const u = this.spawn(side, type, p.x + (side ? 60 : -60), p.z + k * 75, side && this.op.sea === 'west' ? 1.2 : side ? Math.PI : 0)
+      if (x !== undefined) this.orderMove(u, x, z, true)
+      this.events.push({ k: 'call', u: u.id, side })
+      return u
+    }
+    if (d.dom === 'land' && b.sea) {
+      // 함대에서 출발하는 상륙전: 수륙양용은 스스로 헤엄치고, 나머지는 상륙정이 실어 나른다
+      const p = this.map.ports[side], dz = ((n * 53) % 300) - 150
+      const u = d.swim ? this.spawn(side, type, p.x + 150, p.z + dz, 0) : this.boat(side, type, p.x + 60, p.z + dz, 0)
+      this.orderMove(u, x ?? 0, z ?? 0, true)
+      this.events.push({ k: 'call', u: u.id, side })
+      return u
+    }
     const u = d.dom === 'air' && d.cls !== 'heli'
       ? this.spawn(side, type, (side ? 1 : -1) * (HALF + 900), Math.max(-900, Math.min(900, z ?? 0)) * 0.6, side ? Math.PI : 0)
       : this.spawn(side, type, b.x + (side ? 60 : -60) + ((n * 37) % 90) * (side ? 1 : -1) * 0.8, b.z + ((n * 53) % 220) - 110)
@@ -106,47 +161,38 @@ export class Sim {
     return u
   }
 
+  /** 상륙정: 부대 하나를 싣고 목표에서 가장 가까운 해변으로 간다 */
+  boat(side, type, x, z, h, home = null) {
+    const u = this.spawn(side, 'lcac', x, z, h)
+    u.cargo = type; u.home = null; u.ship = home
+    return u
+  }
+
+  /** 상륙할 해변 고르기 */
+  shore(x, z, from) {
+    let b = null, s = 1e9
+    for (const q of this.beach) { const v = Math.hypot(q.x - x, q.z - z) + Math.hypot(q.x - from.x, q.z - from.z) * 0.35; if (v < s) { s = v; b = q } }
+    return b
+  }
+
   orderMove(u, x, z, attack = false) {
+    if (u.back) return
     if (u.exit) return
     x = Math.max(-HALF + 30, Math.min(HALF - 30, x)); z = Math.max(-HALF + 30, Math.min(HALF - 30, z))
     u.order = { k: attack ? 'attack' : 'move', x, z }
     u.target = null; u.forced = false
-    u.path = u.air ? [[x, z]] : this.route(u.x, u.z, x, z)
+    if (u.cargo) {
+      const b = this.shore(x, z, u)
+      if (!b) { this.leave(u); return }
+      u.drop = { x, z }; u.order = { k: 'move', x: b.x, z: b.z }; u.path = this.path(u, b.x + b.sx * 40, b.z + b.sz * 40); u.path.push([b.x, b.z]); return
+    }
+    if (u.sea) { u.land = this.map.height(x, z) > 0 ? { x, z } : null; const g = nearest(this.gridOf(u), x, z); u.order.x = g[0]; u.order.z = g[1] }
+    u.path = u.air ? [[x, z]] : this.path(u, x, z)
   }
 
   orderAttack(u, t) { if (u.exit) return; u.target = t.id; u.forced = true; u.order = { k: 'target', x: t.x, z: t.z }; u.path = [] }
   orderStop(u) { u.path = []; u.order = null; u.target = null; u.forced = false }
   orderReturn(u) { if (u.air) { u.exit = true; u.target = null } }
-
-  /** 가파른 비탈을 피하고 길을 좋아하는 격자 A* */
-  route(x0, z0, x1, z1) {
-    const G = 48, N = 50
-    const m = this.map
-    this.grid ??= (() => { const g = new Float32Array(N * N); for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) { const x = -HALF + (i + 0.5) * G, z = -HALF + (j + 0.5) * G; const s = m.slope(x, z); g[j * N + i] = 1 + Math.max(0, s - 0.18) * 16 + m.forest(x, z) * 0.9 - m.roadAt(x, z) * 0.45 } return g })()
-    const c = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / G)))
-    const s = c(z0) * N + c(x0), e = c(z1) * N + c(x1)
-    if (s === e || Math.hypot(x1 - x0, z1 - z0) < 110) return [[x1, z1]]
-    const g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), open = [[0, s]]
-    g[s] = 0
-    const ex = e % N, ez = Math.floor(e / N)
-    while (open.length) {
-      let b = 0
-      for (let i = 1; i < open.length; i += 1) if (open[i][0] < open[b][0]) b = i
-      const [, k] = open.splice(b, 1)[0]
-      if (k === e) break
-      const kx = k % N, kz = Math.floor(k / N)
-      for (let dz = -1; dz <= 1; dz += 1) for (let dx = -1; dx <= 1; dx += 1) {
-        const nx = kx + dx, nz = kz + dz
-        if ((!dx && !dz) || nx < 0 || nz < 0 || nx >= N || nz >= N) continue
-        const q = nz * N + nx, cost = g[k] + Math.hypot(dx, dz) * (this.grid[q] + this.grid[k]) / 2
-        if (cost < g[q] - 1e-4) { g[q] = cost; from[q] = k; open.push([cost + Math.hypot(nx - ex, nz - ez) * 0.6, q]) }
-      }
-    }
-    const p = []
-    for (let k = e; k !== -1 && k !== s; k = from[k]) p.push([-HALF + (k % N + 0.5) * G, -HALF + (Math.floor(k / N) + 0.5) * G])
-    p.reverse(); p.pop(); p.push([x1, z1])
-    return p
-  }
 
   // ---- 진행 ----
   step() {
@@ -156,6 +202,7 @@ export class Sim {
     if (Math.round(this.t / dt) % 5 === 0) this.detect()
     for (const u of this.units) if (u.alive) this.move(u, dt)
     for (const u of this.units) if (u.alive) this.fight(u, dt)
+    if (Math.round(this.t / dt) % 4 === 0) this.defend()
     this.flyShots(dt)
     this.zonesStep(dt)
     if (Math.round(this.t / dt) % 15 === 0) { this.think(); this.economy() }
@@ -174,6 +221,16 @@ export class Sim {
         const loud = this.t - e.fired < 4 ? 1.7 : 1
         for (const s of eyes) {
           const d = D2(s, e)
+          if (e.sub) { // 잠수함은 소나로만 찾는다. 쏘거나 빨리 움직이면 더 멀리서 들린다
+            if (d < (s.d.sonar ?? 0) * e.d.quiet * (this.t - e.fired < 6 ? 2.3 : 1) * (e.moving ? 1.15 : 0.85)) { see = true; break }
+            continue
+          }
+          if (s.sub && !e.sea) continue
+          if (e.sea && e.cls !== 'craft') { // 배는 크고 바다는 트여 있다
+            const r = Math.max(s.d.view * 1.35, (s.d.radar ?? 0) * 0.62, s.d.sonar ?? 0) * (e.d.stealth ?? 1) * loud ** 0.4
+            if (d < r && (s.sea || this.map.clear(s.x, s.y + (s.air ? 0 : 5), s.z, e.x, 18, e.z))) { see = true; break }
+            continue
+          }
           let r = e.air ? Math.max((s.d.radar ?? 0) * (e.d.stealth ?? 1), s.d.view * 0.75) : s.d.view * cover * loud * (e.moving ? 1.1 : 0.9)
           if (e.air && e.jet === false) r = Math.min(r, s.d.view * 1.15)
           if (e.cls === 'spg' || e.cls === 'mlrs') r *= loud > 1 ? 1.35 : 1
@@ -184,7 +241,7 @@ export class Sim {
         }
         // 기지 관측
         const b = this.map.bases[side]
-        if (Math.hypot(e.x - b.x, e.z - b.z) < 330) see = true
+        if (!b.sea && !e.sub && Math.hypot(e.x - b.x, e.z - b.z) < 330) see = true
         if (see) this.seen[side].set(e.id, this.t)
       }
     }
@@ -196,18 +253,19 @@ export class Sim {
   move(u, dt) {
     const m = this.map, d = u.d
     if (u.jet) return this.fly(u, dt)
+    if (u.sea) return this.sail(u, dt)
     let goal = u.path[0]
     const tgt = u.target ? this.byId.get(u.target) : null
     if (u.forced && tgt && this.visible(u.side, tgt)) {
       const best = this.bestWeapon(u, tgt)
       const dd = D2(u, tgt)
       const r = best ? best.q.range * 0.86 : 0
-      const los = best && (best.q.kind === 'arc' || best.q.kind === 'rocket' || this.los(u, tgt))
-      if (dd > r || !los) { if (!u.path.length || this.t > (u.repath ?? 0)) { u.path = u.air ? [[tgt.x, tgt.z]] : this.route(u.x, u.z, tgt.x, tgt.z); u.repath = this.t + 3 } goal = u.path[0] } else { goal = null; u.path = [] }
+      const los = best && (INDIRECT.has(best.q.kind) || this.los(u, tgt))
+      if (dd > r || !los) { if (!u.path.length || this.t > (u.repath ?? 0)) { u.path = u.air ? [[tgt.x, tgt.z]] : this.path(u, tgt.x, tgt.z); u.repath = this.t + 3 } goal = u.path[0] } else { goal = null; u.path = [] }
     } else if (u.order?.k === 'attack' && tgt && u.cls !== 'sam') {
       // 공격 이동: 쏠 수 있으면 멈춰서 싸운다
       const best = this.bestWeapon(u, tgt)
-      if (best && best.q.kind !== 'gun' && D2(u, tgt) < best.q.range * 0.92 && (best.q.kind === 'arc' || best.q.kind === 'rocket' || this.los(u, tgt))) goal = null
+      if (best && best.q.kind !== 'gun' && D2(u, tgt) < best.q.range * 0.92 && (INDIRECT.has(best.q.kind) || this.los(u, tgt))) goal = null
     }
     let want = 0, dir = u.h
     if (goal) {
@@ -220,7 +278,7 @@ export class Sim {
     // 서로 겹치지 않게
     let px = 0, pz = 0
     for (const o of this.units) {
-      if (o === u || !o.alive || o.air !== u.air || o.jet) continue
+      if (o === u || !o.alive || o.air !== u.air || o.jet || o.sea !== u.sea) continue
       const dx = u.x - o.x, dz = u.z - o.z, q = dx * dx + dz * dz
       const R = u.air ? 34 : 21
       if (q < R * R && q > 0.01) { const l = Math.sqrt(q); px += dx / l * (R - l) / R; pz += dz / l * (R - l) / R }
@@ -235,7 +293,7 @@ export class Sim {
       const turn = wrap(u.h - h0) / dt
       const mv = want > 2 ? dir : u.h
       u.x += (Math.cos(mv) * u.v * (Math.abs(wrap(dir - u.h)) > 1.2 ? 0.5 : 1) + px * 14) * dt; u.z += (Math.sin(mv) * u.v * (Math.abs(wrap(dir - u.h)) > 1.2 ? 0.5 : 1) + pz * 14) * dt
-      let gy = m.height(u.x, u.z); const lx = u.x + Math.cos(mv) * 60, lz = u.z + Math.sin(mv) * 60; gy = Math.max(gy, m.height(lx, lz))
+      let gy = m.surf(u.x, u.z); const lx = u.x + Math.cos(mv) * 60, lz = u.z + Math.sin(mv) * 60; gy = Math.max(gy, m.surf(lx, lz))
       u.y += Math.max(-9 * dt, Math.min(14 * dt, gy + d.alt - u.y))
       u.pitch += (-u.v / d.speed * 0.2 - u.pitch) * dt * 2; u.roll += (turn * 0.28 - u.roll) * dt * 3
       u.moving = u.v > 2
@@ -247,9 +305,12 @@ export class Sim {
     const terr = (1 + 0.3 * m.roadAt(u.x, u.z)) * (1 - 0.42 * m.forest(u.x, u.z)) * Math.max(0.35, 1 - Math.max(0, sl - 0.12) * 1.5)
     want *= terr * (near > 0.7 ? 0.15 : 1)
     if (u.reversing) want = 0
+    const wet = m.wet(u.x, u.z)
+    if (wet) { if (!u.d.swim) { const g = this.beach.length ? this.shore(u.x, u.z, u) : null; if (g) { u.x += (g.x - u.x) * 0.04; u.z += (g.z - u.z) * 0.04 } } else want = Math.min(want, u.d.swim) }
+    u.swim = wet
     u.v += Math.max(-9 * dt, Math.min(4.2 * dt, want - u.v))
     u.x += (Math.cos(u.h) * u.v + px * 7) * dt; u.z += (Math.sin(u.h) * u.v + pz * 7) * dt
-    u.y = m.height(u.x, u.z)
+    u.y = this.level(u)
     u.moving = u.v > 0.8
     u.deploy = u.moving ? 0 : u.deploy + dt
     // 사령부·점령 거점 근처에서 탄약과 내구 회복
@@ -257,9 +318,90 @@ export class Sim {
       const b = m.bases[u.side]
       if (Math.hypot(u.x - b.x, u.z - b.z) < 210 || this.zones.some((z) => z.own === u.side && D2(u, z) < z.r)) {
         u.hp = Math.min(u.max, u.hp + u.max * 0.012 * dt)
-        for (const q of u.w) if (q.ammo < q.q.ammo) { q.fill = (q.fill ?? 0) + q.q.ammo * 0.02 * dt; if (q.fill >= 1) { q.ammo = Math.min(q.q.ammo, q.ammo + Math.floor(q.fill)); q.fill %= 1 } }
+        this.rearm(u, dt)
       }
     }
+  }
+
+  rearm(u, dt, k = 0.02) { for (const q of u.w) if (q.ammo < q.q.ammo) { q.fill = (q.fill ?? 0) + q.q.ammo * k * dt; if (q.fill >= 1) { q.ammo = Math.min(q.q.ammo, q.ammo + Math.floor(q.fill)); q.fill %= 1 } } }
+
+  /** 함정·잠수함·상륙정의 항해. 관성이 크고 천천히 돈다 */
+  sail(u, dt) {
+    const m = this.map, d = u.d, craft = u.cls === 'craft'
+    const tgt = u.target ? this.obj(u.target) : null
+    let goal = u.path[0]
+    if (!craft && tgt?.alive && (u.forced || u.order?.k === 'attack') && (tgt.hq || this.visible(u.side, tgt))) {
+      const best = this.bestWeapon(u, tgt), dd = D2(u, tgt), r = best ? best.q.range * (u.sub ? 0.8 : 0.9) : 0
+      const ok = best && dd < r && (INDIRECT.has(best.q.kind) || this.los(u, tgt))
+      if (ok && (u.forced || u.cls !== 'lhd')) goal = null
+      else if (u.forced && (!u.path.length || this.t > (u.repath ?? 0))) { u.path = this.path(u, tgt.x, tgt.z); u.repath = this.t + 5; goal = u.path[0] }
+    }
+    let want = 0, dir = u.h
+    if (goal) {
+      const dx = goal[0] - u.x, dz = goal[1] - u.z, dist = Math.hypot(dx, dz), last = u.path.length === 1
+      if (dist < (craft ? (last ? 9 : 34) : last ? 42 : 75)) {
+        u.path.shift()
+        if (!u.path.length) { if (u.order?.k !== 'target') u.order = null; if (craft) return this.ashore(u) }
+      } else { dir = Math.atan2(dz, dx); want = d.speed * (last && !craft ? Math.min(1, dist / 130 + 0.12) : 1) }
+    }
+    const off = Math.abs(wrap(dir - u.h))
+    if (off > 0.6 && !craft) want *= 0.55
+    let px = 0, pz = 0
+    for (const o of this.units) {
+      if (o === u || !o.alive || !o.sea || (craft !== (o.cls === 'craft')) || o.sub !== u.sub) continue
+      const dx = u.x - o.x, dz = u.z - o.z, q = dx * dx + dz * dz, R = craft ? 34 : (d.len + o.d.len) * 0.42
+      if (q < R * R && q > 0.01) { const l = Math.sqrt(q); px += dx / l * (R - l) / R; pz += dz / l * (R - l) / R }
+    }
+    const h0 = u.h
+    u.h = turnTo(u.h, dir, d.turn * dt * (craft ? 1 : 0.35 + 0.65 * Math.min(1, u.v / d.speed * 1.6)))
+    u.v += Math.max(-(craft ? 9 : 1.6) * dt, Math.min((craft ? 5 : 1.5) * dt, want - u.v))
+    if (goal && !craft && off > 0.5) u.v = Math.max(u.v, 2.2)
+    const nx = u.x + (Math.cos(u.h) * u.v + px * 9) * dt, nz = u.z + (Math.sin(u.h) * u.v + pz * 9) * dt
+    const bow = craft ? 0 : d.len * 0.4
+    if (craft || m.height(nx + Math.cos(u.h) * bow, nz + Math.sin(u.h) * bow) < -2.6 || m.height(nx, nz) < m.height(u.x, u.z) - 0.001) { u.x = Math.max(-HALF - 60, Math.min(HALF + 60, nx)); u.z = Math.max(-HALF - 60, Math.min(HALF + 60, nz)) } else { u.v *= 0.9; u.x -= Math.cos(u.h) * 1.2 * dt; u.z -= Math.sin(u.h) * 1.2 * dt }
+    u.roll += (wrap(u.h - h0) / dt * (craft ? 0.25 : 0.32) - u.roll) * Math.min(1, dt * 1.4)
+    u.y = this.level(u)
+    u.moving = u.v > 0.8
+    u.deploy = 9
+    // 자기 항구 앞에서 수리와 탄약 보급
+    const p = m.ports?.[u.side]
+    if (p && !craft) { const near = Math.hypot(u.x - p.x, u.z - p.z) < 330; if (this.t - u.hit > 8) u.hp = Math.min(u.max, u.hp + u.max * (near ? 0.01 : 0.0012) * dt); this.rearm(u, dt, near ? 0.02 : 0.0022) }
+    if (u.cls === 'lhd') this.waves(u, dt)
+  }
+
+  /** 상륙함: 해변 가까이 멈추면 상륙정을 내보낸다 */
+  waves(u, dt) {
+    const d = u.d
+    if (u.waves < d.waves) { u.refill = (u.refill ?? 0) + dt; if (u.refill > 55) { u.refill = 0; u.waves += 1 } }
+    u.launch -= dt
+    if (u.waves <= 0 || u.launch > 0 || u.v > 4) return
+    let g = u.land
+    if (!g) { let s = 1e9; for (const z of this.zones) if (!z.sea && z.own !== u.side) { const q = D2(u, z); if (q < s) { s = q; g = z } } if (s > 1150) return }
+    if (!g) return
+    const b = this.shore(g.x, g.z, u)
+    if (!b || D2(u, b) > 820) { u.far = true; return }
+    u.far = false
+    u.waves -= 1; u.launch = 17
+    const own = this.sides[u.side].deck.filter((id) => ['tank', 'ifv'].includes(UNITS[id].cls)), list = [d.cargo[0], d.cargo[1]]
+    list.forEach((id, i) => {
+      const type = own.includes(id) || !own.length ? id : own[Math.floor(this.rand() * own.length)], a = u.h + Math.PI + (i ? 0.45 : -0.45)
+      const c = UNITS[type].swim ? this.spawn(u.side, type, u.x + Math.cos(a) * d.len * 0.6, u.z + Math.sin(a) * d.len * 0.6, a) : this.boat(u.side, type, u.x + Math.cos(a) * d.len * 0.6, u.z + Math.sin(a) * d.len * 0.6, a, u.id)
+      this.orderMove(c, g.x, g.z, true)
+    })
+    this.events.push({ k: 'wave', u: u.id, side: u.side })
+  }
+
+  /** 상륙정이 해변에 닿았다 */
+  ashore(u) {
+    if (u.back) return this.leave(u)
+    if (!u.cargo) return
+    const c = this.spawn(u.side, u.cargo, u.x + Math.cos(u.h) * 16, u.z + Math.sin(u.h) * 16, u.h)
+    c.landed = true
+    this.orderMove(c, u.drop.x, u.drop.z, true)
+    this.events.push({ k: 'land-unit', u: c.id, side: u.side })
+    u.cargo = null; u.v = 0
+    const s = u.ship && this.obj(u.ship), p = s?.alive ? s : this.map.ports[u.side]
+    u.path = this.path(u, p.x, p.z); u.back = true
   }
 
   fly(u, dt) {
@@ -270,7 +412,7 @@ export class Sim {
     const tgt = u.target ? this.byId.get(u.target) : null
     let gx, gz, alt = d.alt
     if (u.exit) { gx = (u.side ? 1 : -1) * (HALF + 1100); gz = u.z * 0.8; if (Math.abs(u.x) > HALF + 850) return this.leave(u) } else if (tgt?.alive) {
-      if (tgt.air) { gx = tgt.x + Math.cos(tgt.h) * tgt.v * 1.2; gz = tgt.z + Math.sin(tgt.h) * tgt.v * 1.2; alt = tgt.jet ? tgt.y - m.height(u.x, u.z) : d.alt * 0.8 } else {
+      if (tgt.air) { gx = tgt.x + Math.cos(tgt.h) * tgt.v * 1.2; gz = tgt.z + Math.sin(tgt.h) * tgt.v * 1.2; alt = tgt.jet ? tgt.y - m.surf(u.x, u.z) : d.alt * 0.8 } else {
         // 지나친 뒤에는 멀리 돌아 다시 들어온다
         const dd = D2(u, tgt)
         if (u.pass) { gx = u.pass[0]; gz = u.pass[1]; if (Math.hypot(gx - u.x, gz - u.z) < 160 || this.t > u.passT) u.pass = null } else {
@@ -297,7 +439,7 @@ export class Sim {
     u.v = d.speed * (u.exit ? 1.15 : 1)
     u.x += Math.cos(u.h) * u.v * dt; u.z += Math.sin(u.h) * u.v * dt
     const ax = u.x + Math.cos(u.h) * 180, az = u.z + Math.sin(u.h) * 180
-    const gy = Math.max(m.height(u.x, u.z), m.height(ax, az))
+    const gy = Math.max(m.surf(u.x, u.z), m.surf(ax, az))
     const vy = Math.max(-42, Math.min(46, (gy + Math.max(34, alt) - u.y) * 0.7))
     u.vy = (u.vy ?? 0) + (vy - (u.vy ?? 0)) * Math.min(1, dt * 1.6)
     u.y += u.vy * dt
@@ -308,12 +450,13 @@ export class Sim {
   leave(u) {
     // 귀환: 남은 상태에 따라 비용 일부를 돌려받는다
     u.alive = false; u.dead = this.t; u.home = true
+    if (u.cls === 'craft') return
     this.sides[u.side].points += u.d.cost * 0.55 * (u.hp / u.max)
     this.events.push({ k: 'home', u: u.id, side: u.side })
   }
 
-  los(u, t) { return u.jet || t.jet || this.map.clear(u.x, u.y + (u.air ? 0 : 5), u.z, t.x, t.y + 4, t.z) }
-  canHit(q, t) { return q.t.includes(t.air ? 'A' : 'G') && (!q.radarOnly || t.cls === 'sam') }
+  los(u, t) { return u.jet || t.jet || this.map.clear(u.x, u.y + (u.air ? 0 : 5), u.z, t.x, t.y + (t.sea ? 12 : 4), t.z) }
+  canHit(q, t) { return (t.air ? q.t.includes('A') : t.sub ? q.t.includes('U') : t.sea ? q.t.includes('S') || (q.t.includes('G') && ['shell', 'gun', 'atgm', 'agm', 'bomb'].includes(q.kind)) : q.t.includes('G')) && (!q.radarOnly || t.cls === 'sam') }
   bestWeapon(u, t) {
     let b = null, s = 0
     const dd = D2(u, t)
@@ -329,7 +472,8 @@ export class Sim {
     const a = t.d?.armor ?? (t.hq ? [30, 30, 30] : [6, 6, 6])
     let f = a[0]
     if (!t.air && !t.hq) {
-      if (q.kind === 'arc' || q.kind === 'rocket' || q.kind === 'bomb' || u.air) f = a[2] // 윗면
+      if (t.sea) f = u.air ? a[2] : a[1]
+      else if (BALLISTIC.has(q.kind) || u.air) f = a[2] // 윗면
       else { const ang = Math.abs(wrap(Math.atan2(u.z - t.z, u.x - t.x) - t.h)); f = ang < 0.95 ? a[0] : ang < 2.2 ? a[1] : a[2] }
     }
     const k = Math.min(1.35, (q.ap / f) ** 1.7)
@@ -337,7 +481,7 @@ export class Sim {
   }
 
   fight(u, dt) {
-    let t = u.target ? this.byId.get(u.target) ?? (this.hq?.id === u.target ? this.hq : null) : null
+    let t = u.target ? this.obj(u.target) : null
     if (t && (!t.alive || (!t.hq && !this.visible(u.side, t)))) { t = null; u.target = null; u.forced = false }
     if (!u.exit && (!t || (!u.forced && this.t > (u.scan ?? 0)))) { u.scan = this.t + 0.8 + (u.id % 5) * 0.1; const n = this.acquire(u); if (n) { t = n; u.target = n.id } else if (!u.forced) { t = null; u.target = null } }
     // 포탑 회전
@@ -350,7 +494,7 @@ export class Sim {
       w.cd -= dt
       if (w.burst > 0) {
         w.gap -= dt
-        const bt = this.byId.get(w.bt) ?? (this.hq?.id === w.bt ? this.hq : null)
+        const bt = this.obj(w.bt)
         if (!bt || !bt.alive) { w.burst = 0; continue }
         while (w.burst > 0 && w.gap <= 0) { w.burst -= 1; w.gap += w.q.gap; if (w.ammo > 0) this.shoot(u, w, bt) }
         continue
@@ -358,22 +502,26 @@ export class Sim {
       if (w.cd > 0 || w.ammo <= 0 || u.exit) continue
       // 주무기는 표적에, 부무기는 가까운 다른 표적에도
       let q = t && this.canHit(w.q, t) ? t : null
-      if (!q && w.q.kind === 'gun') q = this.nearest(u, w.q)
+      if ((!q || (u.sea && D2(u, q) > w.q.range)) && (w.q.kind === 'gun' || u.sea)) q = this.nearest(u, w.q)
       if (!q || (w.q.min && D2(u, q) < w.q.min) || D2(u, q) > w.q.range) continue
       if (w !== main && w.q.kind !== 'gun' && u.jet === false && main && main.cd <= 0) continue
       const ang = Math.abs(wrap(Math.atan2(q.z - u.z, q.x - u.x) - u.h))
       if (u.jet && ang > (w.q.kind === 'bomb' ? 0.5 : w.q.kind === 'gun' ? 0.16 : d2r(u))) continue
       if (u.heli && ang > 0.35) continue
-      if (!u.air && u.cls !== 'sam' && Math.abs(wrap(aim - u.tur)) > 0.09 && q === t) continue
-      if ((w.q.kind === 'arc' || w.q.kind === 'rocket') ? u.deploy < 1.6 : !this.los(u, q)) continue
+      if (!u.air && u.cls !== 'sam' && (!u.sea || w.q.kind === 'shell') && Math.abs(wrap(aim - u.tur)) > 0.09 && q === t) continue
+      if (INDIRECT.has(w.q.kind) ? u.deploy < (w.q.kind === 'tbm' ? 5 : 1.6) : !this.los(u, q)) continue
+      if (w.q.kind === 'torp' && !this.deep(u, q)) continue
       if (u.cls === 'sam' && w.q.kind === 'sam' && u.deploy < 1) continue
       // 이미 충분히 날아가는 중이면 아낀다
-      if (['sam', 'aam', 'atgm', 'agm'].includes(w.q.kind) && this.shots.filter((s) => s.tid === q.id && s.side === u.side && s.guided).length >= (q.cls === 'tank' ? 2 : 1)) continue
+      if (GUIDED.has(w.q.kind) || w.q.kind === 'cruise') { const n = this.shots.reduce((a, s) => a + (s.tid === q.id && s.side === u.side && (s.guided || s.kind === 'cruise') ? 1 : 0), 0); if (n >= (q.sea ? (w.q.kind === 'asm' ? 4 : 3) : q.cls === 'tank' ? 2 : q.hq ? 4 : 1)) continue }
       w.cd = w.q.reload * (0.92 + this.rand() * 0.16); w.burst = w.q.salvo; w.gap = 0; w.bt = q.id
     }
   }
 
-  nearest(u, q) { let b = null, s = q.range; for (const e of this.units) if (e.alive && e.side !== u.side && this.canHit(q, e) && this.visible(u.side, e)) { const d = D2(u, e); if (d < s && q.ap > (e.d.armor?.[2] ?? 6) * 0.5 && this.los(u, e)) { s = d; b = e } } return b }
+  nearest(u, q) { let b = null, s = q.range; for (const e of this.units) if (e.alive && e.side !== u.side && this.canHit(q, e) && this.visible(u.side, e)) { const d = D2(u, e); if (d < s && d > (q.min ?? 0) && q.ap > (e.d.armor?.[2] ?? 6) * 0.5 && !(q.kind === 'cruise' && e.moving) && (INDIRECT.has(q.kind) || this.los(u, e))) { s = d; b = e } } return b }
+
+  /** 어뢰가 지나갈 만큼 물이 이어지는가 */
+  deep(u, t) { const d = D2(u, t), n = Math.ceil(d / 40); for (let i = 1; i < n; i += 1) if (this.map.height(u.x + (t.x - u.x) * i / n, u.z + (t.z - u.z) * i / n) > -2) return false; return true }
 
   acquire(u) {
     let best = null, bs = 0
@@ -384,7 +532,7 @@ export class Sim {
       const d = D2(u, e)
       const reach = u.jet ? 1500 : w.q.range * (u.order || u.hold ? 1 : 1.0)
       if (d > reach) continue
-      const ind = w.q.kind === 'arc' || w.q.kind === 'rocket'
+      const ind = INDIRECT.has(w.q.kind)
       if (!u.jet && !ind && !this.los(u, e)) continue
       let s = this.damage(w.q, u, e, true) * w.q.acc / Math.max(40, e.hp) + 0.12
       s *= 1.5 - d / (reach * 1.2)
@@ -395,7 +543,9 @@ export class Sim {
       if (u.target === e.id) s *= 1.25
       if (s > bs) { bs = s; best = e }
     }
-    if (!best && this.hq?.alive && u.side === 1 && !u.air) { const d = D2(u, this.hq); if (u.w[0].q.t.includes('G') && d < u.w[0].q.range * 0.8) return this.hq }
+    // 사령부는 위치가 알려진 고정 표적
+    const H = this.hqs[1 - u.side]
+    if (H?.alive && !u.air) { const d = D2(u, H); for (const w of u.w) if (w.ammo > 0 && w.q.t.includes('G') && w.q.ap > 20 && d < w.q.range * (w.q.kind === 'tbm' || w.q.kind === 'cruise' ? 1 : 0.85) && d > w.q.min && (!best || w.q.kind === 'tbm') && (INDIRECT.has(w.q.kind) || this.los(u, H))) return H }
     return best
   }
 
@@ -406,30 +556,62 @@ export class Sim {
     if (q.kind === 'bomb' && D2(u, t) > q.range * 1.3) return
     const d = Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z)
     let hit = this.rand() < this.hitChance(u, q, t, d)
-    const guided = ['sam', 'aam', 'atgm', 'agm'].includes(q.kind)
-    const arc = q.kind === 'arc' || q.kind === 'rocket' || q.kind === 'bomb'
+    const guided = GUIDED.has(q.kind)
+    const arc = BALLISTIC.has(q.kind)
     let tx = t.x, tz = t.z
     if (arc) {
-      const time = this.flight(q, d)
-      const spread = (1 - q.acc) * (q.kind === 'bomb' ? 45 : 95) + (this.visible(u.side, t) ? 0 : 40)
+      const time = flightTime(q, d)
+      const spread = (1 - q.acc) * (q.kind === 'bomb' || q.kind === 'cruise' ? 45 : 95) + (this.visible(u.side, t) ? 0 : 40)
       const a = this.rand() * 6.283, r = Math.sqrt(this.rand()) * spread
       // 움직이는 표적은 예측이 빗나가기 쉽다
       const lead = t.moving && !t.hq ? time * 0.55 : 0
       tx += Math.cos(a) * r + Math.cos(t.h ?? 0) * (t.v ?? 0) * lead; tz += Math.sin(a) * r + Math.sin(t.h ?? 0) * (t.v ?? 0) * lead
     } else if (!hit && !guided) { const a = this.rand() * 6.283, r = 5 + this.rand() * 9; tx += Math.cos(a) * r; tz += Math.sin(a) * r }
-    const T = arc ? this.flight(q, d) : d / q.speed
-    const s = { id: this.nextId++, side: u.side, uid: u.id, tid: t.id, q, kind: q.kind, x0: u.x, y0: u.y, z0: u.z, x: u.x, y: u.y, z: u.z, tx, tz, ty: arc || !hit ? this.map.height(tx, tz) + (t.air ? t.y - this.map.height(t.x, t.z) : 0) : t.y, t0: this.t, T, hit, guided, arc }
+    const T = flightTime(q, d)
+    const s = { id: this.nextId++, side: u.side, uid: u.id, tid: t.id, q, kind: q.kind, x0: u.x, y0: u.y, z0: u.z, x: u.x, y: u.y, z: u.z, tx, tz, ty: arc || !hit ? this.map.surf(tx, tz) + (t.air ? t.y - this.map.surf(t.x, t.z) : 0) : t.y, t0: this.t, T, hit, guided, arc }
     this.shots.push(s)
     this.events.push({ k: 'fire', u: u.id, s: s.id, kind: q.kind, w: u.w.indexOf(w), n: w.burst })
+    if (q.kind === 'tbm') { this.events.push({ k: 'tbm', side: u.side, T, x: tx, z: tz }); s.evade = q.evade ?? 0.8 }
     if (guided && t.air && !t.hq) t.evade = this.t + Math.min(2.6, T)
   }
 
-  flight(q, d) { return q.kind === 'arc' ? 3.2 + d / 260 : q.kind === 'rocket' ? 2.6 + d / 300 : 2.6 }
+  /** 날아오는 탄도·순항·대함미사일을 막는다. 요격률은 공개 시험·실전 기록(q.pkB)이나 게임용 추정치(est) */
+  defend() {
+    for (const s of this.shots) {
+      if (!['tbm', 'cruise', 'asm'].includes(s.kind) || s.dead) continue
+      const k = (this.t - s.t0) / s.T, left = s.T * (1 - k)
+      if (k < (s.kind === 'tbm' ? 0.3 : 0.12) || left < 0.5) continue
+      let busy = this.shots.reduce((a, q) => a + (q.iid === s.id ? 1 : 0), 0)
+      if (busy >= 2 || (s.tries ?? 0) >= 5) continue
+      for (const u of this.units) {
+        if (!u.alive || u.side === s.side || busy >= 2) continue
+        for (const w of u.w) {
+          const q = w.q, tb = s.kind === 'tbm'
+          if (w.ammo <= 0 || (w.icd ?? 0) > this.t || (tb ? !q.t.includes('B') : !(q.pkC || (q.kind === 'sam' && q.t.includes('A'))))) continue
+          if (!u.sea && u.deploy < 1) continue
+          const d = Math.hypot(s.x - u.x, s.z - u.z), gun = q.kind === 'gun'
+          if (d > (tb ? q.range : gun ? 280 : Math.min(q.range, 1000)) || (!gun && !tb && d < q.min * 0.6)) continue
+          const T = gun ? 0.25 : Math.max(0.7, Math.min(left * 0.92, Math.hypot(d, s.y - u.y) / q.speed + 0.5))
+          if (T > left) continue
+          const pk = (tb ? (q.pkB ?? q.acc) * s.evade : (q.pkC ?? q.acc) * (s.kind === 'cruise' ? 0.95 : 0.85)) * (this.easy ? (u.side ? 0.8 : 1.05) : 1)
+          const at = shotAt(s, Math.min(1, k + T / s.T), this.map)
+          w.icd = this.t + (gun ? 1.6 : tb ? 1.4 : 1.9); w.ammo -= gun ? 40 : 1; u.fired = this.t
+          s.tries = (s.tries ?? 0) + 1; busy += 1
+          const i = { id: this.nextId++, side: u.side, uid: u.id, tid: -1, iid: s.id, q, kind: gun ? 'gun' : 'sam', x0: u.x, y0: u.y, z0: u.z, x: u.x, y: u.y, z: u.z, tx: at[0], ty: at[1], tz: at[2], t0: this.t, T, hit: this.rand() < pk, guided: !gun, arc: false }
+          this.shots.push(i)
+          this.events.push({ k: 'fire', u: u.id, s: i.id, kind: i.kind, w: u.w.indexOf(w), n: w.ammo, int: true })
+          const st = this.sides[u.side].def ??= { shot: 0, hit: 0 }; st.shot += 1; if (i.hit) st.hit += 1
+          break
+        }
+      }
+    }
+  }
 
   hitChance(u, q, t, d) {
     let c = q.acc * (1.12 - 0.42 * d / q.range)
     if (u.moving && !u.air && q.kind === 'shell') c *= 0.82
-    if (t.moving && !t.air && q.kind === 'shell') c *= 0.9
+    if (t.moving && !t.air && q.kind === 'shell' && !t.sea) c *= 0.9
+    if (t.sea) return Math.max(0.1, Math.min(0.97, c * (q.kind === 'shell' ? 1.15 : 1) * (this.easy && u.side === 1 ? 0.75 : 1)))
     if (!t.air && !t.hq) c *= 1 - 0.28 * this.map.forest(t.x, t.z)
     if (t.air && t.jet) c *= 1 - 0.16 * (1 - (t.d.stealth ?? 1)) - 0.12 * (t.flare > 0 ? 1 : 0)
     if (this.easy && u.side === 1) c *= 0.75
@@ -439,30 +621,36 @@ export class Sim {
   flyShots(dt) {
     const keep = []
     for (const s of this.shots) {
-      const t = this.byId.get(s.tid) ?? (this.hq?.id === s.tid ? this.hq : null)
+      if (s.dead) continue
+      const t = this.obj(s.tid)
       const k = (this.t - s.t0) / s.T
-      if (s.guided && t?.alive) { s.tx = t.x; s.tz = t.z; s.ty = t.y + (t.air ? 0 : 2) }
+      if (s.guided && t?.alive) { s.tx = t.x; s.tz = t.z; s.ty = t.sub ? t.y : t.y + (t.air ? 0 : t.sea ? 4 : 2) }
       if (k < 1) {
-        s.x = s.x0 + (s.tx - s.x0) * k; s.z = s.z0 + (s.tz - s.z0) * k; s.y = s.y0 + (s.ty - s.y0) * k
+        ;[s.x, s.y, s.z] = shotAt(s, k, this.map)
         keep.push(s); continue
       }
       this.land(s, t)
     }
-    this.shots = keep
+    this.shots = keep.filter((s) => !s.dead)
   }
 
   land(s, t) {
     const { q } = s
+    if (s.iid) { // 요격
+      const m = this.shots.find((o) => o.id === s.iid && !o.dead)
+      if (s.hit && m) { m.dead = true; this.sides[s.side].stopped = (this.sides[s.side].stopped ?? 0) + 1; this.events.push({ k: 'intercept', s: m.id, by: s.id, kind: m.kind, side: s.side, x: m.x, y: m.y, z: m.z, gun: s.kind === 'gun' }) } else this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: false, air: true, splash: 0, tid: -1, int: true })
+      return
+    }
     const src = this.byId.get(s.uid) ?? { x: s.x0, z: s.z0, air: s.y0 > 60 + this.map.height(s.x0, s.z0), side: s.side }
     let struck = false
     if (s.arc) {
-      for (const e of [...this.units, ...(this.hq ? [this.hq] : [])]) {
-        if (!e.alive || e.air || e.side === s.side) continue
+      for (const e of [...this.units, ...this.hqs.filter(Boolean)]) {
+        if (!e.alive || e.air || e.sub || e.side === s.side) continue
         const d = Math.hypot(e.x - s.tx, e.z - s.tz)
         if (d < q.splash + (e.hq ? 25 : 4)) { this.hurt(e, this.damage(q, src, e) * (d < 9 ? 1 : Math.max(0.15, 1 - 0.75 * d / (q.splash + 4))), src, q); struck = true }
       }
     } else if (s.hit && t?.alive) { this.hurt(t, this.damage(q, src, t), src, q); struck = true } else if (t?.air && t.flare > 0 && s.guided) { t.flare -= 1; this.events.push({ k: 'flare', u: t.id }) }
-    this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: struck, air: !!t?.air, splash: q.splash, tid: s.tid })
+    this.events.push({ k: 'land', s: s.id, x: s.tx, z: s.tz, y: s.ty, kind: s.kind, hit: struck, air: !!t?.air, sea: !!t?.sea && struck, water: this.map.wet(s.tx, s.tz), splash: q.splash, tid: s.tid })
   }
 
   hurt(e, dmg, src, q) {
@@ -472,14 +660,16 @@ export class Sim {
     if (src.id && !src.air && this.rand() < 0.5) this.seen[e.side].set(src.id, this.t)
     if (e.hp > 0) return
     e.hp = 0; e.alive = false; e.dead = this.t
-    if (!e.hq) { this.sides[e.side].lost += 1; this.sides[s2(src, e)].kills += 1; if (src.kills !== undefined) src.kills += 1; if (this.op.kind === 'conquest') this.sides[1 - e.side].score += Math.round(e.d.cost * 0.7) }
+    if (!e.hq) { this.sides[e.side].lost += 1; this.sides[s2(src, e)].kills += 1; if (src.kills !== undefined) src.kills += 1; if (this.scored) this.sides[1 - e.side].score += Math.round(e.d.cost * 0.7) }
     this.events.push({ k: 'kill', u: e.id, by: src.id, side: e.side, hq: e.hq, kind: q.kind })
   }
+
+  get scored() { return this.op.kind === 'conquest' || this.op.kind === 'war' }
 
   zonesStep(dt) {
     for (const z of this.zones) {
       const n = [0, 0]
-      for (const u of this.units) if (u.alive && !u.air && D2(u, z) < z.r) n[u.side] += u.d.capture ?? 1
+      for (const u of this.units) if (u.alive && !u.air && !u.sub && u.cls !== 'craft' && u.sea === !!z.sea && D2(u, z) < z.r) n[u.side] += u.d.capture ?? 1
       z.contested = n[0] > 0 && n[1] > 0
       if (z.contested || n[0] === n[1]) continue
       const s = n[0] > n[1] ? 0 : 1
@@ -494,7 +684,7 @@ export class Sim {
     for (const s of [0, 1]) {
       const own = this.zones.filter((z) => z.own === s).length
       this.sides[s].points = Math.min(200, this.sides[s].points + op.income * (0.42 + own * 0.16) * (s ? op.foe * (this.easy ? 0.7 : 1) : 1))
-      if (op.kind === 'conquest') this.sides[s].score += own * 0.5
+      if (this.scored) this.sides[s].score += own * 0.5
     }
   }
 
@@ -502,14 +692,21 @@ export class Sim {
     if (this.over) return
     const { op, sides } = this
     let r = null
-    if (op.kind === 'conquest') {
+    if (this.scored) {
       const [a, b] = [sides[0].score, sides[1].score]
-      if (a >= op.goal || b >= op.goal) r = a >= b ? 'win' : 'lose'
+      if (op.kind === 'war' && !this.hqs[1].alive) r = 'win'
+      else if (op.kind === 'war' && !this.hqs[0].alive) r = 'lose'
+      else if (a >= op.goal || b >= op.goal) r = a >= b ? 'win' : 'lose'
       else if (this.t >= op.time) r = a > b ? 'win' : 'lose'
     } else if (op.kind === 'strike') {
       const left = this.sites.filter((id) => this.byId.get(id)?.alive).length
       this.sitesLeft = left
       if (!left) r = 'win'
+      else if (this.t >= op.time) r = 'lose'
+    } else if (op.kind === 'landing') {
+      const land = this.zones.filter((z) => !z.sea)
+      this.sitesLeft = land.filter((z) => z.own !== 0).length
+      if (!this.sitesLeft) r = 'win'
       else if (this.t >= op.time) r = 'lose'
     } else if (!this.hq.alive) r = 'lose'
     else if (this.t >= op.time) r = 'win'
@@ -536,23 +733,43 @@ export class Sim {
       if (this.t > 75 && n('fighter') < 1 + airFoe / 2) want.push(['fighter', 1 + airFoe * 2.2])
       if (this.t > 100 && n('heli') < 1) want.push(['heli', 1.4])
       if (this.t > 150 && n('strike') < 1) want.push(['strike', 1.2])
+      if (this.map.sea) {
+        const nav = foes.filter((u) => u.sea).length
+        if (this.t > 30 && n('dd') < (op.kind === 'war' ? 2 : 1)) want.push(['dd', 2 + nav])
+        if (op.kind === 'war' && this.t > 60 && n('lhd') < 1) want.push(['lhd', 1.6])
+        if (this.t > 70 && n('sub') < 1) want.push(['sub', 1.4])
+        if (this.t > 90 && n('tbm') < 1 && S.deck.some((id) => UNITS[id].cls === 'tbm')) want.push(['tbm', 1.6])
+      }
       const total = want.reduce((s, w) => s + Math.max(0.05, w[1]), 0)
       let r = this.rand() * total, cls = want[0][0]
       for (const [c, w] of want) { r -= Math.max(0.05, w); if (r <= 0) { cls = c; break } }
       const type = this.pick(1, [cls])
-      if (S.points >= UNITS[type].cost) { const goal = this.aiGoal(UNITS[type]); if (this.call(1, type, goal[0], goal[1])) ai.t = op.kind === 'defend' ? 2 : 4 } else ai.t = 2
+      if (type && S.points >= UNITS[type].cost) { const goal = this.aiGoal(UNITS[type]); if (this.call(1, type, goal[0], goal[1])) ai.t = op.kind === 'defend' ? 2 : 4 } else ai.t = 2
     }
     // 부대 운용
     for (const u of mine) {
-      if (u.hold || u.exit) continue
+      if (u.hold || u.exit || u.cls === 'craft' || u.cls === 'tbm') continue
       if (u.jet) { if (!u.target && this.rand() < 0.1) { const g = this.aiGoal(u.d); this.orderMove(u, g[0], g[1], true) } continue }
+      if (u.sea) { if (!u.path.length && (u.cls !== 'lhd' || u.waves < 1 || u.far !== false) && this.rand() < 0.12) { const g = this.seaGoal(u); this.orderMove(u, g[0], g[1], true) } continue }
+      if (u.guard && !u.target) { const z = this.zones.find((q) => q.name === u.guard); if (z.own === 1 && D2(u, z) < z.r * 1.3) continue; u.guard = null }
       if (u.cls !== 'sam' && u.hp < u.max * 0.28 && !u.target && !u.air) { const b = this.map.bases[1]; if (!u.path.length) this.orderMove(u, b.x - 60, b.z + (u.id % 7 - 3) * 25); continue }
       if (u.path.length || (u.target && u.cls !== 'tank')) continue
       if (this.rand() < 0.22) { const g = this.aiGoal(u.d); if (Math.hypot(g[0] - u.x, g[1] - u.z) > 80) this.orderMove(u, g[0], g[1], true) }
     }
   }
 
+  /** 대항군 함정이 갈 곳 */
+  seaGoal(u) {
+    const j = () => (this.rand() - 0.5) * 260
+    const E = this.zones.find((z) => z.sea)
+    if (u.cls === 'lhd') { const z = this.zones.filter((q) => !q.sea && q.own !== 1).sort((a, b) => D2(a, u) - D2(b, u))[0]; if (z) { const b = this.shore(z.x, z.z, u); return [b.x + b.sx * 430, b.z + b.sz * 430] } }
+    const foe = this.units.filter((q) => q.alive && q.side === 0 && q.sea && q.cls !== 'craft' && this.visible(1, q))[0]
+    if (foe && this.rand() < 0.6) return [foe.x + j(), foe.z + j()]
+    return [E.x + j(), E.z + j()]
+  }
+
   aiGoal(d) {
+    if (d.dom === 'sea') return this.seaGoal({ cls: d.cls, x: this.map.ports[1].x, z: this.map.ports[1].z })
     const j = () => (this.rand() - 0.5) * 110
     const base = this.map.bases[0]
     if (this.op.kind === 'defend') {
@@ -563,7 +780,8 @@ export class Sim {
       const z = own[Math.floor(this.rand() * own.length)]
       return [z.x + (back > 400 ? back * 0.6 : 0) + j(), z.z + j()]
     }
-    const zs = [...this.zones].sort((a, b) => (a.own === 1 ? 700 : 0) - (b.own === 1 ? 700 : 0) - a.x + b.x)
+    if (d.cls === 'tbm') return [HALF - 130, base.z + j()]
+    const zs = this.zones.filter((z) => !z.sea).sort((a, b) => (a.own === 1 ? 700 : 0) - (b.own === 1 ? 700 : 0) - a.x + b.x)
     const z = zs[Math.min(zs.length - 1, Math.floor(this.rand() ** 1.6 * zs.length))]
     if (d.cls === 'spg' || d.cls === 'mlrs') return [Math.min(HALF - 120, z.x + 620), z.z * 0.6 + j()]
     if (d.cls === 'sam') return [Math.min(HALF - 150, z.x + 210), z.z + j()]

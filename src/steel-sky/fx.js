@@ -82,13 +82,31 @@ export class Fx {
   }
 
   explode(x, y, z, k = 1, { air = false, snow = false } = {}) {
-    this.flash(x, y + 1.5 * k, z, 20 * k); this.flash(x, y + 1.5 * k, z, 11 * k)
+    this.flash(x, y + 1.5 * k, z, 13 * k ** 0.8); this.flash(x, y + 1.5 * k, z, 8 * k ** 0.8)
     this.light(x, y + 5 * k, z, 9000 * k * k, 0.6)
     for (let i = 0; i < 18; i += 1) { const a = Math.random() * 6.28, e = Math.random() * 1.4 - (air ? 0.7 : 0), v = (4 + Math.random() * 12) * k; this.add(x, y + k, z, { vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v + 3 * k, vz: Math.sin(a) * Math.cos(e) * v, drag: 2.4, s0: 3 * k, s1: (7 + Math.random() * 6) * k, life: 0.45 + Math.random() * 0.45, tile: 2, add: 1, c: [6.5, 2.5, 0.62], c1: [1.2, 0.18, 0.03], a: 1 }) }
     for (let i = 0; i < 20; i += 1) { const a = Math.random() * 6.28, v = (2 + Math.random() * 8) * k; this.add(x, y + k * (1 + Math.random() * 3), z, { vx: Math.cos(a) * v, vy: (3 + Math.random() * 8) * k ** 0.6, vz: Math.sin(a) * v, drag: 1.3, s0: 3.5 * k, s1: (12 + Math.random() * 12) * k, life: 2.6 + Math.random() * 3, delay: 0.12 + Math.random() * 0.2, c: [0.13, 0.12, 0.115], c1: [0.34, 0.33, 0.32], a: 0.72, tile: 0 }) }
     if (!air) { const c = snow ? [0.72, 0.75, 0.8] : [0.3, 0.25, 0.18]; for (let i = 0; i < 14; i += 1) { const a = i / 14 * 6.28, v = (13 + Math.random() * 9) * k; this.add(x, y + 0.5, z, { vx: Math.cos(a) * v, vy: 1 + Math.random() * 2, vz: Math.sin(a) * v, drag: 2.6, s0: 2.5 * k, s1: 11 * k, life: 1.7 + Math.random(), c, a: 0.42, tile: 1 }) } for (let i = 0; i < 9; i += 1) this.add(x, y, z, { vx: (Math.random() - 0.5) * 14 * k, vy: (12 + Math.random() * 14) * k ** 0.5, vz: (Math.random() - 0.5) * 14 * k, g: -14, drag: 0.5, s0: 1.8 * k, s1: 6 * k, life: 1.6, c, a: 0.8, tile: 0 }) }
     this.debris(x, y + 1, z, Math.round(14 * Math.min(1.6, k)), 20 * k ** 0.6)
     const m = new THREE.Mesh(this.ringGeo ??= new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), this.ringMat.clone()); m.position.set(x, y + 1.2, z); this.scene.add(m); this.rings.push({ m, t: 0, k })
+  }
+
+  /** 물기둥: 하얀 기둥이 솟았다가 무너지고 물안개가 남는다 */
+  splash(x, z, k = 1) {
+    const c = [0.86, 0.9, 0.93]
+    const n = Math.round(10 + 9 * k)
+    for (let i = 0; i < n; i += 1) { const v = (13 + Math.random() * 15) * k ** 0.62; this.add(x + (Math.random() - 0.5) * 2.4 * k, 0.4, z + (Math.random() - 0.5) * 2.4 * k, { vx: (Math.random() - 0.5) * 4 * k, vy: v, vz: (Math.random() - 0.5) * 4 * k, g: -13, drag: 0.35, s0: 1.5 * k, s1: (4.5 + Math.random() * 3) * k, life: 1.5 + 0.55 * k ** 0.5 + Math.random() * 0.6, c, a: 0.82, tile: 0 }) }
+    for (let i = 0; i < 9 + k * 3; i += 1) { const a = Math.random() * 6.28, v = (6 + Math.random() * 8) * k ** 0.7; this.add(x, 0.6, z, { vx: Math.cos(a) * v, vy: 1.5 + Math.random() * 3, vz: Math.sin(a) * v, drag: 1.7, g: -1, s0: 2 * k, s1: 9 * k, life: 2.2 + Math.random() * 1.6, delay: Math.random() * 0.7, c, a: 0.42, tile: 1 }) }
+  }
+
+  /** 꼬리를 끄는 불티 */
+  sparks(x, y, z, n, v) { for (let i = 0; i < n; i += 1) { const a = Math.random() * 6.28, e = Math.random() * 2.4 - 1, q = v * (0.4 + Math.random()); this.add(x, y, z, { vx: Math.cos(a) * Math.cos(e) * q, vy: Math.sin(e) * q + 6, vz: Math.sin(a) * Math.cos(e) * q, g: -15, drag: 0.5, s0: 1.5, s1: 0.4, life: 1 + Math.random() * 1.2, tile: 3, add: 1, c: [9, 4, 1.2], c1: [3, 0.5, 0.05], a: 1 }) } }
+
+  /** 불기둥(장약·탄약 화재): 위로 곧게 뿜는다 */
+  jet(x, y, z, k = 1, dir = [0, 1, 0]) {
+    for (let i = 0; i < 2; i += 1) { const v = (22 + Math.random() * 16) * k; this.add(x + (Math.random() - 0.5) * 0.7 * k, y, z + (Math.random() - 0.5) * 0.7 * k, { vx: dir[0] * v + (Math.random() - 0.5) * 3, vy: dir[1] * v, vz: dir[2] * v + (Math.random() - 0.5) * 3, drag: 1.6, tile: 2, add: 1, s0: 1.2 * k, s1: 4.6 * k, life: 0.42 + Math.random() * 0.3, c: [8.5, 4.6, 1.7], c1: [2.2, 0.35, 0.05], a: 1 }) }
+    if (Math.random() < 0.5) this.add(x, y + 9 * k, z, { vx: (Math.random() - 0.5) * 3 + 1.5, vy: 9 + Math.random() * 5, vz: (Math.random() - 0.5) * 3, drag: 0.3, s0: 3 * k, s1: 14 * k, life: 4 + Math.random() * 3, c: [0.16, 0.14, 0.13], c1: [0.4, 0.39, 0.38], a: 0.5, tile: 0 })
+    if (Math.random() < 0.35) this.sparks(x, y + 2, z, 1, 20 * k)
   }
 
   debris(x, y, z, n, v) { for (let i = 0; i < n && this.ch.length < 260; i += 1) { const a = Math.random() * 6.28; this.ch.push({ x, y, z, vx: Math.cos(a) * v * Math.random(), vy: v * (0.5 + Math.random() * 0.8), vz: Math.sin(a) * v * Math.random(), s: 0.2 + Math.random() * 0.5, r: Math.random() * 6, t: 0 }) } }
@@ -133,7 +151,7 @@ export class Fx {
     this.st.forEach((q, i) => { const k = q.t / q.T; const L = Math.min(q.len, q.D * 0.4); v.set(q.x + q.dx * q.D * k, q.y + q.dy * q.D * k, q.z + q.dz * q.D * k); Q.setFromUnitVectors(X, s.set(q.dx, q.dy, q.dz)); M.compose(v, Q, s.set(L, q.w, q.w)); this.streaks.setMatrixAt(i, M); this.streaks.setColorAt(i, C.setRGB(...q.c)) })
     this.streaks.count = this.st.length; this.streaks.instanceMatrix.needsUpdate = true; if (this.streaks.instanceColor) this.streaks.instanceColor.needsUpdate = true
     this.ch = this.ch.filter((q) => { q.t += dt; q.vy -= 14 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.y < this.height(q.x, q.z)) { q.vy = Math.abs(q.vy) * 0.25; q.vx *= 0.5; q.vz *= 0.5; q.y = this.height(q.x, q.z) + 0.05 } return q.t < 4 })
-    this.ch.forEach((q, i) => { M.compose(v.set(q.x, q.y, q.z), Q.setFromAxisAngle(X, q.r + q.t * 9 * Math.exp(-q.t)), s.setScalar(q.s * Math.min(1, 4 - q.t))); this.chunks.setMatrixAt(i, M) })
+    this.ch.forEach((q, i) => { M.compose(v.set(q.x, q.y, q.z), Q.setFromAxisAngle(X, q.r + q.t * 9 * Math.exp(-q.t)), s.set(1.5, 0.28, 0.85).multiplyScalar(q.s * Math.min(1, 4 - q.t))); this.chunks.setMatrixAt(i, M) })
     this.chunks.count = this.ch.length; this.chunks.instanceMatrix.needsUpdate = true
     for (const l of this.lights) { l.t += dt; l.l.intensity = l.t < l.d ? l.p * (1 - l.t / l.d) ** 2 : 0 }
     this.rings = this.rings.filter((r) => { r.t += dt; const k = r.t / 0.4; r.m.scale.setScalar(r.k * (2 + k * 34)); r.m.material.opacity = 0.32 * (1 - k); if (k >= 1) { this.scene.remove(r.m); r.m.material.dispose(); return false } return true })

@@ -14,7 +14,7 @@ const KR = {
   cheonwangbong: () => buildAuxShip({ type: 'lst' }), nampo: () => buildAuxShip({ type: 'ml' }),
 }
 // 외국 잠수함: 공개 제원의 길이·지름과 세일 위치, 꼬리 모양만 달리한 겉모습
-const sub = (length, beam, tail, sail) => ({ length, beam, tail, sail })
+const sub = (length, beam, tail, sail) => ({ ...SUBS.k3000, length, beam, tail: tail === 'x' ? 'x' : 'plus', vls: 0, hull: { ...SUBS.k3000.hull, vlsHump: 0 }, sail: { ...SUBS.k3000.sail, planes: false, ...sail } })
 const SUBMARINES = {
   dosan: () => SUBS.k3000, sonwonil: () => SUBS.k1800,
   virginia: () => sub(115, 10.4, '+', { at: 0.22, chord: 0.09, height: 0.52, thick: 0.34 }), t212: () => sub(57.2, 6.8, 'x', { at: 0.3, chord: 0.16, height: 0.55, thick: 0.4, planes: true }),
@@ -33,6 +33,7 @@ function template(id, hi) {
     if (c.id && hi) { const b = buildSubmarine(c, { uniforms: { uTime: { value: 0 }, uCaustic: { value: 0 } } }); b.bubbles.visible = false; g = b.group; spinner = b.spinner } else { g = buildSubLite(c); spinner = g.userData.spinner }
     g.userData.length = c.length; g.userData.beam = c.beam; g.userData.sub = true
   } else g = id === 'lcac' ? lcac() : KR[id]?.() ?? buildNavy(id)
+  { const off = []; g.traverse((n) => { if (!n.visible) off.push(n) }); for (const n of off) n.removeFromParent() }
   g.updateMatrixWorld(true)
   // 발사 위치: 묶기 전에 배 좌표로 적어 둔다
   const spots = { vls: [], ssm: [] }, keep = []
@@ -69,7 +70,7 @@ export function assembleShip(id, { hi = true, studio = false } = {}) {
   out.flame = () => {}; out.travel = () => {}; out.dispose = () => {}
   const box = u.box
   out.radius = u.length / 2
-  if (studio) body.position.y = -box.min.y + 0.2
+  if (studio) body.position.y = u.sub ? u.beam * 0.1 : 0
   out.midY = (studio ? body.position.y : 0) + (u.sub ? 0 : box.max.y * 0.25)
   return out
 }
