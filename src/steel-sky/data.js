@@ -3,6 +3,7 @@
 import { SHIPS } from './ships-data.js'
 import { TROOPS, LIFT } from './troops-data.js'
 import { RECON_UNITS, RECON_ARMIES } from './recon/recon-data.js'
+import { MORE_UNITS, MORE_ARMIES } from './more/more-data.js'
 
 const W = 'https://en.wikipedia.org/wiki/'
 
@@ -38,6 +39,7 @@ export const CLASSES = {
   sub: { name: '잠수함', dom: 'sea', tip: '적 소나 가까이 가기 전에는 보이지 않아요. 어뢰 두 발이면 큰 배도 흔들려요.' },
   craft: { name: '상륙정', dom: 'sea', tip: '상륙함이 내보내는 배. 부대를 내려놓고 돌아가요.' },
   recon: { name: '정찰기·조기경보기', dom: 'air', tip: '하늘의 눈. 조기경보기는 멀리서 적기를 찾고, 전자정찰기는 방공을, 초계기는 잠수함을 찾아내요. 전선 뒤에 띄우세요.' },
+  support: { name: '급유기·수송기', dom: 'air', tip: '급유기는 곁에 있는 아군 비행기의 연료를 채우고, 수송기는 아래 있는 아군 부대에 탄약을 떨어뜨려요. 무기가 없으니 전선 뒤에 띄우세요.' },
   uav: { name: '무인기', dom: 'air', tip: '높이 떠서 넓게 보여 주는 눈. 자주포의 표적을 찾아 줘요.' },
 }
 
@@ -359,7 +361,7 @@ export const UNITS = {
   ...TROOPS, ...LIFT,
   ...SHIPS,
 }
-Object.assign(UNITS, RECON_UNITS)
+Object.assign(UNITS, RECON_UNITS, MORE_UNITS)
 for (const [id, u] of Object.entries(UNITS)) u.id = id
 export const IDS = Object.keys(UNITS).filter((id) => !UNITS[id].hidden)
 
@@ -397,9 +399,9 @@ export const ARMIES = {
   tr: { name: '튀르키예', ids: ['ch47', 'uh60', 'leo2', 'k9', 'm270', 's400', 'f16', 'sonwonil'] }, au: { name: '호주', ids: ['ch47', 'uh60', 'm1', 'k9', 'himars', 'f35', 'ah64'] }, in: { name: '인도', ids: ['ch47', 't90m', 'k9', 'smerch', 's400', 'rafale', 'mig29', 'ah64', 'mq9', 'kilo'] },
   sa: { name: '사우디아라비아', ids: ['ch47', 'uh60', 'm1', 'bradley', 'caesar', 'patriot', 'thaad', 'msam', 'f15', 'typhoon', 'ah64'] }, ae: { name: '아랍에미리트', ids: ['ch47', 'uh60', 'leclerc', 'bmp3', 'himars', 'chunmoo', 'patriot', 'thaad', 'msam', 'pantsir', 'f16', 'rafale', 'ah64'] }, eg: { name: '이집트', ids: ['ch47', 'uh60', 'm1', 'k9', 'm270', 'f16', 'rafale', 'ka52', 'ah64', 'fremm', 'mistral'] }, qa: { name: '카타르', ids: ['leo2', 'pzh', 'patriot', 'f15', 'rafale', 'typhoon', 'ah64'] },
 }
-for (const [n, ids] of Object.entries(RECON_ARMIES)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids]
+for (const list of [RECON_ARMIES, MORE_ARMIES]) for (const [n, ids] of Object.entries(list)) ARMIES[n].ids = [...ARMIES[n].ids, ...ids.filter((id) => UNITS[id])]
 /** 빈 병종은 같은 장비를 쓰는 연합이 채운다. 반환: { ids, ally: 연합 지원 장비 } */
-export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing'], us: ['perry', 'spruance', 'iowa', 'sr71'] }
+export const OLD = { kr: ['ulsan', 'pohang', 'donghae', 'gearing', 'f4e'], us: ['perry', 'spruance', 'iowa', 'sr71'] }
 export function armyDeck(n, sea = true, old = false) {
   const ids = [...ARMIES[n].ids, ...(old ? OLD[n] ?? [] : [])], ally = []
   const east = ['ru', 'cn', 'in', 'kp'].includes(n)

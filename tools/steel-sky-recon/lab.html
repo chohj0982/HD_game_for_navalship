@@ -5,7 +5,8 @@ import hdrUrl from '/src/steel-sky/assets/field.hdr?inline'
 import { assemble } from '/src/steel-sky/models.js'
 import { loadHdr } from '/src/steel-sky/studio.js'
 import { RECON_AIR } from '/src/steel-sky/recon/recon-air.js'
-const q = new URLSearchParams(location.search), ids = q.get('ids')?.split(',') ?? Object.keys(RECON_AIR), W = +(q.get('w') ?? 1600), H = +(q.get('h') ?? 1000), cols = +(q.get('cols') ?? 5), rows = Math.ceil(ids.length / cols)
+import { MORE_AIR } from '/src/steel-sky/more/more-air.js'
+const q = new URLSearchParams(location.search), ids = q.get('ids')?.split(',') ?? Object.keys(q.has('more') ? MORE_AIR : RECON_AIR), W = +(q.get('w') ?? 1600), H = +(q.get('h') ?? 1000), cols = +(q.get('cols') ?? 5), rows = Math.ceil(ids.length / cols)
 const az = +(q.get('az') ?? 0.7), el = +(q.get('el') ?? 0.2), zoom = +(q.get('zoom') ?? 1), at = q.get('at')?.split(',').map(Number)
 const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setScissorTest(true); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb0bd); scene.environment = new THREE.PMREMGenerator(r).fromEquirectangular(await loadHdr(hdrUrl)).texture

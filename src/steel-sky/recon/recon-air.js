@@ -3,6 +3,9 @@
 import { Bag, S, both } from '../kit.js'
 import { ring, stations, body, duct, wing, wingAt, fin, hood, nozzle, pylon, legs, probes, store, stores, lerp } from '../air.js'
 import { RECON_DIMS } from './recon-dims.js'
+import { MORE_DIMS } from '../more/more-dims.js'
+
+const DIMS = { ...RECON_DIMS, ...MORE_DIMS }
 
 const PI = Math.PI
 /** 동체 표면의 점. a: 각도(도) 0=옆, 90=위, -90=아래. off: 표면에서 띄우는 거리 */
@@ -105,7 +108,7 @@ function spots(b, L, st, d, r, a = 4, wr = r) {
 }
 /** 공개 치수에 맞춰 늘리고 줄인다. 높이는 바퀴 닿는 땅에서 꼭대기까지. 원반·프로펠러는 자리만 옮긴다 */
 function norm(id, m, L, extraW = 0) {
-  const [DL, DW, DH] = RECON_DIMS[id]; m.hull.computeBoundingBox(); const B = m.hull.boundingBox.clone()
+  const [DL, DW, DH] = DIMS[id]; m.hull.computeBoundingBox(); const B = m.hull.boundingBox.clone()
   let lo = B.min.x, hi = B.max.x, top = B.max.y, w = Math.max(B.max.z, -B.min.z)
   for (const r of m.rotors ?? []) if (r.axis === 'x') { r.geo.computeBoundingBox(); lo = Math.min(lo, r.pos[0] + r.geo.boundingBox.min.x); hi = Math.max(hi, r.pos[0] + r.geo.boundingBox.max.x) } else { r.geo.computeBoundingBox(); top = Math.max(top, r.pos[1] + r.geo.boundingBox.max.y) }
   const kx = DL / (hi - lo), kz = DW / (2 * w + extraW), ky = (DH - m.stand) / top
@@ -375,3 +378,6 @@ const wz7 = craft('wz7', { L: 14.33, h: 1.6, nose: [2.6, -0.6], main: [7.4, 1.5,
   } })
 
 export const RECON_AIR = { e737, p8, e3, rc135, rc800, eitam, p1, p3c, e2d, kj500, a50, u2, sr71, rq4, saet4, rq170, muav, wl2, orion, tb2, heron, rq101, wz7 }
+
+/** 폭격기·급유기 모음(more/more-air.js)이 같은 부품으로 짓도록 내보낸다 */
+export { craft, norm, tubeSt, skinAt, patch, windows, portholes, door, fanPod, underWing, prop, turbo, blade, blister, ball, W737, W707, big }
